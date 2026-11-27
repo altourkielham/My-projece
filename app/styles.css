@@ -1,0 +1,51 @@
+:root{--red:#b3261e;--bg:#fff8f0;--card:#fff;--ink:#2b1d16;--mut:#7a6a60;--ok:#2e7d32;--warn:#e65100;--line:#eadfd3}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--ink);font-size:18px;padding-bottom:76px}
+header{background:var(--red);color:#fff;padding:10px 16px;display:flex;justify-content:space-between;align-items:center;position:sticky;top:0;z-index:5}
+header h1{margin:0;font-size:22px}
+main{padding:12px;max-width:1100px;margin:auto}
+nav{position:fixed;bottom:0;inset-inline:0;display:flex;background:#fff;border-top:1px solid var(--line);z-index:5}
+nav button{flex:1;padding:12px 4px;border:0;background:none;font-size:15px;color:var(--mut);font-family:inherit}
+nav button.on{color:var(--red);font-weight:700;border-top:3px solid var(--red)}
+button{font-family:inherit}
+.btn{background:var(--red);color:#fff;border:0;border-radius:12px;padding:14px 18px;font-size:18px;font-weight:700;cursor:pointer}
+.btn.sec{background:#fff;color:var(--red);border:2px solid var(--red)}
+.btn.ok{background:var(--ok)}
+.btn:disabled{opacity:.4}
+.chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
+.chip{border:2px solid var(--line);background:#fff;border-radius:20px;padding:8px 16px;white-space:nowrap;font-size:16px}
+.chip.on{background:var(--red);color:#fff;border-color:var(--red)}
+.sell{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:800px){.sell{grid-template-columns:2fr 1fr}.cart{position:sticky;top:64px;align-self:start}}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
+.item{background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line);cursor:pointer;text-align:center;padding:0}
+.item img{width:100%;aspect-ratio:1;object-fit:cover;display:block}
+.item b{display:block;padding:8px 4px;font-size:17px}
+.cart{background:var(--card);border-radius:14px;border:1px solid var(--line);padding:12px}
+.cart h2{margin:0 0 8px;font-size:19px}
+.line{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line)}
+.line .n{flex:1;font-size:16px}
+.line small{display:block;color:var(--warn)}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;font-size:20px}
+.total{display:flex;justify-content:space-between;font-size:22px;font-weight:800;padding:10px 0}
+.field{width:100%;padding:12px;border:2px solid var(--line);border-radius:10px;font-size:18px;font-family:inherit;margin:6px 0}
+.panel{background:var(--card);border-radius:14px;border:1px solid var(--line);padding:14px;margin-bottom:12px}
+.panel h2{margin:0 0 10px;font-size:19px}
+.row{display:flex;justify-content:space-between;padding:6px 0;border-bottom:1px dashed var(--line)}
+.row:last-child{border:0}
+.big{font-size:30px;font-weight:800}
+.pos{color:var(--ok)}.neg{color:var(--red)}
+.bar{height:22px;background:#eee;border-radius:11px;overflow:hidden;margin:8px 0}
+.bar>i{display:block;height:100%;background:var(--ok);transition:width .3s}
+.low{color:var(--red);font-weight:700}
+table{width:100%;border-collapse:collapse}
+td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:start;font-size:16px}
+#modal{position:fixed;inset:0;background:rgba(0,0,0,.5);z-index:20;display:flex;align-items:flex-end;justify-content:center}
+#modal[hidden],#toast[hidden]{display:none}
+.sheet{background:#fff;width:100%;max-width:520px;border-radius:20px 20px 0 0;padding:16px;max-height:90vh;overflow:auto}
+.sheet h3{margin:0 0 10px}
+.size{display:flex;justify-content:space-between;width:100%;padding:16px;margin:8px 0;border:2px solid var(--line);border-radius:12px;background:#fff;font-size:19px}
+.size em{font-style:normal;color:var(--ok);font-weight:700}
+#toast{position:fixed;bottom:90px;inset-inline:16px;margin:auto;max-width:420px;background:#222;color:#fff;padding:12px;border-radius:12px;text-align:center;z-index:30}
+.mut{color:var(--mut);font-size:15px}

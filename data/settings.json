@@ -1,0 +1,14 @@
+{
+  "currency": "SYP",
+  "restaurant_name_ar": "المايسترو بيتزا",
+  "restaurant_name_en": "Maestro Pizza",
+  "daily_wages_syp": 200000,
+  "wages_enabled_default": true,
+  "waste_per_pizza_syp": 2000,
+  "daily_profit_target_syp": 300000,
+  "pizzas_per_gas_cylinder": 35,
+  "gas_cylinder_price_syp": 170000,
+  "delivery": "paid_by_customer_not_in_costs",
+  "prebaked_tray_shelf_life_minutes": 120,
+  "notes": "المتوسط العادي (غير محشي) بسعر العرض يباع فقط لطلب 3 قطع فأكثر. أسعار العرض أسبوع واحد فقط للمارغيتا والخضار والأجبان إكسترا."
+}

@@ -1,0 +1,956 @@
+[
+  {
+    "sku": "PZ01",
+    "type": "margherita",
+    "type_ar": "مارغيتا",
+    "size": "medium",
+    "size_ar": "وسط",
+    "name_ar": "مارغيتا وسط",
+    "image": "images/PZ01.jpg",
+    "price_normal": 40000,
+    "price_offer": 35000,
+    "min_qty_per_order": 3,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 20457
+  },
+  {
+    "sku": "PZ02",
+    "type": "margherita",
+    "type_ar": "مارغيتا",
+    "size": "medium_stuffed",
+    "size_ar": "وسط محشي أطراف",
+    "name_ar": "مارغيتا وسط محشي أطراف",
+    "image": "images/PZ02.jpg",
+    "price_normal": 50000,
+    "price_offer": 45000,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.103
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 23959
+  },
+  {
+    "sku": "PZ03",
+    "type": "margherita",
+    "type_ar": "مارغيتا",
+    "size": "family_stuffed",
+    "size_ar": "عائلي محشي أطراف",
+    "name_ar": "مارغيتا عائلي محشي أطراف",
+    "image": "images/PZ03.jpg",
+    "price_normal": 75000,
+    "price_offer": 60000,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.3
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.147
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.09
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.003
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 30505
+  },
+  {
+    "sku": "PZ04",
+    "type": "vegetables",
+    "type_ar": "خضار",
+    "size": "medium",
+    "size_ar": "وسط",
+    "name_ar": "خضار وسط",
+    "image": "images/PZ04.jpg",
+    "price_normal": 40000,
+    "price_offer": 35000,
+    "min_qty_per_order": 3,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING08",
+        "qty": 0.03
+      },
+      {
+        "ingredient": "ING09",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING10",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING11",
+        "qty": 0.05
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 24407
+  },
+  {
+    "sku": "PZ05",
+    "type": "vegetables",
+    "type_ar": "خضار",
+    "size": "medium_stuffed",
+    "size_ar": "وسط محشي أطراف",
+    "name_ar": "خضار وسط محشي أطراف",
+    "image": "images/PZ05.jpg",
+    "price_normal": 50000,
+    "price_offer": 45000,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.103
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING08",
+        "qty": 0.03
+      },
+      {
+        "ingredient": "ING09",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING10",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING11",
+        "qty": 0.05
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 27909
+  },
+  {
+    "sku": "PZ06",
+    "type": "vegetables",
+    "type_ar": "خضار",
+    "size": "family_stuffed",
+    "size_ar": "عائلي محشي أطراف",
+    "name_ar": "خضار عائلي محشي أطراف",
+    "image": "images/PZ06.jpg",
+    "price_normal": 75000,
+    "price_offer": 60000,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.3
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.147
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.09
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.003
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING08",
+        "qty": 0.045
+      },
+      {
+        "ingredient": "ING09",
+        "qty": 0.0225
+      },
+      {
+        "ingredient": "ING10",
+        "qty": 0.0225
+      },
+      {
+        "ingredient": "ING11",
+        "qty": 0.075
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 36430
+  },
+  {
+    "sku": "PZ07",
+    "type": "four_seasons",
+    "type_ar": "فصول أربعة",
+    "size": "medium",
+    "size_ar": "وسط",
+    "name_ar": "فصول أربعة وسط",
+    "image": "images/PZ07.jpg",
+    "price_normal": 40000,
+    "price_offer": null,
+    "min_qty_per_order": 3,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING08",
+        "qty": 0.03
+      },
+      {
+        "ingredient": "ING09",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING10",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING11",
+        "qty": 0.05
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 24407
+  },
+  {
+    "sku": "PZ08",
+    "type": "four_seasons",
+    "type_ar": "فصول أربعة",
+    "size": "medium_stuffed",
+    "size_ar": "وسط محشي أطراف",
+    "name_ar": "فصول أربعة وسط محشي أطراف",
+    "image": "images/PZ08.jpg",
+    "price_normal": 50000,
+    "price_offer": null,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.103
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING08",
+        "qty": 0.03
+      },
+      {
+        "ingredient": "ING09",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING10",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING11",
+        "qty": 0.05
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 27909
+  },
+  {
+    "sku": "PZ09",
+    "type": "four_seasons",
+    "type_ar": "فصول أربعة",
+    "size": "family_stuffed",
+    "size_ar": "عائلي محشي أطراف",
+    "name_ar": "فصول أربعة عائلي محشي أطراف",
+    "image": "images/PZ09.jpg",
+    "price_normal": 75000,
+    "price_offer": null,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.3
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.147
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.09
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.003
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING08",
+        "qty": 0.045
+      },
+      {
+        "ingredient": "ING09",
+        "qty": 0.0225
+      },
+      {
+        "ingredient": "ING10",
+        "qty": 0.0225
+      },
+      {
+        "ingredient": "ING11",
+        "qty": 0.075
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 36430
+  },
+  {
+    "sku": "PZ10",
+    "type": "extra_cheese",
+    "type_ar": "أجبان إكسترا",
+    "size": "medium",
+    "size_ar": "وسط",
+    "name_ar": "أجبان إكسترا وسط",
+    "image": "images/PZ10.jpg",
+    "price_normal": 45000,
+    "price_offer": 35000,
+    "min_qty_per_order": 3,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING03",
+        "qty": 0.07
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 23607
+  },
+  {
+    "sku": "PZ11",
+    "type": "extra_cheese",
+    "type_ar": "أجبان إكسترا",
+    "size": "medium_stuffed",
+    "size_ar": "وسط محشي أطراف",
+    "name_ar": "أجبان إكسترا وسط محشي أطراف",
+    "image": "images/PZ11.jpg",
+    "price_normal": 55000,
+    "price_offer": 45000,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.103
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING03",
+        "qty": 0.07
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 27109
+  },
+  {
+    "sku": "PZ12",
+    "type": "extra_cheese",
+    "type_ar": "أجبان إكسترا",
+    "size": "family_stuffed",
+    "size_ar": "عائلي محشي أطراف",
+    "name_ar": "أجبان إكسترا عائلي محشي أطراف",
+    "image": "images/PZ12.jpg",
+    "price_normal": 75000,
+    "price_offer": 60000,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.3
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.147
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.09
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.003
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING03",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 37255
+  },
+  {
+    "sku": "PZ13",
+    "type": "chicken",
+    "type_ar": "دجاج",
+    "size": "medium_stuffed",
+    "size_ar": "وسط محشي أطراف",
+    "name_ar": "دجاج وسط محشي أطراف",
+    "image": "images/PZ13.jpg",
+    "price_normal": 60000,
+    "price_offer": null,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.103
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING05",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 33709
+  },
+  {
+    "sku": "PZ14",
+    "type": "chicken",
+    "type_ar": "دجاج",
+    "size": "family_stuffed",
+    "size_ar": "عائلي محشي أطراف",
+    "name_ar": "دجاج عائلي محشي أطراف",
+    "image": "images/PZ14.jpg",
+    "price_normal": 80000,
+    "price_offer": null,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.3
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.147
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.09
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.003
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING05",
+        "qty": 0.225
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 45130
+  },
+  {
+    "sku": "PZ15",
+    "type": "pepperoni",
+    "type_ar": "بيبروني",
+    "size": "medium_stuffed",
+    "size_ar": "وسط محشي أطراف",
+    "name_ar": "بيبروني وسط محشي أطراف",
+    "image": "images/PZ15.jpg",
+    "price_normal": 65000,
+    "price_offer": null,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.103
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING07",
+        "qty": 3.333
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 40624
+  },
+  {
+    "sku": "PZ16",
+    "type": "pepperoni",
+    "type_ar": "بيبروني",
+    "size": "family_stuffed",
+    "size_ar": "عائلي محشي أطراف",
+    "name_ar": "بيبروني عائلي محشي أطراف",
+    "image": "images/PZ16.jpg",
+    "price_normal": 85000,
+    "price_offer": null,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.3
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING04",
+        "qty": 0.147
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.09
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.003
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING07",
+        "qty": 5
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 55505
+  },
+  {
+    "sku": "PZ17",
+    "type": "meat",
+    "type_ar": "لحم",
+    "size": "medium",
+    "size_ar": "وسط",
+    "name_ar": "لحم وسط",
+    "image": "images/PZ17.jpg",
+    "price_normal": 50000,
+    "price_offer": null,
+    "min_qty_per_order": 3,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.1
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.06
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.01
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.002
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING06",
+        "qty": 0.2
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 33790
+  },
+  {
+    "sku": "PZ18",
+    "type": "meat",
+    "type_ar": "لحم",
+    "size": "family",
+    "size_ar": "عائلي",
+    "name_ar": "لحم عائلي",
+    "image": "images/PZ18.jpg",
+    "price_normal": 80000,
+    "price_offer": null,
+    "min_qty_per_order": 1,
+    "recipe": [
+      {
+        "ingredient": "ING01",
+        "qty": 0.3
+      },
+      {
+        "ingredient": "ING02",
+        "qty": 0.15
+      },
+      {
+        "ingredient": "ING12",
+        "qty": 0.09
+      },
+      {
+        "ingredient": "ING13",
+        "qty": 0.015
+      },
+      {
+        "ingredient": "ING14",
+        "qty": 0.003
+      },
+      {
+        "ingredient": "ING15",
+        "qty": 1
+      },
+      {
+        "ingredient": "ING06",
+        "qty": 0.35
+      },
+      {
+        "ingredient": "ING16",
+        "qty": 0.0286
+      }
+    ],
+    "est_full_cost_syp": 48840
+  }
+]

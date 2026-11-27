@@ -1,0 +1,130 @@
+[
+  {
+    "sku": "ING01",
+    "name_ar": "طحين",
+    "key": "flour",
+    "unit": "kg",
+    "unit_cost_syp": 8000,
+    "low_stock_alert": 10
+  },
+  {
+    "sku": "ING02",
+    "name_ar": "موتزريلا قشقوان",
+    "key": "mozzarella",
+    "unit": "kg",
+    "unit_cost_syp": 75000,
+    "low_stock_alert": 3
+  },
+  {
+    "sku": "ING03",
+    "name_ar": "جبنة عكاوي",
+    "key": "akkawi",
+    "unit": "kg",
+    "unit_cost_syp": 45000,
+    "low_stock_alert": 2
+  },
+  {
+    "sku": "ING04",
+    "name_ar": "جبنة سائلة للأطراف",
+    "key": "liquid_cheese",
+    "unit": "kg",
+    "unit_cost_syp": 34000,
+    "low_stock_alert": 2.5
+  },
+  {
+    "sku": "ING05",
+    "name_ar": "دجاج مطبوخ",
+    "key": "chicken",
+    "unit": "kg",
+    "unit_cost_syp": 65000,
+    "low_stock_alert": 1
+  },
+  {
+    "sku": "ING06",
+    "name_ar": "خلطة لحم",
+    "key": "meat_mix",
+    "unit": "kg",
+    "unit_cost_syp": 66666.67,
+    "low_stock_alert": 1
+  },
+  {
+    "sku": "ING07",
+    "name_ar": "بيبروني",
+    "key": "pepperoni",
+    "unit": "piece",
+    "unit_cost_syp": 5000,
+    "low_stock_alert": 10
+  },
+  {
+    "sku": "ING08",
+    "name_ar": "فطر",
+    "key": "mushroom",
+    "unit": "kg",
+    "unit_cost_syp": 75000,
+    "low_stock_alert": 0.5
+  },
+  {
+    "sku": "ING09",
+    "name_ar": "زيتون",
+    "key": "olives",
+    "unit": "kg",
+    "unit_cost_syp": 50000,
+    "low_stock_alert": 0.5
+  },
+  {
+    "sku": "ING10",
+    "name_ar": "ذرة",
+    "key": "corn",
+    "unit": "kg",
+    "unit_cost_syp": 50000,
+    "low_stock_alert": 0.5
+  },
+  {
+    "sku": "ING11",
+    "name_ar": "بندورة وفليفلة",
+    "key": "tomato_pepper",
+    "unit": "kg",
+    "unit_cost_syp": 4000,
+    "low_stock_alert": 1
+  },
+  {
+    "sku": "ING12",
+    "name_ar": "كتشب",
+    "key": "ketchup",
+    "unit": "kg",
+    "unit_cost_syp": 10000,
+    "low_stock_alert": 2
+  },
+  {
+    "sku": "ING13",
+    "name_ar": "زيت",
+    "key": "oil",
+    "unit": "liter",
+    "unit_cost_syp": 30000,
+    "low_stock_alert": 1
+  },
+  {
+    "sku": "ING14",
+    "name_ar": "بهارات",
+    "key": "spices",
+    "unit": "kg",
+    "unit_cost_syp": 50000,
+    "low_stock_alert": 0.2
+  },
+  {
+    "sku": "ING15",
+    "name_ar": "علبة بيتزا",
+    "key": "box",
+    "unit": "piece",
+    "unit_cost_syp": 3500,
+    "low_stock_alert": 30
+  },
+  {
+    "sku": "ING16",
+    "name_ar": "أسطوانة غاز",
+    "key": "gas_cylinder",
+    "unit": "cylinder",
+    "unit_cost_syp": 170000,
+    "low_stock_alert": 1
+  }
+]

@@ -113,7 +113,7 @@ function rLogin(){
    <button class="btn" style="width:100%" id="go">دخول</button>
    <button class="btn sec" style="width:100%;margin-top:10px" id="reg">أول مرة؟ إنشاء حساب المالك</button>
    <button class="btn sec" style="width:100%;margin-top:10px" id="fp">نسيت كلمة المرور؟</button></div>`;
-  const run=async f=>{$('#msg').textContent='';try{await f(auth,$('#em').value.trim(),$('#pw').value)}catch(e){$('#msg').textContent=errAr(e)}};
+  const run=async f=>{$('#msg').textContent='';if(!$('#em').value.trim()||!$('#pw').value){$('#msg').textContent='اكتب الإيميل وكلمة المرور في الخانتين أولاً، ثم اضغط الزر';return}try{await f(auth,$('#em').value.trim(),$('#pw').value)}catch(e){$('#msg').textContent=errAr(e)}};
   $('#go').onclick=()=>run(signInWithEmailAndPassword);
   $('#reg').onclick=()=>run(createUserWithEmailAndPassword);
   $('#fp').onclick=async()=>{const em=$('#em').value.trim();if(!em){$('#msg').textContent='اكتب الإيميل أولاً ثم اضغط نسيت كلمة المرور';return}try{await sendPasswordResetEmail(auth,em);$('#msg').classList.remove('low');$('#msg').textContent='أُرسل رابط تغيير كلمة المرور إلى بريدك (انظر أيضاً مجلد Spam)'}catch(e){$('#msg').textContent=errAr(e)}};

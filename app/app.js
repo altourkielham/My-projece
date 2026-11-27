@@ -21,6 +21,9 @@ async function init(){
   $('#title').textContent=set.restaurant_name_ar;
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render()});
   setInterval(()=>$('#clock').textContent=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),1000);
+  try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+  const net=()=>{document.body.classList.toggle('offline',!navigator.onLine);$('#net').textContent=navigator.onLine?'🟢 متصل':'🔴 بدون إنترنت — الحفظ محلي'};
+  addEventListener('online',net);addEventListener('offline',net);net();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   render();
 }

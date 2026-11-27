@@ -49,3 +49,6 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:start;font-
 .size em{font-style:normal;color:var(--ok);font-weight:700}
 #toast{position:fixed;bottom:90px;inset-inline:16px;margin:auto;max-width:420px;background:#222;color:#fff;padding:12px;border-radius:12px;text-align:center;z-index:30}
 .mut{color:var(--mut);font-size:15px}
+
+header small{font-size:13px;margin-inline-end:8px}
+body.offline header{background:#555}

@@ -9,7 +9,7 @@ const fmt=n=>Math.round(n).toLocaleString('en-US');
 const money=n=>fmt(n)+' ل.س';
 const KEY='maestro_v1';
 const SIZE_ORDER=['medium','medium_stuffed','family','family_stuffed'];
-let D={}, S=null, cart=[], tab='sell', cat='all';
+let D={}, S=null, cart=[], tab='sell', cat='pizza';
 
 const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const today=()=>dayKey(Date.now());
@@ -39,7 +39,7 @@ async function init(){
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
   document.body.classList.add('loggedout');
   onAuthStateChanged(auth,user=>{
-    unsubAll();U=null;BR=null;
+    unsubAll();U=null;BR=null;cart=[];S.orders=[];S.log=[];S.usage=[];const bs=$('#br');if(bs)bs.hidden=true;
     if(userUnsub){userUnsub();userUnsub=null}
     if(!user){document.body.classList.add('loggedout');return rLogin()}
     $('#view').innerHTML='<p class="mut" style="padding:20px">جاري التحميل…</p>';
@@ -56,6 +56,10 @@ async function init(){
       startSession();
     },e=>{$('#view').innerHTML='<p style="padding:20px">'+esc(errAr(e))+'</p>'});
   });
+}
+function doLogout(){
+  if(!navigator.onLine&&!confirm('لا يوجد إنترنت الآن: قد تكون بعض المبيعات لم تُرسل بعد. تسجيل الخروج لا يمسحها، وتُرسل عند عودة الاتصال ودخولك بنفس الحساب. متابعة؟'))return;
+  signOut(auth);
 }
 function resetDefaults(){S.stock={};S.cost={};for(const k in D.ing){S.stock[k]=0;S.cost[k]=D.ing[k].unit_cost_syp}}
 function unsubAll(){unsubs.forEach(f=>f());unsubs=[]}
@@ -114,7 +118,7 @@ function rLogin(){
 }
 function rNoProfile(user){
   $('#view').innerHTML=`<div class="panel" style="max-width:460px;margin:30px auto"><h2>مرحباً ${esc(user.email)}</h2><div id="body"><p class="mut">جاري التحقق…</p></div><button class="btn sec" style="width:100%;margin-top:10px" id="out">تسجيل الخروج</button></div>`;
-  $('#out').onclick=()=>signOut(auth);
+  $('#out').onclick=doLogout;
   onSnapshot(doc(db,'meta','owner'),s=>{
     const el=$('#body');if(!el)return;
     if(s.exists())el.innerHTML='<p>حسابك غير مفعّل بعد. اطلب من المالك إضافتك كاشيراً.</p>';
@@ -174,12 +178,12 @@ function rSell(){
   const offerCard=o=>{const sv=offerNormal(o)-o.price;return `<button class="item offer" data-o="${o.id}"><div class="ph">🎁</div><b>${esc(o.name)}</b><small>${fmt(o.price)}${sv>0?` · وفّر ${fmt(sv)}`:''}</small>${o.until?`<small class="mut">حتى ${o.until}</small>`:''}${own?`<span class="ed" data-eo="${o.id}">✏️</span>`:''}</button>`};
   const offers=S.catalog.offers.filter(o=>own&&cat==='offer'?o.active!==false:offerActive(o));
   let body='';
-  if(cat==='all')body=offers.map(offerCard).join('')+ts.map(t=>`<button class="item" data-t="${t.type}"><img src="${imgSrc(t.list[0].image)}" alt=""><b>${t.ar}</b></button>`).join('')+items('drink').map(itemCard).join('')+items('dessert').map(itemCard).join('');
+  if(cat==='pizza')body=ts.map(t=>`<button class="item" data-t="${t.type}"><img src="${imgSrc(t.list[0].image)}" alt=""><b>${t.ar}</b></button>`).join('');
   else if(cat==='offer')body=offers.map(offerCard).join('')+(own?`<button class="item add" id="addOffer"><div class="ph">＋</div><b>عرض جديد</b></button>`:'');
   else body=items(cat).map(itemCard).join('')+(own?`<button class="item add" data-add="${cat}"><div class="ph">＋</div><b>إضافة ${CATS[cat].one}</b></button>`:'');
   if(!body)body='<p class="mut">لا يوجد شيء هنا بعد</p>';
   $('#view').innerHTML=`<div class="sell"><div>
-    <div class="chips">${[['all','الكل'],['drink','🥤 مشروبات'],['dessert','🍰 حلويات'],['offer','🎁 عروض']].map(([k,t])=>`<button class="chip ${cat===k?'on':''}" data-c="${k}">${t}</button>`).join('')}</div>
+    <div class="chips">${[['pizza','🍕 بيتزا'],['drink','🥤 مشروبات'],['dessert','🍰 حلويات'],['offer','🎁 عروض']].map(([k,t])=>`<button class="chip ${cat===k?'on':''}" data-c="${k}">${t}</button>`).join('')}</div>
     <div class="grid">${body}</div>
   </div><div class="cart" id="cart"></div></div>`;
   document.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{cat=b.dataset.c;rSell()});
@@ -471,7 +475,7 @@ function stockModal(sku,mode){
 
 // ---- الإعدادات ----
 function rSettings(){
-  if(!isOwner()){$('#view').innerHTML=`<div class="panel"><h2>الحساب</h2><p>${esc(U.email)} — كاشير</p><button class="btn sec" id="out">تسجيل الخروج</button></div>`;$('#out').onclick=()=>signOut(auth);return}
+  if(!isOwner()){$('#view').innerHTML=`<div class="panel"><h2>الحساب</h2><p>${esc(U.email)} — كاشير</p><button class="btn sec" id="out">تسجيل الخروج</button></div>`;$('#out').onclick=doLogout;return}
   const legacy=(()=>{try{return localStorage.getItem('maestro_v1')}catch(e){return null}})();
   const br=branches.find(b=>b.id===BR);
   $('#view').innerHTML=`<div class="panel"><h2>الإعدادات (${esc(br?br.name:'')})</h2>
@@ -485,7 +489,7 @@ function rSettings(){
   <div class="panel"><h2>الحساب</h2><p>${esc(U.email)} — مالك</p><button class="btn sec" id="out">تسجيل الخروج</button></div>`;
   $('#w').onchange=e=>setDoc(doc(db,'config','owner'),{wagesOn:e.target.checked},{merge:true}).catch(x=>toast(errAr(x)));
   $('#o').onchange=e=>setDoc(doc(db,'config','public'),{offersOn:e.target.checked},{merge:true}).catch(x=>toast(errAr(x)));
-  $('#out').onclick=()=>signOut(auth);
+  $('#out').onclick=doLogout;
   $('#ab').onclick=()=>{const n=$('#nb').value.trim();if(n)addDoc(collection(db,'branches'),{name:n}).then(()=>toast('تمت إضافة الفرع')).catch(e=>toast(errAr(e)))};
   $('#ac').onclick=async()=>{
     const em=$('#ce').value.trim(),pw=$('#cp').value,bid=$('#cb').value;$('#cm').textContent='';

@@ -1,5 +1,5 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
-import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,setDoc,collection,onSnapshot,query,where,orderBy,limit,writeBatch,increment,addDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './firebase-config.js';
 'use strict';
@@ -111,10 +111,12 @@ function rLogin(){
    <input class="field" id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
    <div id="msg" class="low"></div>
    <button class="btn" style="width:100%" id="go">دخول</button>
-   <button class="btn sec" style="width:100%;margin-top:10px" id="reg">أول مرة؟ إنشاء حساب المالك</button></div>`;
+   <button class="btn sec" style="width:100%;margin-top:10px" id="reg">أول مرة؟ إنشاء حساب المالك</button>
+   <button class="btn sec" style="width:100%;margin-top:10px" id="fp">نسيت كلمة المرور؟</button></div>`;
   const run=async f=>{$('#msg').textContent='';try{await f(auth,$('#em').value.trim(),$('#pw').value)}catch(e){$('#msg').textContent=errAr(e)}};
   $('#go').onclick=()=>run(signInWithEmailAndPassword);
   $('#reg').onclick=()=>run(createUserWithEmailAndPassword);
+  $('#fp').onclick=async()=>{const em=$('#em').value.trim();if(!em){$('#msg').textContent='اكتب الإيميل أولاً ثم اضغط نسيت كلمة المرور';return}try{await sendPasswordResetEmail(auth,em);$('#msg').classList.remove('low');$('#msg').textContent='أُرسل رابط تغيير كلمة المرور إلى بريدك (انظر أيضاً مجلد Spam)'}catch(e){$('#msg').textContent=errAr(e)}};
 }
 function rNoProfile(user){
   $('#view').innerHTML=`<div class="panel" style="max-width:460px;margin:30px auto"><h2>مرحباً ${esc(user.email)}</h2><div id="body"><p class="mut">جاري التحقق…</p></div><button class="btn sec" style="width:100%;margin-top:10px" id="out">تسجيل الخروج</button></div>`;

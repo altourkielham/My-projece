@@ -1,3 +1,7 @@
+import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,setDoc,collection,onSnapshot,query,where,orderBy,limit,writeBatch,increment,addDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {firebaseConfig} from './firebase-config.js';
 'use strict';
 const $=s=>document.querySelector(s);
 const fmt=n=>Math.round(n).toLocaleString('en-US');
@@ -10,22 +14,116 @@ const dayKey=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMont
 const today=()=>dayKey(Date.now());
 const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toast.t);toast.t=setTimeout(()=>t.hidden=true,2500)}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){toast('تعذّر الحفظ على الجهاز!')}}
+
+const fapp=initializeApp(firebaseConfig);
+const auth=getAuth(fapp);
+const db=initializeFirestore(fapp,{localCache:persistentLocalCache({tabManager:persistentMultipleTabManager()})});
+let U=null,BR=null,branches=[],unsubs=[],userUnsub=null;
+const isOwner=()=>U&&U.role==='owner';
+const errAr=e=>({'auth/invalid-credential':'الإيميل أو كلمة المرور غير صحيحة','auth/wrong-password':'كلمة المرور غير صحيحة','auth/user-not-found':'الحساب غير موجود','auth/email-already-in-use':'هذا الإيميل مسجّل مسبقاً','auth/weak-password':'كلمة المرور ضعيفة (6 أحرف على الأقل)','auth/invalid-email':'الإيميل غير صحيح','auth/network-request-failed':'لا يوجد إنترنت','permission-denied':'ليس لديك صلاحية'}[e.code]||('خطأ: '+(e.code||e.message)));
+const startOfToday=()=>{const d=new Date();d.setHours(0,0,0,0);return d.getTime()};
+function touch(){if(!U||!BR)return;(tab==='sell'&&$('#cart'))?rCart():render()}
 
 async function init(){
   const [ing,prod,set]=await Promise.all(['ingredients','products','settings'].map(f=>fetch('../data/'+f+'.json').then(r=>r.json())));
   D.ing=Object.fromEntries(ing.map(i=>[i.sku,i]));D.prods=prod;D.prod=Object.fromEntries(prod.map(p=>[p.sku,p]));D.set=set;
-  let s=null;try{s=JSON.parse(localStorage.getItem(KEY))}catch(e){}
-  S=s||{stock:{},cost:{},orders:[],log:[],wagesOn:set.wages_enabled_default,offersOn:true,nextNo:1};
-  for(const k in D.ing){if(!(k in S.stock))S.stock[k]=0;if(!(k in S.cost))S.cost[k]=D.ing[k].unit_cost_syp}
+  S={stock:{},cost:{},orders:[],log:[],wagesOn:set.wages_enabled_default,offersOn:true};
+  resetDefaults();
   $('#title').textContent=set.restaurant_name_ar;
   document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>{tab=b.dataset.tab;document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x===b));render()});
   setInterval(()=>$('#clock').textContent=new Date().toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'}),1000);
   try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
-  const net=()=>{document.body.classList.toggle('offline',!navigator.onLine);$('#net').textContent=navigator.onLine?'🟢 متصل':'🔴 بدون إنترنت — الحفظ محلي'};
+  const net=()=>{document.body.classList.toggle('offline',!navigator.onLine);$('#net').textContent=navigator.onLine?'🟢 متصل':'🔴 بدون إنترنت — يُرسَل عند عودة الاتصال'};
   addEventListener('online',net);addEventListener('offline',net);net();
   if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
-  render();
+  document.body.classList.add('loggedout');
+  onAuthStateChanged(auth,user=>{
+    unsubAll();U=null;BR=null;
+    if(userUnsub){userUnsub();userUnsub=null}
+    if(!user){document.body.classList.add('loggedout');return rLogin()}
+    $('#view').innerHTML='<p class="mut" style="padding:20px">جاري التحميل…</p>';
+    userUnsub=onSnapshot(doc(db,'users',user.uid),snap=>{
+      if(!snap.exists()){document.body.classList.add('loggedout');return rNoProfile(user)}
+      unsubAll();
+      const first=!U;
+      U={uid:user.uid,email:user.email,...snap.data()};
+      if(first){tab='sell';document.querySelectorAll('#tabs button').forEach(x=>x.classList.toggle('on',x.dataset.tab==='sell'))}
+      document.body.classList.remove('loggedout');
+      document.body.classList.toggle('cashier',!isOwner());
+      if(!isOwner()&&tab!=='stock'&&tab!=='settings')tab='sell';
+      startSession();
+    },e=>{$('#view').innerHTML='<p style="padding:20px">'+esc(errAr(e))+'</p>'});
+  });
+}
+function resetDefaults(){S.stock={};S.cost={};for(const k in D.ing){S.stock[k]=0;S.cost[k]=D.ing[k].unit_cost_syp}}
+function unsubAll(){unsubs.forEach(f=>f());unsubs=[]}
+const listen=(q,fn)=>unsubs.push(onSnapshot(q,fn,e=>console.warn(e.code)));
+
+function startSession(){
+  listen(doc(db,'config','public'),s=>{if(s.exists())S.offersOn=s.data().offersOn!==false;touch()});
+  if(isOwner()){
+    listen(doc(db,'config','owner'),s=>{const d=s.exists()?s.data():{};S.wagesOn=d.wagesOn!==undefined?d.wagesOn:D.set.wages_enabled_default;
+      for(const k in D.ing)S.cost[k]=(d.costs&&d.costs[k])||D.ing[k].unit_cost_syp;touch()});
+    listen(collection(db,'branches'),s=>{branches=s.docs.map(d=>({id:d.id,...d.data()}));
+      let saved=null;try{saved=localStorage.getItem('maestro_branch')}catch(e){}
+      const want=BR||saved;const b=branches.find(x=>x.id===want)||branches[0];
+      renderBranchSel();
+      if(!b){BR=null;return rFirstBranch()}
+      if(b.id!==BR)startBranch(b.id);
+    });
+  }else{
+    if(!U.branch){$('#view').innerHTML='<p style="padding:20px">لم يُربط حسابك بفرع. تواصل مع المالك.</p>';return}
+    startBranch(U.branch);
+  }
+}
+function renderBranchSel(){
+  const el=$('#br');if(!isOwner()||!branches.length){el.hidden=true;return}
+  el.hidden=false;el.innerHTML=branches.map(b=>`<option value="${b.id}" ${b.id===BR?'selected':''}>${esc(b.name)}</option>`).join('');
+  el.onchange=()=>{try{localStorage.setItem('maestro_branch',el.value)}catch(e){};startBranch(el.value)};
+}
+let branchUnsubs=[];
+function startBranch(bid){
+  branchUnsubs.forEach(f=>f());branchUnsubs=[];BR=bid;resetDefaultsStockOnly();
+  try{localStorage.setItem('maestro_branch',bid)}catch(e){}
+  const un=(q,fn)=>{const f=onSnapshot(q,fn,e=>console.warn(e.code));branchUnsubs.push(f);unsubs.push(f)};
+  un(collection(db,'branches',bid,'stock'),s=>{resetDefaultsStockOnly();s.forEach(d=>S.stock[d.id]=d.data().q||0);touch()});
+  un(query(collection(db,'branches',bid,'orders'),where('t','>=',isOwner()?0:startOfToday()),orderBy('t')),s=>{
+    const cnt={};S.orders=s.docs.map(d=>{const o={id:d.id,...d.data()};const k=dayKey(o.t);o.no=cnt[k]=(cnt[k]||0)+1;return o});touch()});
+  un(query(collection(db,'branches',bid,'log'),orderBy('t','desc'),limit(8)),s=>{S.log=s.docs.map(d=>d.data());touch()});
+  renderBranchSel();touch();
+}
+function resetDefaultsStockOnly(){for(const k in D.ing)S.stock[k]=0}
+const itemCost=i=>i.cost!==undefined?i.cost:recipeCost(D.prod[i.sku]);
+
+// ---- شاشات الدخول ----
+function rLogin(){
+  $('#view').innerHTML=`<div class="panel" style="max-width:420px;margin:30px auto"><h2>تسجيل الدخول</h2>
+   <input class="field" id="em" type="email" placeholder="الإيميل" autocomplete="username">
+   <input class="field" id="pw" type="password" placeholder="كلمة المرور" autocomplete="current-password">
+   <div id="msg" class="low"></div>
+   <button class="btn" style="width:100%" id="go">دخول</button>
+   <button class="btn sec" style="width:100%;margin-top:10px" id="reg">أول مرة؟ إنشاء حساب المالك</button></div>`;
+  const run=async f=>{$('#msg').textContent='';try{await f(auth,$('#em').value.trim(),$('#pw').value)}catch(e){$('#msg').textContent=errAr(e)}};
+  $('#go').onclick=()=>run(signInWithEmailAndPassword);
+  $('#reg').onclick=()=>run(createUserWithEmailAndPassword);
+}
+function rNoProfile(user){
+  $('#view').innerHTML=`<div class="panel" style="max-width:460px;margin:30px auto"><h2>مرحباً ${esc(user.email)}</h2><div id="body"><p class="mut">جاري التحقق…</p></div><button class="btn sec" style="width:100%;margin-top:10px" id="out">تسجيل الخروج</button></div>`;
+  $('#out').onclick=()=>signOut(auth);
+  onSnapshot(doc(db,'meta','owner'),s=>{
+    const el=$('#body');if(!el)return;
+    if(s.exists())el.innerHTML='<p>حسابك غير مفعّل بعد. اطلب من المالك إضافتك كاشيراً.</p>';
+    else{el.innerHTML=`<p>لا يوجد مالك للنظام بعد. أنت أول من يسجّل، فاجعل هذا الحساب هو المالك.</p><input class="field" id="bn" placeholder="اسم الفرع الأول" value="الفرع الرئيسي"><div id="msg" class="low"></div><button class="btn" style="width:100%" id="claim">تفعيلي كمالك</button>`;
+      $('#claim').onclick=async()=>{try{
+        const bname=$('#bn').value.trim()||'الفرع الرئيسي';
+        const b=writeBatch(db);b.set(doc(db,'meta','owner'),{uid:user.uid});b.set(doc(db,'users',user.uid),{role:'owner',email:user.email});await b.commit();
+        await setDoc(doc(db,'branches','main'),{name:bname});
+      }catch(e){$('#msg').textContent=errAr(e)}};}
+  },()=>{});
+}
+function rFirstBranch(){
+  $('#view').innerHTML=`<div class="panel"><h2>أضف الفرع الأول</h2><input class="field" id="bn" placeholder="اسم الفرع"><button class="btn" id="ab">إضافة</button></div>`;
+  $('#ab').onclick=()=>{const n=$('#bn').value.trim();if(n)addDoc(collection(db,'branches'),{name:n}).catch(e=>toast(errAr(e)))};
 }
 
 // ---- حسابات ----
@@ -42,7 +140,7 @@ const cartTotal=()=>cart.reduce((a,l)=>a+unitPrice(D.prod[l.sku])*l.qty,0);
 const cartCount=()=>cart.reduce((a,l)=>a+l.qty,0);
 
 // ---- العرض ----
-function render(){({sell:rSell,today:rToday,reports:rReports,stock:rStock,settings:rSettings})[tab]()}
+function render(){if(!U||!BR)return;if(!isOwner()&&(tab==='today'||tab==='reports'))tab='sell';({sell:rSell,today:rToday,reports:rReports,stock:rStock,settings:rSettings})[tab]()}
 
 function types(){const m=new Map();D.prods.forEach(p=>{if(!m.has(p.type))m.set(p.type,{type:p.type,ar:p.type_ar,list:[]});m.get(p.type).list.push(p)});return [...m.values()]}
 
@@ -84,15 +182,21 @@ function rCart(){
   $('#pay').onclick=pay;
 }
 
-function deduct(sku,qty,sign){D.prod[sku].recipe.forEach(r=>S.stock[r.ingredient]-=sign*r.qty*qty)}
+function applyStock(b,items,sign){
+  const acc={};items.forEach(i=>D.prod[i.sku].recipe.forEach(r=>acc[r.ingredient]=(acc[r.ingredient]||0)+r.qty*i.qty));
+  for(const k in acc)b.set(doc(db,'branches',BR,'stock',k),{q:increment(sign*acc[k])},{merge:true});
+  return acc;
+}
 function pay(){
   const deliv=Math.max(0,parseInt($('#deliv').value)||0);
-  const items=cart.map(l=>{const p=D.prod[l.sku];return{sku:l.sku,qty:l.qty,price:unitPrice(p),cost:recipeCost(p)}});
-  const o={no:S.nextNo++,t:Date.now(),items,delivery:deliv,total:items.reduce((a,i)=>a+i.price*i.qty,0)};
-  items.forEach(i=>deduct(i.sku,i.qty,1));
-  S.orders.push(o);save();
-  cart=[];toast(`تم حفظ الطلب #${o.no} — ${money(o.total)}${deliv?` + توصيل ${fmt(deliv)}`:''}`);
-  const low=Object.keys(D.ing).filter(k=>S.stock[k]<=D.ing[k].low_stock_alert&&items.some(i=>D.prod[i.sku].recipe.some(r=>r.ingredient===k)));
+  const items=cart.map(l=>{const p=D.prod[l.sku];const it={sku:l.sku,qty:l.qty,price:unitPrice(p)};if(isOwner())it.cost=recipeCost(p);return it});
+  const total=items.reduce((a,i)=>a+i.price*i.qty,0);
+  const b=writeBatch(db);
+  b.set(doc(collection(db,'branches',BR,'orders')),{t:Date.now(),items,delivery:deliv,total,by:U.uid});
+  const acc=applyStock(b,items,-1);
+  b.commit().catch(e=>toast('تعذّر حفظ الطلب: '+errAr(e)));
+  cart=[];toast(`تم حفظ الطلب — ${money(total)}${deliv?` + توصيل ${fmt(deliv)}`:''}`);
+  const low=Object.keys(acc).filter(k=>S.stock[k]-acc[k]<=D.ing[k].low_stock_alert);
   rSell();
   if(low.length)setTimeout(()=>toast('⚠️ مواد قاربت على النفاد: '+low.map(k=>D.ing[k].name_ar).slice(0,4).join('، ')),2700);
 }
@@ -104,7 +208,7 @@ function rToday(){
   const n=all.reduce((a,i)=>a+i.qty,0);
   const rev=all.reduce((a,i)=>a+i.price*i.qty,0);
   const waste=n*D.set.waste_per_pizza_syp;
-  const mat=all.reduce((a,i)=>a+i.cost*i.qty,0)-waste;
+  const mat=all.reduce((a,i)=>a+itemCost(i)*i.qty,0)-waste;
   const wages=S.wagesOn?D.set.daily_wages_syp:0;
   const gross=rev-mat-waste, net=gross-wages;
   const avg=n?gross/n:D.prods.reduce((a,p)=>a+p.price_normal-recipeCost(p),0)/D.prods.length;
@@ -124,8 +228,9 @@ function rToday(){
   <div class="panel"><h2>طلبات اليوم</h2>${os.length?os.slice().reverse().map(o=>`<div class="row"><span>#${o.no} ${new Date(o.t).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit'})} — ${o.items.reduce((a,i)=>a+i.qty,0)} قطعة</span><span>${money(o.total)} <button class="btn sec" style="padding:4px 10px;font-size:14px" data-del="${o.no}">إلغاء</button></span></div>`).join(''):'<p class="mut">لا يوجد طلبات بعد</p>'}</div>`;
   document.querySelectorAll('[data-del]').forEach(b=>b.onclick=()=>{
     if(!confirm('إلغاء الطلب #'+b.dataset.del+' وإرجاع المواد للمخزون؟'))return;
-    const i=S.orders.findIndex(o=>o.no==b.dataset.del),o=S.orders[i];
-    o.items.forEach(x=>deduct(x.sku,x.qty,-1));S.orders.splice(i,1);save();rToday();
+    const o=S.orders.find(o=>o.no==b.dataset.del&&dayKey(o.t)===today());if(!o)return;
+    const bt=writeBatch(db);bt.delete(doc(db,'branches',BR,'orders',o.id));applyStock(bt,o.items,1);
+    bt.commit().catch(e=>toast(errAr(e)));
   });
 }
 
@@ -136,8 +241,8 @@ function rReports(){
   const from=days===null?0:(()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(days-1));return d.getTime()})();
   const os=S.orders.filter(o=>o.t>=from);
   const lines=os.flatMap(o=>o.items);
-  const agg=(keyFn)=>{const m=new Map();lines.forEach(i=>{const k=keyFn(D.prod[i.sku]);const a=m.get(k)||{q:0,rev:0,pr:0};a.q+=i.qty;a.rev+=i.price*i.qty;a.pr+=(i.price-i.cost)*i.qty;m.set(k,a)});return [...m.entries()].sort((a,b)=>b[1].q-a[1].q)};
-  const n=lines.reduce((a,i)=>a+i.qty,0),rev=lines.reduce((a,i)=>a+i.price*i.qty,0),pr=lines.reduce((a,i)=>a+(i.price-i.cost)*i.qty,0);
+  const agg=(keyFn)=>{const m=new Map();lines.forEach(i=>{const k=keyFn(D.prod[i.sku]);const a=m.get(k)||{q:0,rev:0,pr:0};a.q+=i.qty;a.rev+=i.price*i.qty;a.pr+=(i.price-itemCost(i))*i.qty;m.set(k,a)});return [...m.entries()].sort((a,b)=>b[1].q-a[1].q)};
+  const n=lines.reduce((a,i)=>a+i.qty,0),rev=lines.reduce((a,i)=>a+i.price*i.qty,0),pr=lines.reduce((a,i)=>a+(i.price-itemCost(i))*i.qty,0);
   const share=q=>n?Math.round(q/n*100)+'%':'-';
   const tbl=(rows,nameFn)=>`<table><tr><th></th><th>العدد</th><th>النسبة</th><th>الغلة</th><th>الربح</th></tr>${rows.map(([k,a])=>`<tr><td>${nameFn(k)}</td><td>${a.q}</td><td>${share(a.q)}</td><td>${fmt(a.rev)}</td><td class="${a.pr>=0?'pos':'neg'}">${fmt(a.pr)}</td></tr>`).join('')}</table>`;
   const bySku=agg(p=>p.sku).map(([k,a])=>[k,{...a,per:a.pr/a.q}]);
@@ -162,10 +267,10 @@ function rReports(){
 
 // ---- المخزون ----
 function rStock(){
-  const U={kg:'كغ',liter:'لتر',piece:'قطعة',cylinder:'أسطوانة'};
-  $('#view').innerHTML=`<div class="panel"><h2>المخزون</h2><table><tr><th>المادة</th><th>الكمية</th><th>التكلفة/وحدة</th><th></th></tr>
-  ${Object.values(D.ing).map(i=>{const q=S.stock[i.sku],low=q<=i.low_stock_alert;return `<tr><td>${i.name_ar}</td><td class="${low?'low':''}">${+q.toFixed(2)} ${U[i.unit]||i.unit}${low?' ⚠️':''}</td><td>${fmt(S.cost[i.sku])}</td><td><button class="btn sec" style="padding:6px 10px;font-size:14px" data-r="${i.sku}">استلام</button> <button class="btn sec" style="padding:6px 10px;font-size:14px" data-j="${i.sku}">جرد</button></td></tr>`}).join('')}</table></div>
-  <div class="panel"><h2>آخر الحركات</h2>${S.log.slice(-8).reverse().map(l=>`<div class="row"><span>${l.txt}</span><span class="mut">${l.d}</span></div>`).join('')||'<p class="mut">لا يوجد</p>'}</div>`;
+  const UN={kg:'كغ',liter:'لتر',piece:'قطعة',cylinder:'أسطوانة'};const own=isOwner();
+  $('#view').innerHTML=`<div class="panel"><h2>المخزون</h2><table><tr><th>المادة</th><th>الكمية</th>${own?'<th>التكلفة/وحدة</th>':''}<th></th></tr>
+  ${Object.values(D.ing).map(i=>{const q=S.stock[i.sku],low=q<=i.low_stock_alert;return `<tr><td>${i.name_ar}</td><td class="${low?'low':''}">${+q.toFixed(2)} ${UN[i.unit]||i.unit}${low?' ⚠️':''}</td>${own?`<td>${fmt(S.cost[i.sku])}</td>`:''}<td><button class="btn sec" style="padding:6px 10px;font-size:14px" data-r="${i.sku}">استلام</button> <button class="btn sec" style="padding:6px 10px;font-size:14px" data-j="${i.sku}">جرد</button></td></tr>`}).join('')}</table></div>
+  <div class="panel"><h2>آخر الحركات</h2>${S.log.map(l=>`<div class="row"><span>${esc(l.txt)}</span><span class="mut">${new Date(l.t).toLocaleDateString('en-GB')}</span></div>`).join('')||'<p class="mut">لا يوجد</p>'}</div>`;
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>stockModal(b.dataset.r,'r'));
   document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>stockModal(b.dataset.j,'j'));
 }
@@ -173,28 +278,62 @@ function stockModal(sku,mode){
   const i=D.ing[sku],m=$('#modal');m.hidden=false;
   m.innerHTML=`<div class="sheet"><h3>${mode==='r'?'استلام':'جرد'}: ${i.name_ar}</h3>
    <label>${mode==='r'?'الكمية المستلمة':'الكمية الفعلية الآن'}</label><input class="field" id="q" type="number" step="any" inputmode="decimal">
-   ${mode==='r'?`<label>سعر شراء الوحدة (اتركه فارغاً لو لم يتغيّر: ${fmt(S.cost[sku])})</label><input class="field" id="pr" type="number" step="any" inputmode="decimal">`:`<label>السبب</label><input class="field" id="why" placeholder="مثال: تالف، خطأ عدّ">`}
+   ${mode==='r'&&isOwner()?`<label>سعر شراء الوحدة (اتركه فارغاً لو لم يتغيّر: ${fmt(S.cost[sku])})</label><input class="field" id="pr" type="number" step="any" inputmode="decimal">`:mode==='j'?`<label>السبب</label><input class="field" id="why" placeholder="مثال: تالف، خطأ عدّ">`:''}
    <button class="btn" style="width:100%" id="ok">حفظ</button><button class="btn sec" style="width:100%;margin-top:8px" id="x">إلغاء</button></div>`;
   m.onclick=e=>{if(e.target===m)closeModal()};$('#x').onclick=closeModal;
   $('#ok').onclick=()=>{
     const q=parseFloat($('#q').value);if(isNaN(q)||q<0)return toast('أدخل كمية صحيحة');
-    const d=new Date().toLocaleDateString('en-GB');
-    if(mode==='r'){const pr=parseFloat($('#pr').value);S.stock[sku]+=q;if(pr>0)S.cost[sku]=pr;S.log.push({d,txt:`استلام ${q} ${i.name_ar}`+(pr>0?` بسعر ${fmt(pr)}`:'')})}
-    else{S.log.push({d,txt:`جرد ${i.name_ar}: ${+S.stock[sku].toFixed(2)} ← ${q} (${$('#why').value||'بدون سبب'})`});S.stock[sku]=q}
-    save();closeModal();rStock();
+    const ref=doc(db,'branches',BR,'stock',sku),t=Date.now(),b=writeBatch(db);
+    if(mode==='r'){
+      const pr=isOwner()?parseFloat($('#pr').value):NaN;
+      b.set(ref,{q:increment(q)},{merge:true});
+      if(pr>0)b.set(doc(db,'config','owner'),{costs:{[sku]:pr}},{merge:true});
+      b.set(doc(collection(db,'branches',BR,'log')),{t,txt:`استلام ${q} ${i.name_ar}`+(pr>0?` بسعر ${fmt(pr)}`:'')});
+    }else{
+      b.set(ref,{q},{merge:true});
+      b.set(doc(collection(db,'branches',BR,'log')),{t,txt:`جرد ${i.name_ar}: ${+(S.stock[sku]||0).toFixed(2)} ← ${q} (${$('#why').value||'بدون سبب'})`});
+    }
+    b.commit().catch(e=>toast(errAr(e)));closeModal();
   };
 }
 
 // ---- الإعدادات ----
 function rSettings(){
-  $('#view').innerHTML=`<div class="panel"><h2>الإعدادات</h2>
+  if(!isOwner()){$('#view').innerHTML=`<div class="panel"><h2>الحساب</h2><p>${esc(U.email)} — كاشير</p><button class="btn sec" id="out">تسجيل الخروج</button></div>`;$('#out').onclick=()=>signOut(auth);return}
+  const legacy=(()=>{try{return localStorage.getItem('maestro_v1')}catch(e){return null}})();
+  const br=branches.find(b=>b.id===BR);
+  $('#view').innerHTML=`<div class="panel"><h2>الإعدادات (${esc(br?br.name:'')})</h2>
    <label class="row"><span>احتساب الأجور اليومية (${money(D.set.daily_wages_syp)})</span><input type="checkbox" id="w" ${S.wagesOn?'checked':''} style="width:28px;height:28px"></label>
    <label class="row"><span>تفعيل أسعار العرض</span><input type="checkbox" id="o" ${S.offersOn?'checked':''} style="width:28px;height:28px"></label></div>
+  <div class="panel"><h2>الفروع</h2><div style="display:flex;gap:8px"><input class="field" id="nb" placeholder="اسم فرع جديد"><button class="btn" id="ab">إضافة</button></div></div>
+  <div class="panel"><h2>إضافة كاشير</h2><input class="field" id="ce" type="email" placeholder="إيميل الكاشير"><input class="field" id="cp" type="text" placeholder="كلمة مرور (6 أحرف فأكثر)">
+   <select class="field" id="cb">${branches.map(b=>`<option value="${b.id}" ${b.id===BR?'selected':''}>${esc(b.name)}</option>`).join('')}</select><div id="cm" class="low"></div><button class="btn" id="ac">إنشاء حساب الكاشير</button></div>
+  ${legacy?`<div class="panel"><h2>بيانات قديمة على هذا الجهاز</h2><p class="mut">نقل المبيعات والمخزون المسجّلة قبل ربط Firebase إلى الفرع الحالي (مرة واحدة).</p><button class="btn" id="mig">نقل إلى الفرع الحالي</button></div>`:''}
   <div class="panel"><h2>تكلفة الأصناف (من الوصفة)</h2><table>${D.prods.map(p=>{const c=recipeCost(p);return `<tr><td>${p.name_ar}</td><td>${fmt(c)}</td><td class="${p.price_normal-c>0?'pos':'neg'}">ربح ${fmt(p.price_normal-c)}</td></tr>`}).join('')}</table></div>
-  <div class="panel"><h2>نسخة احتياطية</h2><p class="mut">البيانات محفوظة داخل هذا الجهاز فقط.</p><button class="btn sec" id="bk">تنزيل نسخة احتياطية</button></div>`;
-  $('#w').onchange=e=>{S.wagesOn=e.target.checked;save()};
-  $('#o').onchange=e=>{S.offersOn=e.target.checked;save()};
-  $('#bk').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(S)],{type:'application/json'}));a.download='maestro-backup-'+today()+'.json';a.click()};
+  <div class="panel"><h2>الحساب</h2><p>${esc(U.email)} — مالك</p><button class="btn sec" id="out">تسجيل الخروج</button></div>`;
+  $('#w').onchange=e=>setDoc(doc(db,'config','owner'),{wagesOn:e.target.checked},{merge:true}).catch(x=>toast(errAr(x)));
+  $('#o').onchange=e=>setDoc(doc(db,'config','public'),{offersOn:e.target.checked},{merge:true}).catch(x=>toast(errAr(x)));
+  $('#out').onclick=()=>signOut(auth);
+  $('#ab').onclick=()=>{const n=$('#nb').value.trim();if(n)addDoc(collection(db,'branches'),{name:n}).then(()=>toast('تمت إضافة الفرع')).catch(e=>toast(errAr(e)))};
+  $('#ac').onclick=async()=>{
+    const em=$('#ce').value.trim(),pw=$('#cp').value,bid=$('#cb').value;$('#cm').textContent='';
+    try{
+      const sec=initializeApp(firebaseConfig,'sec'+Date.now());const sa=getAuth(sec);
+      const cred=await createUserWithEmailAndPassword(sa,em,pw);const uid=cred.user.uid;await signOut(sa);
+      await setDoc(doc(db,'users',uid),{role:'cashier',email:em,branch:bid});
+      toast('تم إنشاء حساب الكاشير');$('#ce').value=$('#cp').value='';
+    }catch(e){$('#cm').textContent=errAr(e)}
+  };
+  if(legacy)$('#mig').onclick=async()=>{
+    if(!confirm('نقل البيانات القديمة إلى هذا الفرع؟'))return;
+    try{
+      const L=JSON.parse(legacy);
+      for(let i=0;i<L.orders.length;i+=200){const b=writeBatch(db);L.orders.slice(i,i+200).forEach(o=>b.set(doc(collection(db,'branches',BR,'orders')),{t:o.t,items:o.items,delivery:o.delivery||0,total:o.total,by:U.uid}));await b.commit()}
+      const b=writeBatch(db);for(const k in L.stock)b.set(doc(db,'branches',BR,'stock',k),{q:L.stock[k]},{merge:true});
+      b.set(doc(db,'config','owner'),{costs:L.cost||{},wagesOn:L.wagesOn!==false},{merge:true});await b.commit();
+      localStorage.setItem('maestro_v1_migrated',legacy);localStorage.removeItem('maestro_v1');toast('تم النقل');rSettings();
+    }catch(e){toast('فشل النقل: '+errAr(e))}
+  };
 }
 
 init().catch(e=>{document.body.innerHTML='<p style="padding:20px">تعذّر تحميل البيانات. افتح التطبيق عبر خادم (انظر README). '+e+'</p>'});

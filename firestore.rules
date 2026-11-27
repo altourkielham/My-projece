@@ -1,0 +1,36 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signed() { return request.auth != null && exists(/databases/$(db)/documents/users/$(request.auth.uid)); }
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function owner() { return signed() && me().role == 'owner'; }
+    function inBranch(b) { return signed() && (me().role == 'owner' || me().branch == b); }
+
+    // أول مرة فقط: أول حساب يصبح المالك
+    match /meta/owner {
+      allow get: if true;
+      allow create: if request.auth != null && request.resource.data.uid == request.auth.uid;
+    }
+    match /users/{uid} {
+      allow read: if request.auth != null && (request.auth.uid == uid || owner());
+      allow create: if request.auth != null && request.auth.uid == uid
+                    && request.resource.data.role == 'owner'
+                    && !exists(/databases/$(db)/documents/meta/owner)
+                    && existsAfter(/databases/$(db)/documents/meta/owner)
+                    && getAfter(/databases/$(db)/documents/meta/owner).data.uid == uid;
+      allow create, update, delete: if owner();
+    }
+    match /config/public { allow read: if signed(); allow write: if owner(); }
+    match /config/owner  { allow read, write: if owner(); }
+    match /branches/{b} {
+      allow read: if inBranch(b);
+      allow write: if owner();
+      match /orders/{id} {
+        allow read, create: if inBranch(b);
+        allow update, delete: if owner();
+      }
+      match /stock/{sku} { allow read, write: if inBranch(b); }
+      match /log/{id}    { allow read, create: if inBranch(b); }
+    }
+  }
+}

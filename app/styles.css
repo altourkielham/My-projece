@@ -52,3 +52,7 @@ td,th{padding:8px 4px;border-bottom:1px solid var(--line);text-align:start;font-
 
 header small{font-size:13px;margin-inline-end:8px}
 body.offline header{background:#555}
+
+#br{font-family:inherit;font-size:15px;border-radius:8px;border:0;padding:4px}
+body.loggedout #tabs{display:none}
+body.cashier #tabs [data-tab=today],body.cashier #tabs [data-tab=reports]{display:none}

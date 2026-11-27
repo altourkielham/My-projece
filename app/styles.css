@@ -56,3 +56,8 @@ body.offline header{background:#555}
 #br{font-family:inherit;font-size:15px;border-radius:8px;border:0;padding:4px}
 body.loggedout #tabs{display:none}
 body.cashier #tabs [data-tab=today],body.cashier #tabs [data-tab=reports]{display:none}
+
+.item{position:relative}.item small{display:block;padding:0 4px 8px;color:var(--ok);font-weight:700;font-size:14px}
+.ph{aspect-ratio:1;display:flex;align-items:center;justify-content:center;font-size:48px;background:#fdeee0}
+.item.offer .ph{background:#fff1c9}.item.add{border-style:dashed;color:var(--mut)}
+.ed{position:absolute;top:4px;inset-inline-start:4px;background:#fff;border-radius:50%;width:30px;height:30px;line-height:30px;font-size:15px;box-shadow:0 1px 3px #0004}

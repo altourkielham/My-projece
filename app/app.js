@@ -482,8 +482,8 @@ function rSettings(){
    <label class="row"><span>احتساب الأجور اليومية (${money(D.set.daily_wages_syp)})</span><input type="checkbox" id="w" ${S.wagesOn?'checked':''} style="width:28px;height:28px"></label>
    <label class="row"><span>تفعيل أسعار العرض</span><input type="checkbox" id="o" ${S.offersOn?'checked':''} style="width:28px;height:28px"></label></div>
   <div class="panel"><h2>الفروع</h2><div style="display:flex;gap:8px"><input class="field" id="nb" placeholder="اسم فرع جديد"><button class="btn" id="ab">إضافة</button></div></div>
-  <div class="panel"><h2>إضافة كاشير</h2><input class="field" id="ce" type="email" placeholder="إيميل الكاشير"><input class="field" id="cp" type="text" placeholder="كلمة مرور (6 أحرف فأكثر)">
-   <select class="field" id="cb">${branches.map(b=>`<option value="${b.id}" ${b.id===BR?'selected':''}>${esc(b.name)}</option>`).join('')}</select><div id="cm" class="low"></div><button class="btn" id="ac">إنشاء حساب الكاشير</button></div>
+  <div class="panel"><h2>إضافة حساب جديد</h2><input class="field" id="ce" type="email" placeholder="إيميل الحساب"><input class="field" id="cp" type="text" placeholder="كلمة مرور (6 أحرف فأكثر)">
+   <select class="field" id="cb">${branches.map(b=>`<option value="${b.id}" ${b.id===BR?'selected':''}>${esc(b.name)}</option>`).join('')}</select><select class="field" id="cr"><option value="cashier">كاشير (بيع ومخزون فقط، بدون أرباح)</option><option value="owner">مالك (كل الصلاحيات والفروع)</option></select><div id="cm" class="low"></div><button class="btn" id="ac">إنشاء الحساب</button></div>
   ${legacy?`<div class="panel"><h2>بيانات قديمة على هذا الجهاز</h2><p class="mut">نقل المبيعات والمخزون المسجّلة قبل ربط Firebase إلى الفرع الحالي (مرة واحدة).</p><button class="btn" id="mig">نقل إلى الفرع الحالي</button></div>`:''}
   <div class="panel"><h2>تكلفة الأصناف (من الوصفة)</h2><table>${D.prods.map(p=>{const c=recipeCost(p);return `<tr><td>${p.name_ar}</td><td>${fmt(c)}</td><td class="${p.price_normal-c>0?'pos':'neg'}">ربح ${fmt(p.price_normal-c)}</td></tr>`}).join('')}</table></div>
   <div class="panel"><h2>الحساب</h2><p>${esc(U.email)} — مالك</p><button class="btn sec" id="out">تسجيل الخروج</button></div>`;
@@ -496,8 +496,8 @@ function rSettings(){
     try{
       const sec=initializeApp(firebaseConfig,'sec'+Date.now());const sa=getAuth(sec);
       const cred=await createUserWithEmailAndPassword(sa,em,pw);const uid=cred.user.uid;await signOut(sa);
-      await setDoc(doc(db,'users',uid),{role:'cashier',email:em,branch:bid});
-      toast('تم إنشاء حساب الكاشير');$('#ce').value=$('#cp').value='';
+      const role=$('#cr').value;await setDoc(doc(db,'users',uid),role==='owner'?{role,email:em}:{role,email:em,branch:bid});
+      toast('تم إنشاء الحساب');$('#ce').value=$('#cp').value='';
     }catch(e){$('#cm').textContent=errAr(e)}
   };
   if(legacy)$('#mig').onclick=async()=>{

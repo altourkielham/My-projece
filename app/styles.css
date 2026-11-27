@@ -15,8 +15,8 @@ button{font-family:inherit}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px}
 .chip{border:2px solid var(--line);background:#fff;border-radius:20px;padding:8px 16px;white-space:nowrap;font-size:16px}
 .chip.on{background:var(--red);color:#fff;border-color:var(--red)}
-.sell{display:grid;grid-template-columns:1fr;gap:12px}
-@media(min-width:800px){.sell{grid-template-columns:2fr 1fr}.cart{position:sticky;top:64px;align-self:start}}
+.sell{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}.sell>div{min-width:0}
+@media(min-width:800px){.sell{grid-template-columns:minmax(0,2fr) minmax(0,1fr)}.cart{position:sticky;top:64px;align-self:start}}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:10px}
 .item{background:var(--card);border-radius:14px;overflow:hidden;border:1px solid var(--line);cursor:pointer;text-align:center;padding:0}
 .item img{width:100%;aspect-ratio:1;object-fit:cover;display:block}

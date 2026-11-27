@@ -1,0 +1,104 @@
+{
+ "items": [
+  {
+   "id": "DR01",
+   "name": "بيبسي تنك",
+   "price": 8000,
+   "cat": "drink",
+   "image": "images/drinks/DR01.jpg",
+   "track": true,
+   "low": 12,
+   "active": true
+  },
+  {
+   "id": "DR02",
+   "name": "سفن أب تنك",
+   "price": 8000,
+   "cat": "drink",
+   "image": "images/drinks/DR02.jpg",
+   "track": true,
+   "low": 12,
+   "active": true
+  },
+  {
+   "id": "DR03",
+   "name": "مندرين فينيتو تنك",
+   "price": 8000,
+   "cat": "drink",
+   "image": "images/drinks/DR03.jpg",
+   "track": true,
+   "low": 12,
+   "active": true
+  },
+  {
+   "id": "DR04",
+   "name": "ميرندا برتقال تنك",
+   "price": 8000,
+   "cat": "drink",
+   "image": "images/drinks/DR04.jpg",
+   "track": true,
+   "low": 12,
+   "active": true
+  },
+  {
+   "id": "DR05",
+   "name": "ميرندا تفاح تنك",
+   "price": 8000,
+   "cat": "drink",
+   "image": "images/drinks/DR05.jpg",
+   "track": true,
+   "low": 12,
+   "active": true
+  },
+  {
+   "id": "DR06",
+   "name": "بيبسي 2 لتر",
+   "price": 25000,
+   "cat": "drink",
+   "image": "images/drinks/DR06.jpg",
+   "track": true,
+   "low": 4,
+   "active": true
+  },
+  {
+   "id": "DR07",
+   "name": "سفن أب 2 لتر",
+   "price": 25000,
+   "cat": "drink",
+   "image": "images/drinks/DR07.jpg",
+   "track": true,
+   "low": 4,
+   "active": true
+  },
+  {
+   "id": "DR08",
+   "name": "مندرين فينيتو 2 لتر",
+   "price": 25000,
+   "cat": "drink",
+   "image": "images/drinks/DR08.jpg",
+   "track": true,
+   "low": 4,
+   "active": true
+  },
+  {
+   "id": "DR09",
+   "name": "ميرندا برتقال 2 لتر",
+   "price": 25000,
+   "cat": "drink",
+   "image": "images/drinks/DR09.jpg",
+   "track": true,
+   "low": 4,
+   "active": true
+  },
+  {
+   "id": "DR10",
+   "name": "ميرندا تفاح 2 لتر",
+   "price": 25000,
+   "cat": "drink",
+   "image": "images/drinks/DR10.jpg",
+   "track": true,
+   "low": 4,
+   "active": true
+  }
+ ]
+}

@@ -4,6 +4,7 @@ import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,do
 import {firebaseConfig} from './firebase-config.js';
 'use strict';
 const $=s=>document.querySelector(s);
+const imgSrc=p=>'../'+p;
 const fmt=n=>Math.round(n).toLocaleString('en-US');
 const money=n=>fmt(n)+' ل.س';
 const KEY='maestro_v1';
@@ -26,7 +27,7 @@ function touch(){if(!U||!BR)return;(tab==='sell'&&$('#cart'))?rCart():render()}
 
 async function init(){
   const [ing,prod,set]=await Promise.all(['ingredients','products','settings'].map(f=>fetch('../data/'+f+'.json').then(r=>r.json())));
-  D.ing=Object.fromEntries(ing.map(i=>[i.sku,i]));D.prods=prod;D.prod=Object.fromEntries(prod.map(p=>[p.sku,p]));D.set=set;
+  D.ing=Object.fromEntries(ing.map(i=>[i.sku,i]));D.prods=prod;D.prod=Object.fromEntries(prod.map(p=>[p.sku,p]));D.set=set;D.seed=await fetch('../data/catalog_seed.json').then(r=>r.json()).catch(()=>({items:[]}));
   S={stock:{},cost:{},orders:[],log:[],wagesOn:set.wages_enabled_default,offersOn:true,catalog:{items:[],offers:[],supplies:[]},itemCost:{},usage:[]};
   resetDefaults();
   $('#title').textContent=set.restaurant_name_ar;
@@ -61,7 +62,9 @@ function unsubAll(){unsubs.forEach(f=>f());unsubs=[]}
 const listen=(q,fn)=>unsubs.push(onSnapshot(q,fn,e=>console.warn(e.code)));
 
 function startSession(){
-  listen(doc(db,'config','public'),s=>{const d=s.exists()?s.data():{};S.offersOn=d.offersOn!==false;const c=d.catalog||{};S.catalog={items:c.items||[],offers:c.offers||[],supplies:c.supplies||[]};rebuildCatalog();if(U&&BR)render()});
+  listen(doc(db,'config','public'),s=>{const d=s.exists()?s.data():{};S.offersOn=d.offersOn!==false;const c=d.catalog||{};S.catalog={items:c.items||[],offers:c.offers||[],supplies:c.supplies||[]};
+    if(isOwner()&&(d.seedV||0)<1&&D.seed.items.length){const have=new Set(S.catalog.items.map(x=>x.id));S.catalog={...S.catalog,items:[...S.catalog.items,...D.seed.items.filter(x=>!have.has(x.id))]};setDoc(doc(db,'config','public'),{catalog:S.catalog,seedV:1},{merge:true}).catch(e=>console.warn(e.code))}
+    rebuildCatalog();if(U&&BR)render()});
   if(isOwner()){
     listen(doc(db,'config','owner'),s=>{const d=s.exists()?s.data():{};S.wagesOn=d.wagesOn!==undefined?d.wagesOn:D.set.wages_enabled_default;
       OC=d;S.itemCost=d.itemCosts||{};refreshCosts();touch()});
@@ -131,7 +134,7 @@ function rFirstBranch(){
 // ---- حسابات ----
 const supPerPizza=()=>Object.values(D.ing).reduce((a,i)=>a+(i.custom&&i.active&&i.use==='pizza'?i.perUse*(S.cost[i.sku]||0):0),0);
 const supPerOrder=()=>Object.values(D.ing).reduce((a,i)=>a+(i.custom&&i.active&&i.use==='order'?i.perUse*(S.cost[i.sku]||0):0),0);
-const recipeCost=p=>p.custom?(S.itemCost[p.sku]||0):p.recipe.reduce((a,r)=>a+r.qty*(S.cost[r.ingredient]||0),0)+D.set.waste_per_pizza_syp+supPerPizza();
+const recipeCost=p=>p.custom?(S.cost[p.sku]!==undefined?S.cost[p.sku]:(S.itemCost[p.sku]||0)):p.recipe.reduce((a,r)=>a+r.qty*(S.cost[r.ingredient]||0),0)+D.set.waste_per_pizza_syp+supPerPizza();
 function mediumCount(){return cart.filter(l=>l.sku&&D.prod[l.sku].size==='medium').reduce((a,l)=>a+l.qty,0)}
 function unitPrice(p){
   if(S.offersOn&&p.price_offer){
@@ -157,7 +160,8 @@ function rebuildCatalog(){
   S.catalog.supplies.forEach(s=>{D.ing[s.id]={sku:s.id,custom:true,name_ar:s.name,unit:s.unit,unit_cost_syp:0,low_stock_alert:s.low||0,use:s.use,perUse:s.perUse||1,active:s.active!==false};if(!(s.id in S.stock))S.stock[s.id]=0});
   refreshCosts();
   for(const k of Object.keys(D.prod))if(D.prod[k].custom)delete D.prod[k];
-  S.catalog.items.forEach(it=>{D.prod[it.id]={sku:it.id,custom:true,type:it.cat,type_ar:CATS[it.cat].ar,size:'single',size_ar:'عادي',name_ar:it.name,price_normal:it.price,price_offer:null,recipe:[],active:it.active!==false,cat:it.cat}});
+  S.catalog.items.forEach(it=>{if(it.track&&it.active!==false){D.ing[it.id]={sku:it.id,custom:true,isItem:true,name_ar:it.name,unit:'قطعة',unit_cost_syp:0,low_stock_alert:it.low||0,use:'item',perUse:1,active:true};if(!(it.id in S.stock))S.stock[it.id]=0}
+    D.prod[it.id]={sku:it.id,custom:true,image:it.image,type:it.cat,type_ar:CATS[it.cat].ar,size:'single',size_ar:'عادي',name_ar:it.name,price_normal:it.price,price_offer:null,recipe:[],active:it.active!==false,cat:it.cat}});
 }
 const offerActive=o=>o.active!==false&&(!o.until||o.until>=today());
 const offerNormal=o=>o.lines.reduce((a,l)=>a+(D.prod[l.sku]?D.prod[l.sku].price_normal:0)*l.qty,0);
@@ -166,11 +170,11 @@ function saveCatalog(){return setDoc(doc(db,'config','public'),{catalog:S.catalo
 function rSell(){
   const ts=types();const own=isOwner();
   const items=c=>S.catalog.items.filter(i=>i.cat===c&&i.active!==false);
-  const itemCard=i=>`<button class="item" data-i="${i.id}"><div class="ph">${CATS[i.cat].em}</div><b>${esc(i.name)}</b><small>${fmt(i.price)}</small>${own?`<span class="ed" data-ei="${i.id}">✏️</span>`:''}</button>`;
+  const itemCard=i=>`<button class="item" data-i="${i.id}">${i.image?`<img src="${imgSrc(i.image)}" alt="">`:`<div class="ph">${CATS[i.cat].em}</div>`}<b>${esc(i.name)}</b><small>${fmt(i.price)}</small>${own?`<span class="ed" data-ei="${i.id}">✏️</span>`:''}</button>`;
   const offerCard=o=>{const sv=offerNormal(o)-o.price;return `<button class="item offer" data-o="${o.id}"><div class="ph">🎁</div><b>${esc(o.name)}</b><small>${fmt(o.price)}${sv>0?` · وفّر ${fmt(sv)}`:''}</small>${o.until?`<small class="mut">حتى ${o.until}</small>`:''}${own?`<span class="ed" data-eo="${o.id}">✏️</span>`:''}</button>`};
   const offers=S.catalog.offers.filter(o=>own&&cat==='offer'?o.active!==false:offerActive(o));
   let body='';
-  if(cat==='all')body=offers.map(offerCard).join('')+ts.map(t=>`<button class="item" data-t="${t.type}"><img src="../${t.list[0].image}" alt=""><b>${t.ar}</b></button>`).join('')+items('drink').map(itemCard).join('')+items('dessert').map(itemCard).join('');
+  if(cat==='all')body=offers.map(offerCard).join('')+ts.map(t=>`<button class="item" data-t="${t.type}"><img src="${imgSrc(t.list[0].image)}" alt=""><b>${t.ar}</b></button>`).join('')+items('drink').map(itemCard).join('')+items('dessert').map(itemCard).join('');
   else if(cat==='offer')body=offers.map(offerCard).join('')+(own?`<button class="item add" id="addOffer"><div class="ph">＋</div><b>عرض جديد</b></button>`:'');
   else body=items(cat).map(itemCard).join('')+(own?`<button class="item add" data-add="${cat}"><div class="ph">＋</div><b>إضافة ${CATS[cat].one}</b></button>`:'');
   if(!body)body='<p class="mut">لا يوجد شيء هنا بعد</p>';
@@ -230,6 +234,8 @@ function itemModal(c,id){
    <input class="field" id="in" placeholder="الاسم" value="${esc(it?it.name:'')}">
    <input class="field" id="ip" type="number" inputmode="numeric" placeholder="سعر البيع" value="${it?it.price:''}">
    <input class="field" id="ic" type="number" inputmode="numeric" placeholder="تكلفتك عليك للقطعة (لحساب الربح)" value="${it&&S.itemCost[id]?S.itemCost[id]:''}">
+   <label class="row"><span>أتابع كميته في المخزون (يُخصم عند كل بيع)</span><input type="checkbox" id="it" ${it&&it.track?'checked':''} style="width:26px;height:26px"></label>
+   <input class="field" id="il" type="number" inputmode="numeric" placeholder="نبّهني عندما تقل الكمية عن" value="${it&&it.low?it.low:''}">
    <button class="btn" style="width:100%" id="ok">حفظ</button>
    ${it?'<button class="btn sec" style="width:100%;margin-top:8px" id="del">حذف</button>':''}
    <button class="btn sec" style="width:100%;margin-top:8px" id="x">إلغاء</button></div>`;
@@ -238,7 +244,7 @@ function itemModal(c,id){
     const name=$('#in').value.trim(),price=parseFloat($('#ip').value),cost=parseFloat($('#ic').value)||0;
     if(!name||!(price>0))return toast('أدخل الاسم والسعر');
     const nid=id||('X'+Date.now().toString(36));
-    const items=S.catalog.items.filter(x=>x.id!==nid);items.push({id:nid,name,price,cat:c,active:true});
+    const items=S.catalog.items.filter(x=>x.id!==nid);items.push({...(it||{}),id:nid,name,price,cat:c,active:true,track:$('#it').checked,low:parseFloat($('#il').value)||0});
     S.catalog={...S.catalog,items};saveCatalog();
     setDoc(doc(db,'config','owner'),{itemCosts:{[nid]:cost}},{merge:true}).catch(e=>toast(errAr(e)));
     closeModal();
@@ -283,6 +289,7 @@ function offerModal(id){
 function applyStock(b,items,sign){
   const acc={};
   items.forEach(i=>{const p=D.prod[i.sku];p.recipe.forEach(r=>acc[r.ingredient]=(acc[r.ingredient]||0)+r.qty*i.qty);
+    if(p.custom&&D.ing[p.sku]&&D.ing[p.sku].isItem)acc[p.sku]=(acc[p.sku]||0)+i.qty;
     if(!p.custom)Object.values(D.ing).forEach(s=>{if(s.custom&&s.active&&s.use==='pizza')acc[s.sku]=(acc[s.sku]||0)+s.perUse*i.qty})});
   Object.values(D.ing).forEach(s=>{if(s.custom&&s.active&&s.use==='order')acc[s.sku]=(acc[s.sku]||0)+s.perUse});
   for(const k in acc)b.set(doc(db,'branches',BR,'stock',k),{q:increment(sign*acc[k])},{merge:true});
@@ -384,15 +391,15 @@ function rReports(){
 // ---- المخزون ----
 function rStock(){
   const UN={kg:'كغ',liter:'لتر',piece:'قطعة',cylinder:'أسطوانة'};const own=isOwner();
-  const USE={pizza:'مع كل بيتزا',order:'مع كل طلب',manual:'صرف يدوي'};
+  const USE={pizza:'مع كل بيتزا',order:'مع كل طلب',manual:'صرف يدوي',item:'يُخصم عند البيع'};
   const sm='style="padding:6px 10px;font-size:14px"';
   $('#view').innerHTML=`<div class="panel"><h2>المخزون ${own?`<button class="btn" ${sm} id="ns" style="float:left;padding:6px 12px;font-size:15px">＋ مادة جديدة</button>`:''}</h2><table><tr><th>المادة</th><th>الكمية</th>${own?'<th>التكلفة/وحدة</th>':''}<th></th></tr>
-  ${Object.values(D.ing).filter(i=>i.active!==false).map(i=>{const q=S.stock[i.sku]||0,low=q<=i.low_stock_alert;return `<tr><td>${esc(i.name_ar)}${i.custom?`<br><small class="mut">${USE[i.use]}${i.use!=='manual'&&i.perUse!==1?' ('+i.perUse+')':''}</small>`:''}</td><td class="${low?'low':''}">${+q.toFixed(2)} ${UN[i.unit]||esc(i.unit)}${low?' ⚠️':''}</td>${own?`<td>${fmt(S.cost[i.sku]||0)}</td>`:''}<td><button class="btn sec" ${sm} data-r="${i.sku}">استلام</button> <button class="btn sec" ${sm} data-j="${i.sku}">جرد</button>${i.custom&&i.use==='manual'?` <button class="btn sec" ${sm} data-u="${i.sku}">صرف</button>`:''}${own&&i.custom?` <button class="btn sec" ${sm} data-es="${i.sku}">✏️</button>`:''}</td></tr>`}).join('')}</table></div>
+  ${Object.values(D.ing).filter(i=>i.active!==false).map(i=>{const q=S.stock[i.sku]||0,low=q<=i.low_stock_alert;return `<tr><td>${esc(i.name_ar)}${i.custom?`<br><small class="mut">${USE[i.use]}${i.use!=='manual'&&i.use!=='item'&&i.perUse!==1?' ('+i.perUse+')':''}</small>`:''}</td><td class="${low?'low':''}">${+q.toFixed(2)} ${UN[i.unit]||esc(i.unit)}${low?' ⚠️':''}</td>${own?`<td>${fmt(S.cost[i.sku]||0)}</td>`:''}<td><button class="btn sec" ${sm} data-r="${i.sku}">استلام</button> <button class="btn sec" ${sm} data-j="${i.sku}">جرد</button>${i.custom&&i.use==='manual'?` <button class="btn sec" ${sm} data-u="${i.sku}">صرف</button>`:''}${own&&i.custom?` <button class="btn sec" ${sm} data-es="${i.sku}">✏️</button>`:''}</td></tr>`}).join('')}</table></div>
   <div class="panel"><h2>آخر الحركات</h2>${S.log.map(l=>`<div class="row"><span>${esc(l.txt)}</span><span class="mut">${new Date(l.t).toLocaleDateString('en-GB')}</span></div>`).join('')||'<p class="mut">لا يوجد</p>'}</div>`;
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>stockModal(b.dataset.r,'r'));
   document.querySelectorAll('[data-j]').forEach(b=>b.onclick=()=>stockModal(b.dataset.j,'j'));
   document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>stockModal(b.dataset.u,'u'));
-  document.querySelectorAll('[data-es]').forEach(b=>b.onclick=()=>supplyModal(b.dataset.es));
+  document.querySelectorAll('[data-es]').forEach(b=>b.onclick=()=>D.ing[b.dataset.es].isItem?itemModal(D.prod[b.dataset.es].cat,b.dataset.es):supplyModal(b.dataset.es));
   const ns=$('#ns');if(ns)ns.onclick=()=>supplyModal();
 }
 function supplyModal(id){

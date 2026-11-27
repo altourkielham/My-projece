@@ -39,7 +39,7 @@ const cartTotal=()=>cart.reduce((a,l)=>a+unitPrice(D.prod[l.sku])*l.qty,0);
 const cartCount=()=>cart.reduce((a,l)=>a+l.qty,0);
 
 // ---- العرض ----
-function render(){({sell:rSell,today:rToday,stock:rStock,settings:rSettings})[tab]()}
+function render(){({sell:rSell,today:rToday,reports:rReports,stock:rStock,settings:rSettings})[tab]()}
 
 function types(){const m=new Map();D.prods.forEach(p=>{if(!m.has(p.type))m.set(p.type,{type:p.type,ar:p.type_ar,list:[]});m.get(p.type).list.push(p)});return [...m.values()]}
 
@@ -124,6 +124,37 @@ function rToday(){
     const i=S.orders.findIndex(o=>o.no==b.dataset.del),o=S.orders[i];
     o.items.forEach(x=>deduct(x.sku,x.qty,-1));S.orders.splice(i,1);save();rToday();
   });
+}
+
+// ---- التقارير ----
+let period='7';
+function rReports(){
+  const days=period==='all'?null:+period;
+  const from=days===null?0:(()=>{const d=new Date();d.setHours(0,0,0,0);d.setDate(d.getDate()-(days-1));return d.getTime()})();
+  const os=S.orders.filter(o=>o.t>=from);
+  const lines=os.flatMap(o=>o.items);
+  const agg=(keyFn)=>{const m=new Map();lines.forEach(i=>{const k=keyFn(D.prod[i.sku]);const a=m.get(k)||{q:0,rev:0,pr:0};a.q+=i.qty;a.rev+=i.price*i.qty;a.pr+=(i.price-i.cost)*i.qty;m.set(k,a)});return [...m.entries()].sort((a,b)=>b[1].q-a[1].q)};
+  const n=lines.reduce((a,i)=>a+i.qty,0),rev=lines.reduce((a,i)=>a+i.price*i.qty,0),pr=lines.reduce((a,i)=>a+(i.price-i.cost)*i.qty,0);
+  const share=q=>n?Math.round(q/n*100)+'%':'-';
+  const tbl=(rows,nameFn)=>`<table><tr><th></th><th>العدد</th><th>النسبة</th><th>الغلة</th><th>الربح</th></tr>${rows.map(([k,a])=>`<tr><td>${nameFn(k)}</td><td>${a.q}</td><td>${share(a.q)}</td><td>${fmt(a.rev)}</td><td class="${a.pr>=0?'pos':'neg'}">${fmt(a.pr)}</td></tr>`).join('')}</table>`;
+  const bySku=agg(p=>p.sku).map(([k,a])=>[k,{...a,per:a.pr/a.q}]);
+  const byPer=[...bySku].sort((a,b)=>b[1].per-a[1].per);
+  const byTot=[...bySku].sort((a,b)=>b[1].pr-a[1].pr);
+  const nm=k=>D.prod[k].name_ar;
+  const sizeAr={};D.prods.forEach(p=>sizeAr[p.size]=p.size_ar);
+  const days_=new Map();os.forEach(o=>{const k=dayKey(o.t);const a=days_.get(k)||{q:0,rev:0};a.q+=o.items.reduce((s,i)=>s+i.qty,0);a.rev+=o.total;days_.set(k,a)});
+  $('#view').innerHTML=`<div class="chips">${[['1','اليوم'],['7','7 أيام'],['30','30 يوم'],['all','الكل']].map(([v,t])=>`<button class="chip ${period===v?'on':''}" data-p="${v}">${t}</button>`).join('')}</div>
+  <div class="panel"><h2>الملخص</h2><div class="row"><span>عدد الطلبات</span><b>${os.length}</b></div><div class="row"><span>عدد البيتزا</span><b>${n}</b></div><div class="row"><span>الغلة</span><b>${money(rev)}</b></div><div class="row"><span>ربح البيتزا (قبل الأجور)</span><b class="${pr>=0?'pos':'neg'}">${money(pr)}</b></div></div>`+
+  (n?`<div class="panel"><h2>⭐ الأكثر والأضعف ربحاً</h2>
+   <div class="row"><span>أعلى ربح للقطعة</span><b>${nm(byPer[0][0])} (${fmt(byPer[0][1].per)})</b></div>
+   <div class="row"><span>أضعف ربح للقطعة</span><b>${nm(byPer.at(-1)[0])} (${fmt(byPer.at(-1)[1].per)})</b></div>
+   <div class="row"><span>أكبر مجموع ربح</span><b>${nm(byTot[0][0])} (${fmt(byTot[0][1].pr)})</b></div>
+   <div class="row"><span>أضعف مجموع ربح</span><b>${nm(byTot.at(-1)[0])} (${fmt(byTot.at(-1)[1].pr)})</b></div></div>
+  <div class="panel"><h2>حسب النوع</h2>${tbl(agg(p=>p.type_ar),k=>k)}</div>
+  <div class="panel"><h2>حسب الحجم</h2>${tbl(agg(p=>p.size_ar),k=>k)}</div>
+  <div class="panel"><h2>حسب الصنف والحجم</h2>${tbl(bySku,nm)}</div>
+  <div class="panel"><h2>حسب اليوم</h2><table><tr><th>اليوم</th><th>العدد</th><th>الغلة</th></tr>${[...days_.entries()].sort().reverse().map(([k,a])=>`<tr><td>${k}</td><td>${a.q}</td><td>${fmt(a.rev)}</td></tr>`).join('')}</table></div>`:'<p class="mut">لا توجد مبيعات في هذه الفترة</p>');
+  document.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>{period=b.dataset.p;rReports()});
 }
 
 // ---- المخزون ----

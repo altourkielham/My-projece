@@ -16,3 +16,9 @@
 2. شغّل التطبيق، اضغط «أول مرة؟ إنشاء حساب المالك» وأنشئ حسابك فوراً (أول حساب يصبح المالك).
 3. من الإعدادات: أضف فروعاً وحسابات كاشير.
 4. عند نشر التطبيق على رابط حقيقي: Authentication ← Settings ← Authorized domains ← أضف نطاق الموقع.
+
+## النشر (أمر واحد)
+    npm i -g firebase-tools
+    firebase login
+    firebase deploy
+ينشر قواعد الأمان والموقع معاً على https://maestro-pizza-195de.web.app (ثم أضف النطاق في Authorized domains إن لم يكن مضافاً تلقائياً).

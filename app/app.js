@@ -1,6 +1,6 @@
 import {initializeApp} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import {getAuth,onAuthStateChanged,signInWithEmailAndPassword,createUserWithEmailAndPassword,signOut,sendPasswordResetEmail} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
-import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,setDoc,collection,onSnapshot,query,where,orderBy,limit,writeBatch,increment,addDoc} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+import {initializeFirestore,persistentLocalCache,persistentMultipleTabManager,doc,setDoc,collection,onSnapshot,query,where,orderBy,limit,writeBatch,increment,addDoc,getDocs} from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 import {firebaseConfig} from './firebase-config.js';
 'use strict';
 const $=s=>document.querySelector(s);
@@ -399,7 +399,7 @@ function rStock(){
   const UN={kg:'كغ',liter:'لتر',piece:'قطعة',cylinder:'أسطوانة'};const own=isOwner();
   const USE={pizza:'مع كل بيتزا',order:'مع كل طلب',manual:'صرف يدوي',item:'يُخصم عند البيع'};
   const sm='style="padding:6px 10px;font-size:14px"';
-  $('#view').innerHTML=`<div class="panel"><h2>المخزون ${own?`<button class="btn" ${sm} id="ns" style="float:left;padding:6px 12px;font-size:15px">＋ مادة جديدة</button>`:''}</h2><table><tr><th>المادة</th><th>الكمية</th>${own?'<th>التكلفة/وحدة</th>':''}<th></th></tr>
+  $('#view').innerHTML=`<div class="panel"><h2>المخزون ${own?`<button class="btn" ${sm} id="ns" style="float:left;padding:6px 12px;font-size:15px">＋ مادة جديدة</button>`:''}</h2>${own?`<button class="btn sec" ${sm} id="zero" style="margin-bottom:8px">🗑️ تصفير كل الكميات (للجرد)</button>`:''}<table><tr><th>المادة</th><th>الكمية</th>${own?'<th>التكلفة/وحدة</th>':''}<th></th></tr>
   ${Object.values(D.ing).filter(i=>i.active!==false).map(i=>{const q=S.stock[i.sku]||0,low=q<=i.low_stock_alert;return `<tr><td>${esc(i.name_ar)}${i.custom?`<br><small class="mut">${USE[i.use]}${i.use!=='manual'&&i.use!=='item'&&i.perUse!==1?' ('+i.perUse+')':''}</small>`:''}</td><td class="${low?'low':''}">${+q.toFixed(2)} ${UN[i.unit]||esc(i.unit)}${low?' ⚠️':''}</td>${own?`<td>${fmt(S.cost[i.sku]||0)}</td>`:''}<td><button class="btn sec" ${sm} data-r="${i.sku}">استلام</button> <button class="btn sec" ${sm} data-j="${i.sku}">جرد</button>${i.custom&&i.use==='manual'?` <button class="btn sec" ${sm} data-u="${i.sku}">صرف</button>`:''}${own&&i.custom?` <button class="btn sec" ${sm} data-es="${i.sku}">✏️</button>`:''}</td></tr>`}).join('')}</table></div>
   <div class="panel"><h2>آخر الحركات</h2>${S.log.map(l=>`<div class="row"><span>${esc(l.txt)}</span><span class="mut">${new Date(l.t).toLocaleDateString('en-GB')}</span></div>`).join('')||'<p class="mut">لا يوجد</p>'}</div>`;
   document.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>stockModal(b.dataset.r,'r'));
@@ -407,6 +407,12 @@ function rStock(){
   document.querySelectorAll('[data-u]').forEach(b=>b.onclick=()=>stockModal(b.dataset.u,'u'));
   document.querySelectorAll('[data-es]').forEach(b=>b.onclick=()=>D.ing[b.dataset.es].isItem?itemModal(D.prod[b.dataset.es].cat,b.dataset.es):supplyModal(b.dataset.es));
   const ns=$('#ns');if(ns)ns.onclick=()=>supplyModal();
+  const z=$('#zero');if(z)z.onclick=()=>{
+    if(!confirm('سيتم جعل كمية كل المواد والمشروبات = صفر في هذا الفرع.\nأسعار الشراء تبقى كما هي.\nهل أنت متأكد؟'))return;
+    const b=writeBatch(db);Object.keys(D.ing).forEach(k=>b.set(doc(db,'branches',BR,'stock',k),{q:0},{merge:true}));
+    b.set(doc(collection(db,'branches',BR,'log')),{t:Date.now(),txt:'تصفير كامل للمخزون (جرد)'});
+    b.commit().then(()=>toast('تم تصفير المخزون')).catch(e=>toast(errAr(e)));
+  };
 }
 function supplyModal(id){
   const s=id?S.catalog.supplies.find(x=>x.id===id):null;
@@ -488,10 +494,23 @@ function rSettings(){
    <select class="field" id="cb">${branches.map(b=>`<option value="${b.id}" ${b.id===BR?'selected':''}>${esc(b.name)}</option>`).join('')}</select><select class="field" id="cr"><option value="cashier">كاشير (بيع ومخزون فقط، بدون أرباح)</option><option value="owner">مالك (كل الصلاحيات والفروع)</option></select><div id="cm" class="low"></div><button class="btn" id="ac">إنشاء الحساب</button></div>
   ${legacy?`<div class="panel"><h2>بيانات قديمة على هذا الجهاز</h2><p class="mut">نقل المبيعات والمخزون المسجّلة قبل ربط Firebase إلى الفرع الحالي (مرة واحدة).</p><button class="btn" id="mig">نقل إلى الفرع الحالي</button></div>`:''}
   <div class="panel"><h2>تكلفة الأصناف (من الوصفة)</h2><table>${D.prods.map(p=>{const c=recipeCost(p);return `<tr><td>${p.name_ar}</td><td>${fmt(c)}</td><td class="${p.price_normal-c>0?'pos':'neg'}">ربح ${fmt(p.price_normal-c)}</td></tr>`}).join('')}</table></div>
+  <div class="panel"><h2>البدء من جديد</h2><p class="mut">يحذف كل المبيعات وحركات المخزون المسجّلة في هذا الفرع (مثلاً بعد التجارب). المواد والأسعار والحسابات تبقى.</p><button class="btn sec" id="wipe">🗑️ حذف كل المبيعات والحركات</button></div>
   <div class="panel"><h2>الحساب</h2><p>${esc(U.email)} — مالك</p><button class="btn sec" id="out">تسجيل الخروج</button></div>`;
   $('#w').onchange=e=>setDoc(doc(db,'config','owner'),{wagesOn:e.target.checked},{merge:true}).catch(x=>toast(errAr(x)));
   $('#o').onchange=e=>setDoc(doc(db,'config','public'),{offersOn:e.target.checked},{merge:true}).catch(x=>toast(errAr(x)));
   $('#out').onclick=doLogout;
+  $('#wipe').onclick=async()=>{
+    if(!confirm('حذف كل المبيعات وحركات المخزون في هذا الفرع نهائياً؟'))return;
+    if(!confirm('تأكيد أخير: لا يمكن التراجع. متابعة؟'))return;
+    try{
+      let n=0;
+      for(const c of ['orders','log','usage']){
+        const s=await getDocs(collection(db,'branches',BR,c));const ds=s.docs;
+        for(let i=0;i<ds.length;i+=400){const b=writeBatch(db);ds.slice(i,i+400).forEach(d=>b.delete(doc(db,'branches',BR,c,d.id)));await b.commit();n+=Math.min(400,ds.length-i)}
+      }
+      toast('تم الحذف ('+n+')');
+    }catch(e){toast('فشل الحذف: '+errAr(e))}
+  };
   $('#ab').onclick=()=>{const n=$('#nb').value.trim();if(n)addDoc(collection(db,'branches'),{name:n}).then(()=>toast('تمت إضافة الفرع')).catch(e=>toast(errAr(e)))};
   $('#ac').onclick=async()=>{
     const em=$('#ce').value.trim(),pw=$('#cp').value,bid=$('#cb').value;$('#cm').textContent='';

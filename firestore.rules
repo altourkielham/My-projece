@@ -30,8 +30,8 @@ service cloud.firestore {
         allow update, delete: if owner();
       }
       match /stock/{sku} { allow read, write: if inBranch(b); }
-      match /log/{id}    { allow read, create: if inBranch(b); }
-      match /usage/{id}  { allow create: if inBranch(b); allow read: if owner(); }
+      match /log/{id}    { allow read, create: if inBranch(b); allow delete: if owner(); }
+      match /usage/{id}  { allow create: if inBranch(b); allow read, delete: if owner(); }
     }
   }
 }

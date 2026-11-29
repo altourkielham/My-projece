@@ -1,0 +1,171 @@
+export type Role = 'customer' | 'owner' | 'admin';
+
+export interface Settings {
+  platformName: string;
+  platformLogo: string; // data URL or ''
+  brandColor: string;
+  currencyCode: string;
+  currencySymbol: string;
+  defaultCommission: number; // %
+  autoSendOrders: boolean; // true: send to restaurant automatically, false: admin approval required
+  supportPhone: string;
+  supportEmail: string;
+  defaultDeliveryFee: number;
+}
+
+export interface DayHours { open: boolean; from: string; to: string }
+
+export interface Restaurant {
+  id: string;
+  name: string;
+  description: string;
+  logo: string;
+  cover: string;
+  color: string; // primary
+  color2: string; // dark
+  address: string;
+  phone: string;
+  hours: DayHours[]; // 0 = Sunday
+  manualOpen: boolean; // owner switch (open/closed)
+  prepMinutes: number;
+  commissionRate: number | null; // null => platform default
+  deliveryFee: number;
+  minOrder: number;
+  active: boolean; // enabled by super admin
+  paymentMethodIds: string[];
+  ownerId: string | null;
+  createdAt: number;
+}
+
+export interface Category { id: string; restaurantId: string; name: string; order: number; visible: boolean }
+
+export interface SizeOpt { id: string; name: string; price: number }
+export interface OptionItem { id: string; name: string; price: number } // price 0 => free
+export interface OptionGroup { id: string; name: string; required: boolean; multiple: boolean; options: OptionItem[] }
+
+export interface Product {
+  id: string;
+  restaurantId: string;
+  categoryId: string;
+  name: string;
+  image: string;
+  description: string;
+  ingredients: string;
+  price: number;
+  discountPrice: number | null;
+  sizes: SizeOpt[];
+  optionGroups: OptionGroup[];
+  stock: number | null; // null => unlimited
+  available: boolean;
+  hidden: boolean;
+  order: number;
+}
+
+export interface Offer {
+  id: string;
+  restaurantId: string | null; // null => platform-wide
+  title: string;
+  description: string;
+  image: string;
+  active: boolean;
+  endsAt: string; // yyyy-mm-dd or ''
+}
+
+export interface Coupon {
+  id: string;
+  code: string;
+  restaurantId: string | null;
+  type: 'percent' | 'fixed';
+  value: number;
+  minOrder: number;
+  active: boolean;
+  uses: number;
+}
+
+export interface PaymentMethod { id: string; name: string; kind: 'cash' | 'online' | 'wallet' | 'other'; active: boolean; details: string }
+
+export type OrderStatus = 'pending_admin' | 'new' | 'accepted' | 'preparing' | 'ready' | 'completed' | 'rejected' | 'cancelled';
+export type PaymentStatus = 'unpaid' | 'paid';
+
+export interface OrderItem {
+  productId: string;
+  name: string;
+  sizeName: string;
+  options: { name: string; price: number }[];
+  qty: number;
+  unitPrice: number;
+  note: string;
+}
+
+export interface TimelineEntry { status: OrderStatus | 'edited'; at: number; by: string; note?: string }
+
+export interface Order {
+  id: string;
+  number: string; // unique, human friendly
+  customerId: string;
+  customerName: string;
+  customerPhone: string;
+  restaurantId: string;
+  items: OrderItem[];
+  subtotal: number;
+  discount: number;
+  couponCode: string;
+  deliveryFee: number;
+  total: number;
+  commissionRate: number;
+  commissionAmount: number;
+  restaurantNet: number;
+  paymentMethodId: string;
+  paymentStatus: PaymentStatus;
+  address: string;
+  note: string;
+  status: OrderStatus;
+  prepMinutes: number | null;
+  rejectReason: string;
+  timeline: TimelineEntry[];
+  createdAt: number;
+  rated: boolean;
+}
+
+export interface User {
+  id: string;
+  role: Role;
+  name: string;
+  phone: string;
+  password: string; // DEMO ONLY - replaced by real auth (hashed) in production
+  active: boolean;
+  restaurantId: string | null; // owners
+  permissions: { products: boolean; offers: boolean; finance: boolean; hours: boolean };
+  addresses: { id: string; label: string; text: string }[];
+  favorites: string[]; // restaurant ids
+  createdAt: number;
+}
+
+export interface Notification { id: string; toRole: Role | 'all'; toUserId: string | null; toRestaurantId: string | null; title: string; body: string; at: number; readBy: string[] }
+export interface Complaint { id: string; customerId: string; customerName: string; restaurantId: string | null; orderNumber: string; subject: string; body: string; status: 'open' | 'in_progress' | 'resolved'; reply: string; at: number }
+export interface Message { id: string; thread: string; from: 'admin' | 'restaurant' | 'customer'; text: string; at: number } // thread: "rest:<id>" | "cust:<id>"
+export interface AuditEntry { id: string; at: number; actor: string; role: Role | 'system'; action: string; target: string; details: string }
+export interface Review { id: string; restaurantId: string; customerName: string; stars: number; text: string; at: number }
+export interface Payout { id: string; restaurantId: string; amount: number; note: string; at: number }
+
+export interface CartLine { key: string; productId: string; sizeId: string | null; optionIds: string[]; qty: number; note: string }
+export interface Cart { restaurantId: string | null; lines: CartLine[]; couponCode: string }
+
+export interface DB {
+  settings: Settings;
+  restaurants: Restaurant[];
+  categories: Category[];
+  products: Product[];
+  offers: Offer[];
+  coupons: Coupon[];
+  paymentMethods: PaymentMethod[];
+  orders: Order[];
+  users: User[];
+  notifications: Notification[];
+  complaints: Complaint[];
+  messages: Message[];
+  audit: AuditEntry[];
+  reviews: Review[];
+  payouts: Payout[];
+  orderSeq: number;
+}

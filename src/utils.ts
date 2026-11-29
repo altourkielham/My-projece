@@ -1,0 +1,115 @@
+import type { Product, SizeOpt, Restaurant } from './types';
+
+export const uid = (p = 'id') => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
+
+export function fmtMoney(n: number, symbol: string) {
+  const v = Math.round(n);
+  return `${v.toLocaleString('en-US')} ${symbol}`;
+}
+export function fmtDate(ts: number) {
+  return new Date(ts).toLocaleString('ar-SY-u-nu-latn', { dateStyle: 'medium', timeStyle: 'short' });
+}
+export function fmtTime(ts: number) {
+  return new Date(ts).toLocaleTimeString('ar-SY-u-nu-latn', { hour: '2-digit', minute: '2-digit' });
+}
+export function timeAgo(ts: number) {
+  const s = Math.floor((Date.now() - ts) / 1000);
+  if (s < 60) return 'الآن';
+  if (s < 3600) return `منذ ${Math.floor(s / 60)} دقيقة`;
+  if (s < 86400) return `منذ ${Math.floor(s / 3600)} ساعة`;
+  return `منذ ${Math.floor(s / 86400)} يوم`;
+}
+export const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
+
+const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
+
+/** Is the restaurant inside its scheduled hours right now (supports overnight ranges)? */
+export function inSchedule(r: Restaurant, now = new Date()) {
+  const d = r.hours[now.getDay()];
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const prev = r.hours[(now.getDay() + 6) % 7];
+  const ok = (h: Restaurant['hours'][number], today: boolean) => {
+    if (!h?.open) return false;
+    const a = toMin(h.from), b = toMin(h.to);
+    if (a <= b) return today && cur >= a && cur < b;
+    return today ? cur >= a : cur < b; // overnight
+  };
+  return ok(d, true) || ok(prev, false);
+}
+export function isOpenNow(r: Restaurant) {
+  return r.active && r.manualOpen && inSchedule(r);
+}
+export function closedReason(r: Restaurant) {
+  if (!r.active) return 'المطعم غير متاح حالياً';
+  if (!r.manualOpen) return 'المطعم مغلق مؤقتاً';
+  if (!inSchedule(r)) return 'خارج ساعات العمل';
+  return '';
+}
+
+/** Discount ratio of a product (applied proportionally to sizes). */
+export function discountRatio(p: Product) {
+  return p.discountPrice != null && p.price > 0 && p.discountPrice < p.price ? p.discountPrice / p.price : 1;
+}
+export function sizePrice(p: Product, s: SizeOpt) { return Math.round(s.price * discountRatio(p)); }
+export function basePrice(p: Product) {
+  if (p.sizes.length) return Math.min(...p.sizes.map((s) => sizePrice(p, s)));
+  return p.discountPrice != null && p.discountPrice < p.price ? p.discountPrice : p.price;
+}
+export function oldBasePrice(p: Product) {
+  if (p.sizes.length) return discountRatio(p) < 1 ? Math.min(...p.sizes.map((s) => s.price)) : null;
+  return p.discountPrice != null && p.discountPrice < p.price ? p.price : null;
+}
+
+/** Resize + compress an uploaded image to a data URL (keeps high resolution but bounded). */
+export function fileToDataUrl(file: File, maxSide = 1600, quality = 0.88): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const fr = new FileReader();
+    fr.onerror = () => reject(fr.error);
+    fr.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error('bad image'));
+      img.onload = () => {
+        const k = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+        c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL(file.type === 'image/png' ? 'image/png' : 'image/jpeg', quality));
+      };
+      img.src = fr.result as string;
+    };
+    fr.readAsDataURL(file);
+  });
+}
+
+let audioCtx: AudioContext | null = null;
+/** Audible new-order alert (Web Audio, no asset needed). */
+export function playAlert(times = 3) {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)();
+    const ctx = audioCtx;
+    if (ctx.state === 'suspended') ctx.resume();
+    for (let i = 0; i < times * 2; i++) {
+      const o = ctx.createOscillator(); const g = ctx.createGain();
+      o.type = 'sine'; o.frequency.value = i % 2 ? 880 : 1175;
+      const t = ctx.currentTime + i * 0.22;
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.2);
+      o.connect(g).connect(ctx.destination); o.start(t); o.stop(t + 0.21);
+    }
+  } catch { /* ignore */ }
+}
+
+export const STATUS_LABEL: Record<string, string> = {
+  pending_admin: 'بانتظار موافقة المدير', new: 'طلب جديد', accepted: 'مقبول', preparing: 'قيد التجهيز',
+  ready: 'جاهز', completed: 'مكتمل', rejected: 'مرفوض', cancelled: 'ملغي', edited: 'تعديل',
+};
+export const STATUS_TONE: Record<string, string> = {
+  pending_admin: 'warn', new: 'info', accepted: 'info', preparing: 'warn', ready: 'ok', completed: 'ok', rejected: 'bad', cancelled: 'bad',
+};
+
+/** Browsers block audio until a user gesture; call once on first interaction. */
+export function unlockAudio() {
+  try {
+    audioCtx = audioCtx || new (window.AudioContext || (window as any).webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  } catch { /* ignore */ }
+}

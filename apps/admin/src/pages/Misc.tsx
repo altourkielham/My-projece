@@ -79,11 +79,11 @@ export function AdminAudit() {
 export function AdminSettings() {
   const db = useDB(); const toast = useToast(); const s = db.settings;
   const [f, setF] = useState(s);
-  const [tab, setTab] = useState<'brand' | 'orders' | 'dev'>('brand');
+  const [tab, setTab] = useState<'brand' | 'services' | 'orders' | 'dev'>('brand');
   return (
     <div style={{ maxWidth: 680 }}>
       <h2 style={{ marginBottom: 12 }}>إعدادات المنصة</h2>
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'brand', label: 'الهوية والعملة' }, { id: 'orders', label: 'الطلبات' }, { id: 'dev', label: 'أدوات التطوير' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'brand', label: 'الهوية والعملة' }, { id: 'services', label: 'الأقسام الرئيسية' }, { id: 'orders', label: 'الطلبات' }, { id: 'dev', label: 'أدوات التطوير' }]} />
       {tab === 'brand' && <div className="card">
         <Field label="اسم المنصة"><input className="input" value={f.platformName} onChange={(e) => setF({ ...f, platformName: e.target.value })} /></Field>
         <Field label="شعار المنصة"><ImageUpload value={f.platformLogo} onChange={(v) => setF({ ...f, platformLogo: v })} ratio="1/1" max={512} /></Field>
@@ -91,6 +91,20 @@ export function AdminSettings() {
         <div className="grid g2"><Field label="رمز العملة (ISO)"><input className="input" dir="ltr" value={f.currencyCode} onChange={(e) => setF({ ...f, currencyCode: e.target.value })} /></Field><Field label="رمز العرض"><input className="input" value={f.currencySymbol} onChange={(e) => setF({ ...f, currencySymbol: e.target.value })} /></Field></div>
         <div className="grid g2"><Field label="هاتف الدعم"><input className="input" dir="ltr" value={f.supportPhone} onChange={(e) => setF({ ...f, supportPhone: e.target.value })} /></Field><Field label="بريد الدعم"><input className="input" dir="ltr" value={f.supportEmail} onChange={(e) => setF({ ...f, supportEmail: e.target.value })} /></Field></div>
         <button className="btn block" onClick={() => { A.updateSettings(f); toast('تم الحفظ', 'ok'); }}>حفظ</button></div>}
+      {tab === 'services' && <div className="card col">
+        <p className="muted small" style={{ margin: 0 }}>الأقسام التي تظهر في أعلى الواجهة الرئيسية للعميل. القسم غير المفعّل يظهر بشارة «قريباً».</p>
+        {s.services.map((t, i) => (
+          <div key={t.id} className="row wrap">
+            <input className="input grow" value={t.name} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} />
+            <select className="input" style={{ maxWidth: 130 }} value={t.icon} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, icon: e.target.value as typeof t.icon } : x)) })}>
+              {Object.entries({ restaurants: 'مطاعم', stores: 'متاجر', market: 'سوبرماركت', pharmacy: 'صيدلية', gifts: 'هدايا', sweets: 'حلويات', cafe: 'مقهى' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <span className="small">{t.active ? 'مفعّل' : 'قريباً'}</span><Toggle on={t.active} onChange={(v) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, active: v } : x)) })} label="تفعيل" />
+            <button className="icon-btn" aria-label="حذف" onClick={() => window.confirm('حذف القسم؟') && A.updateSettings({ services: s.services.filter((_, k) => k !== i) })}>✕</button>
+          </div>
+        ))}
+        <button className="btn ghost" onClick={() => A.updateSettings({ services: [...s.services, { id: `svc_${Date.now()}`, name: 'قسم جديد', icon: 'stores', active: false }] })}>+ إضافة قسم</button>
+      </div>}
       {tab === 'orders' && <div className="card col">
         <div className="row between"><div><b>إرسال الطلبات تلقائياً إلى المطعم</b><div className="hint">{s.autoSendOrders ? 'مفعّل: يصل الطلب للمطعم فور تسجيله مركزياً.' : 'معطّل: يبقى الطلب «بانتظار موافقة المدير» حتى تعتمده يدوياً.'}</div></div><Toggle on={s.autoSendOrders} onChange={(v) => A.updateSettings({ autoSendOrders: v })} label="إرسال تلقائي" /></div><hr />
         <Field label="أجور التوصيل الافتراضية (عند عدم تحديدها للمطعم)"><input className="input" type="number" min={0} value={f.defaultDeliveryFee} onChange={(e) => setF({ ...f, defaultDeliveryFee: +e.target.value })} /></Field>

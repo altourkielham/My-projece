@@ -1,6 +1,9 @@
 export type Role = 'customer' | 'owner' | 'admin';
 
+export interface ServiceTile { id: string; name: string; icon: 'restaurants' | 'stores' | 'market' | 'pharmacy' | 'gifts' | 'sweets' | 'cafe'; active: boolean } // active=false shows «قريباً»
+
 export interface Settings {
+  services: ServiceTile[]; // home-screen main sections
   platformName: string;
   platformLogo: string; // data URL or ''
   brandColor: string;

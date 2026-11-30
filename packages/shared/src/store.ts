@@ -14,6 +14,12 @@ function seed(): DB {
   const rid = 'rest_maestro';
   return {
     settings: {
+      services: [
+        { id: 'svc_restaurants', name: 'مطاعم', icon: 'restaurants', active: true },
+        { id: 'svc_stores', name: 'متاجر', icon: 'stores', active: false },
+        { id: 'svc_market', name: 'سوبرماركت', icon: 'market', active: false },
+        { id: 'svc_pharmacy', name: 'صيدليات', icon: 'pharmacy', active: false },
+      ],
       platformName: 'براق', platformLogo: '', brandColor: '#F26A1B',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
       supportPhone: '', supportEmail: '', defaultDeliveryFee: 0,
@@ -49,6 +55,7 @@ function load(): DB {
       // one-time migration: give existing local data the imported Maestro menu if it has none (never re-adds after the owner edits/deletes)
       if (!saved.menuSeeded && !(saved.products || []).some((p: Product) => p.restaurantId === 'rest_maestro')) saved.products = [...(saved.products || []), ...MAESTRO_PRODUCTS];
       saved.menuSeeded = true;
+      saved.settings = { ...seed().settings, ...saved.settings }; // pick up newly added settings (e.g. services)
       if (saved.settings?.platformName === 'سُفرة') saved.settings.platformName = 'براق'; // renamed default
       return { ...seed(), ...saved };
     }

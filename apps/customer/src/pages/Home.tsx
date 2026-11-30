@@ -7,6 +7,7 @@ import { Burger, Cup, Pizza, Scooter } from '@shared/components/Deco';
 import { useDB } from '@shared/store';
 import { isOpenNow } from '@shared/utils';
 import { OfferCard } from './Lists';
+import { Services } from '../components/Services';
 
 export default function Home() {
   const db = useDB();
@@ -27,6 +28,9 @@ export default function Home() {
         </form>
         <div className="road" aria-hidden="true"><div className="rider-wrap"><Scooter accent="#fff" box="#fff" /></div></div>
       </section>
+
+      <div className="section-title"><h2>الأقسام</h2></div>
+      <Services />
 
       {offers.length > 0 && <>
         <div className="section-title"><h2>العروض والخصومات</h2><Link to="/offers" className="small" style={{ color: 'var(--brand)', fontWeight: 700 }}>عرض الكل</Link></div>

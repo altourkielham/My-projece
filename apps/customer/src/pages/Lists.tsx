@@ -30,7 +30,7 @@ export function Restaurants() {
       <h2 style={{ marginBottom: 12 }}>المطاعم</h2>
       <div className="search card flat" style={{ marginBottom: 10 }}><Search size={18} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="اسم المطعم" aria-label="بحث عن مطعم" /></div>
       <Tabs value={f} onChange={setF} tabs={[{ id: 'all', label: 'الكل' }, { id: 'open', label: 'مفتوح' }, { id: 'closed', label: 'مغلق' }]} />
-      {list.length ? <div className="grid g2">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty text="لا توجد نتائج" />}
+      {list.length ? <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty text="لا توجد نتائج" />}
     </>
   );
 }
@@ -39,7 +39,7 @@ export function Favorites() {
   const db = useDB(); const u = useSessionUser();
   if (!u) return <Empty icon={<Heart size={36} />} text="سجّل الدخول لعرض مفضلتك"><Link className="btn" to="/login">دخول</Link></Empty>;
   const list = db.restaurants.filter((r) => r.active && u.favorites.includes(r.id));
-  return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2>{list.length ? <div className="grid g2">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty icon={<Heart size={36} />} text="لم تضف أي مطعم للمفضلة بعد" />}</>;
+  return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2>{list.length ? <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty icon={<Heart size={36} />} text="لم تضف أي مطعم للمفضلة بعد" />}</>;
 }
 
 export function Offers() {
@@ -59,7 +59,7 @@ export function SearchPage() {
       <div className="search card flat"><Search size={18} color="var(--muted)" /><input autoFocus value={q} onChange={(e) => setSp({ q: e.target.value }, { replace: true })} placeholder="ابحث عن مطعم أو وجبة…" aria-label="بحث" /></div>
       {!q && <Empty icon={<Search size={36} />} text="اكتب اسم مطعم أو وجبة" />}
       {q && !rs.length && !ps.length && <Empty text="لا توجد نتائج مطابقة" />}
-      {rs.length > 0 && <><div className="section-title"><h2>المطاعم</h2></div><div className="grid g2">{rs.map((r) => <RestCard key={r.id} r={r} />)}</div></>}
+      {rs.length > 0 && <><div className="section-title"><h2>المطاعم</h2></div><div className="grid list">{rs.map((r) => <RestCard key={r.id} r={r} />)}</div></>}
       {ps.length > 0 && <><div className="section-title"><h2>الوجبات</h2></div><div className="grid g2">{ps.map((p) => { const r = db.restaurants.find((x) => x.id === p.restaurantId)!; return (
         <Link key={p.id} to={`/r/${r.id}?p=${p.id}`} className="prod"><ProductImage p={p} /><div className="grow"><b>{p.name}</b><div className="muted small">{r.name}</div><div className="price">{money(basePrice(p))}</div></div></Link>
       ); })}</div></>}

@@ -20,19 +20,17 @@ export function RestCard({ r }: { r: Restaurant }) {
   const rt = ratingOf(db, r.id);
   const fav = !!user?.favorites.includes(r.id);
   return (
-    <div style={brandStyle(r.color, r.color2)} className={`rest-card ${open ? '' : 'closed'}`}>
-      <button className={`fav-btn ${fav ? 'on' : ''}`} aria-label="المفضلة" onClick={() => { if (!user || user.role !== 'customer') return toast('سجّل الدخول كعميل لإضافة المفضلة', 'bad'); A.toggleFavorite(r.id); }}><Heart size={18} fill={fav ? 'currentColor' : 'none'} /></button>
+    <div style={brandStyle(r.color, r.color2)} className={`rest-card compact ${open ? '' : 'closed'}`}>
+      <button className={`fav-btn ${fav ? 'on' : ''}`} aria-label="المفضلة" onClick={() => { if (!user || user.role !== 'customer') return toast('سجّل الدخول كعميل لإضافة المفضلة', 'bad'); A.toggleFavorite(r.id); }}><Heart size={16} fill={fav ? 'currentColor' : 'none'} /></button>
       <Link to={`/r/${r.id}`}>
-        <RestCover r={r} />
-        <div className="body">
-          <Logo src={r.logo} name={r.name} color={r.color} />
-          <div className="grow" style={{ paddingTop: 30 }}>
-            <div className="row between"><b>{r.name}</b><Stars value={rt.avg} count={rt.count} /></div>
-            <div className="muted small" style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{r.description || '—'}</div>
-            <div className="row wrap" style={{ marginTop: 6 }}>
-              <span className={`badge ${open ? 'ok' : 'bad'}`}>{open ? 'مفتوح' : closedReason(r) || 'مغلق'}</span>
-              <span className="badge"><Clock size={12} />{r.prepMinutes} د</span>
-            </div>
+        <div className="thumb">{r.cover ? <img src={r.cover} alt="" loading="lazy" /> : <div className="ph" style={{ background: `linear-gradient(135deg, ${r.color2}, ${r.color})` }}><Logo src={r.logo} name={r.name} color={r.color} /></div>}</div>
+        <div className="grow" style={{ minWidth: 0 }}>
+          <div className="row between" style={{ gap: 6 }}><b className="name">{r.name}</b><Stars value={rt.avg} count={rt.count} /></div>
+          <div className="muted small ellipsis">{r.description || '—'}</div>
+          <div className="row wrap" style={{ marginTop: 4, gap: 6 }}>
+            <span className={`badge ${open ? 'ok' : 'bad'}`}>{open ? 'مفتوح' : closedReason(r) || 'مغلق'}</span>
+            <span className="badge"><Clock size={12} />{r.prepMinutes} د</span>
+            <span className="badge">{r.deliveryFee ? `توصيل ${r.deliveryFee.toLocaleString('en-US')}` : 'توصيل مجاني'}</span>
           </div>
         </div>
       </Link>

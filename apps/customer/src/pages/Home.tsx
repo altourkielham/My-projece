@@ -38,11 +38,11 @@ export default function Home() {
       </>}
 
       <div className="section-title"><h2>المطاعم المفتوحة الآن</h2><Link to="/restaurants" className="small" style={{ color: 'var(--brand)', fontWeight: 700 }}>الكل</Link></div>
-      {open.length ? <div className="grid g2">{open.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty icon={<Tag size={36} />} text="لا توجد مطاعم مفتوحة حالياً" />}
+      {open.length ? <div className="grid list">{open.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty icon={<Tag size={36} />} text="لا توجد مطاعم مفتوحة حالياً" />}
 
       {closed.length > 0 && <>
         <div className="section-title"><h2>مغلقة حالياً</h2></div>
-        <div className="grid g2">{closed.map((r) => <RestCard key={r.id} r={r} />)}</div>
+        <div className="grid list">{closed.map((r) => <RestCard key={r.id} r={r} />)}</div>
       </>}
     </>
   );

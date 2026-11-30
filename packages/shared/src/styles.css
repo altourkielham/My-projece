@@ -252,3 +252,17 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .svc:not(.soon) .tile { box-shadow: 0 0 0 2px var(--brand) inset; }
 .svc.soon { color: var(--muted); } .svc.soon .tile { background: var(--surface2); color: var(--muted); }
 .svc .tile em { position: absolute; bottom: 6px; font-style: normal; font-size: .68rem; background: var(--dark); color: #fff; padding: 1px 8px; border-radius: 99px; }
+
+/* Compact restaurant row: ~4 per phone screen */
+.rest-card.compact { border-radius: 18px; box-shadow: 0 2px 10px rgba(43,26,18,.06); }
+.rest-card.compact > a { display: flex; align-items: center; gap: 12px; padding: 10px; }
+.rest-card.compact .thumb { width: 88px; height: 88px; border-radius: 14px; overflow: hidden; flex: none; }
+.rest-card.compact .thumb img, .rest-card.compact .thumb .ph { width: 100%; height: 100%; object-fit: cover; }
+.rest-card.compact.closed .thumb { filter: grayscale(.85); }
+.rest-card.compact .fav-btn { top: 8px; inset-inline-end: 8px; inset-inline-start: auto; width: 30px; height: 30px; background: var(--surface2); color: var(--muted); backdrop-filter: none; }
+.rest-card.compact .fav-btn.on { background: var(--bad); color: #fff; }
+.rest-card.compact .name { padding-inline-end: 34px; font-size: 1rem; }
+.rest-card.compact .stars { display: none; }
+.ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 700px) { .rest-card.compact .stars { display: inline-flex; } }
+.grid.list { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }

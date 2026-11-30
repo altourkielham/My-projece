@@ -15,14 +15,14 @@ export default function Login({ role, subtitle, register = false, guest = false,
   const [phone, setPhone] = useState('');
   const [pass, setPass] = useState('');
 
-  const go = () => nav(sp.get('next') || '/', { replace: true });
+  const go = (name?: string) => { try { if (name) sessionStorage.setItem('mrp.welcome', name); } catch { /* */ } nav(sp.get('next') || '/', { replace: true }); };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     const r = mode === 'login' ? A.login(phone, pass) : A.register(name, phone, pass);
     if (!r.ok) return toast(r.error, 'bad');
     const u = getDB().users.find((x) => x.id === r.id);
     if (u && u.role !== role) { A.logout(); return toast(`هذا الحساب مخصص لتطبيق ${({ customer: 'العملاء', owner: 'المطاعم', admin: 'المدير العام' })[u.role]}`, 'bad'); }
-    go();
+    go(u?.name);
   };
   return (
     <div className="login-wrap">

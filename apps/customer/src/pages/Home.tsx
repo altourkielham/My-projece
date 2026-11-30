@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { RestCard } from '../components/RestCard';
 import { Empty } from '@shared/components/ui';
+import { Burger, Cup, Pizza, Scooter } from '@shared/components/Deco';
 import { useDB } from '@shared/store';
 import { isOpenNow } from '@shared/utils';
 import { OfferCard } from './Lists';
@@ -18,11 +19,13 @@ export default function Home() {
   return (
     <>
       <section className="hero">
+        <div className="deco" aria-hidden="true"><span className="d1"><Pizza /></span><span className="d2"><Cup /></span><span className="d3"><Burger /></span></div>
         <h1>ماذا تشتهي اليوم؟</h1>
         <p>اطلب من أفضل المطاعم واستلم طلبك بسرعة.</p>
         <form className="search" onSubmit={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q)}`); }}>
           <Search size={20} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن مطعم أو وجبة…" aria-label="بحث" />
         </form>
+        <div className="road" aria-hidden="true"><div className="rider-wrap"><Scooter accent="#fff" box="#fff" /></div></div>
       </section>
 
       {offers.length > 0 && <>

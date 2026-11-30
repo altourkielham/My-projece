@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { A, lineUnit } from '../store';
-import { sizePrice } from '../utils';
+import { flyToCart, sizePrice } from '../utils';
 import type { CartLine, Product } from '../types';
 import { Modal, useMoney, useToast } from './ui';
 
@@ -27,7 +27,7 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
       return cur.includes(oId) ? others : [...others, oId];
     });
   };
-  const add = () => {
+  const add = (btn?: Element | null) => {
     for (const g of p.optionGroups) if (g.required && !g.options.some((o) => optionIds.includes(o.id))) return toast(`اختر من «${g.name}»`, 'bad');
     if (edit) A.setLineQty(edit.key, 0);
     const line = { productId: p.id, sizeId, optionIds, qty, note: note.trim() };
@@ -37,6 +37,7 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
       A.clearCartAndAdd(p.restaurantId, line);
     }
     toast(edit ? 'تم تحديث المنتج' : 'أضيف إلى السلة', 'ok');
+    if (!edit) flyToCart(btn ?? null);
     onClose();
   };
   return (
@@ -72,7 +73,7 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
       <div className="field" style={{ marginTop: 12 }}><label>ملاحظات خاصة</label><textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: بدون بصل" /></div>
       <div className="sticky-bar row">
         <div className="qty"><button onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="إنقاص"><Minus size={16} /></button><b>{qty}</b><button onClick={() => setQty((q) => Math.min(maxQty, q + 1))} aria-label="زيادة"><Plus size={16} /></button></div>
-        <button className="btn grow" onClick={add} disabled={disabled}>{disabled ? 'غير متاح الآن' : `${edit ? 'تحديث' : 'أضف'} • ${money(unit * qty)}`}</button>
+        <button className="btn grow" onClick={(e) => add(e.currentTarget)} disabled={disabled}>{disabled ? 'غير متاح الآن' : `${edit ? 'تحديث' : 'أضف'} • ${money(unit * qty)}`}</button>
       </div>
     </Modal>
   );

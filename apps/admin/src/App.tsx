@@ -1,5 +1,6 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { ToastProvider } from '@shared/components/ui';
+import { Splash } from '@shared/components/Splash';
 import Login from '@shared/Login';
 import { useSessionUser } from '@shared/store';
 import { useAppBoot } from '@shared/theme';
@@ -21,6 +22,7 @@ export default function App() {
   const t = useAppBoot(' — الإدارة');
   return (
     <ToastProvider>
+      <Splash tagline="لوحة المدير العام" />
       <Routes>
         <Route path="login" element={<Login role="admin" subtitle="دخول المدير العام" demo={[{ label: 'المدير العام', phone: '0900000000', pass: 'admin123' }]} />} />
         <Route element={<Guard />}>

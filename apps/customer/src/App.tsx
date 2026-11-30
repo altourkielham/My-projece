@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ToastProvider } from '@shared/components/ui';
+import { Splash } from '@shared/components/Splash';
 import Login from '@shared/Login';
 import { useAppBoot } from '@shared/theme';
 import CustomerLayout from './pages/CustomerLayout';
@@ -15,6 +16,7 @@ export default function App() {
   const t = useAppBoot();
   return (
     <ToastProvider>
+      <Splash tagline="اطلب من أفضل المطاعم" />
       <Routes>
         <Route path="login" element={<Login role="customer" register guest />} />
         <Route element={<CustomerLayout theme={t} />}>

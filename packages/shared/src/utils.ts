@@ -113,3 +113,19 @@ export function unlockAudio() {
     if (audioCtx.state === 'suspended') audioCtx.resume();
   } catch { /* ignore */ }
 }
+
+/** Animates a dot from `from` to the cart icon (marked data-cart-target) and bumps it. */
+export function flyToCart(from: Element | null) {
+  const target = document.querySelector('[data-cart-target]');
+  if (!from || !target || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+  const a = from.getBoundingClientRect(); const b = target.getBoundingClientRect();
+  const dot = document.createElement('div'); dot.className = 'fly'; document.body.appendChild(dot);
+  const x0 = a.left + a.width / 2 - 13, y0 = a.top + a.height / 2 - 13, x1 = b.left + b.width / 2 - 13, y1 = b.top + b.height / 2 - 13;
+  const anim = dot.animate([
+    { transform: `translate(${x0}px, ${y0}px) scale(1)`, opacity: 1 },
+    { transform: `translate(${(x0 + x1) / 2}px, ${Math.min(y0, y1) - 90}px) scale(.9)`, opacity: 1, offset: .5 },
+    { transform: `translate(${x1}px, ${y1}px) scale(.3)`, opacity: .8 },
+  ], { duration: 700, easing: 'cubic-bezier(.4,0,.2,1)' });
+  dot.style.left = '0'; dot.style.top = '0';
+  anim.onfinish = () => { dot.remove(); target.classList.remove('bump'); void (target as HTMLElement).offsetWidth; target.classList.add('bump'); };
+}

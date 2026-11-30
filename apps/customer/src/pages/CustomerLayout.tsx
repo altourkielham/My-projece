@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AddressModal, useAddress } from '../components/Address';
 import { Logo } from '@shared/components/ui';
+import { Welcome } from '../components/Welcome';
 import { useCart, useDB, useSessionUser, visibleNotifications } from '@shared/store';
 
 export default function CustomerLayout({ theme }: { theme: { theme: string; toggle: () => void } }) {
@@ -16,7 +17,7 @@ export default function CustomerLayout({ theme }: { theme: { theme: string; togg
   const unread = user ? visibleNotifications(db, user).filter((n) => !n.readBy.includes(user.id)).length : 0;
   const cnt = cart.lines.reduce((s, l) => s + l.qty, 0);
   const item = (to: string, icon: React.ReactNode, label: string, end = false, badge = 0) => (
-    <NavLink to={to} end={end} className={({ isActive }) => (isActive ? 'active' : '')}>{icon}<span>{label}</span>{badge > 0 && <i className="cnt" style={{ fontStyle: 'normal' }}>{badge}</i>}</NavLink>
+    <NavLink to={to} end={end} {...(to === '/cart' ? { 'data-cart-target': '' } : {})} className={({ isActive }) => (isActive ? 'active' : '')}>{icon}<span>{label}</span>{badge > 0 && <i key={badge} className="cnt" style={{ fontStyle: 'normal' }}>{badge}</i>}</NavLink>
   );
   return (
     <div className="shell">
@@ -35,6 +36,7 @@ export default function CustomerLayout({ theme }: { theme: { theme: string; togg
         {item('/orders', <ReceiptText size={22} />, 'طلباتي')}
         {item(user ? '/profile' : '/login', <User size={22} />, user ? 'حسابي' : 'دخول')}
       </nav>
+      <Welcome />
       {addrOpen && <AddressModal onClose={() => setAddrOpen(false)} />}
       <style>{`@media (max-width:520px){.hide-sm{display:none}}`}</style>
     </div>

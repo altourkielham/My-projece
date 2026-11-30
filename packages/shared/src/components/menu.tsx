@@ -23,6 +23,7 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
     if (!p.categoryId) return toast('اختر القسم (أضف أقساماً أولاً)', 'bad');
     if (!p.sizes.length && p.price <= 0) return toast('أدخل السعر الأساسي', 'bad');
     if (p.sizes.some((s) => !s.name.trim() || s.price <= 0)) return toast('أكمل أسماء وأسعار الأحجام', 'bad');
+    if (p.sizes.some((s) => s.salePrice != null && s.salePrice >= s.price)) return toast('سعر الخصم للحجم يجب أن يكون أقل من سعره', 'bad');
     if (p.discountPrice != null && p.discountPrice >= (p.sizes.length ? p.price || Math.min(...p.sizes.map((s) => s.price)) : p.price)) return toast('سعر الخصم يجب أن يكون أقل من السعر الأساسي', 'bad');
     const price = p.sizes.length && !p.price ? Math.min(...p.sizes.map((s) => s.price)) : p.price;
     A.upsert('products', { ...p, price, name: p.name.trim() }, 'وجبة');
@@ -44,7 +45,7 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
       <div className="card flat" style={{ marginBottom: 12 }}>
         <div className="row between"><b>الأحجام وأسعارها</b><button className="btn sm ghost" onClick={() => set('sizes', [...p.sizes, { id: uid('s'), name: '', price: 0 }])}><Plus size={14} />حجم</button></div>
         {p.sizes.length === 0 && <div className="hint">بدون أحجام: يُستخدم السعر الأساسي. مثال: وسط، وسط محشي أطراف، كبير، عائلي.</div>}
-        {p.sizes.map((s, i) => <div key={s.id} className="row" style={{ marginTop: 8 }}><input className="input" placeholder="اسم الحجم" value={s.name} onChange={(e) => setSize(i, { name: e.target.value })} /><input className="input" style={{ maxWidth: 140 }} type="number" min={0} placeholder="السعر" value={s.price || ''} onChange={(e) => setSize(i, { price: num(e.target.value) })} /><button className="icon-btn" onClick={() => set('sizes', p.sizes.filter((_, k) => k !== i))} aria-label="حذف"><Trash2 size={16} /></button></div>)}
+        {p.sizes.map((s, i) => <div key={s.id} className="row" style={{ marginTop: 8 }}><input className="input" placeholder="اسم الحجم" value={s.name} onChange={(e) => setSize(i, { name: e.target.value })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="السعر" value={s.price || ''} onChange={(e) => setSize(i, { price: num(e.target.value) })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="بعد الخصم" value={s.salePrice ?? ''} onChange={(e) => setSize(i, { salePrice: e.target.value === '' ? null : num(e.target.value) })} /><button className="icon-btn" onClick={() => set('sizes', p.sizes.filter((_, k) => k !== i))} aria-label="حذف"><Trash2 size={16} /></button></div>)}
       </div>
 
       <div className="card flat" style={{ marginBottom: 12 }}>

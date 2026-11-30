@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from 'react';
 import type { Cart, CartLine, DB, Order, OrderItem, OrderStatus, Product, Restaurant, Role, User, AuditEntry } from './types';
-import { basePrice, discountRatio, isOpenNow, closedReason, uid } from './utils';
+import { basePrice, sizePrice, isOpenNow, closedReason, uid } from './utils';
+import { MAESTRO_PRODUCTS } from './maestroMenu';
 
 const KEY = 'mrp.db.v1';
 const SESSION_KEY = 'mrp.session.v1';
@@ -26,7 +27,7 @@ function seed(): DB {
     categories: ['البيتزا', 'المناقيش', 'الوجبات', 'المشروبات', 'الإضافات', 'العروض'].map((name, i) => ({
       id: `cat_maestro_${i}`, restaurantId: rid, name, order: i, visible: true,
     })),
-    products: [], offers: [], coupons: [],
+    products: MAESTRO_PRODUCTS, offers: [], coupons: [],
     paymentMethods: [
       { id: 'pm_cash', name: 'الدفع عند الاستلام', kind: 'cash', active: true, details: 'نقداً عند وصول الطلب' },
       { id: 'pm_wallet', name: 'محفظة إلكترونية', kind: 'wallet', active: false, details: 'يُفعَّل عند ربط بوابة الدفع' },
@@ -36,14 +37,20 @@ function seed(): DB {
       { id: 'user_admin', role: 'admin', name: 'المدير العام', phone: '0900000000', password: 'admin123', active: true, restaurantId: null, permissions: { products: true, offers: true, finance: true, hours: true }, addresses: [], favorites: [], createdAt: now },
       { id: 'user_owner_maestro', role: 'owner', name: 'صاحب مايسترو بيتزا', phone: '0911111111', password: 'owner123', active: true, restaurantId: rid, permissions: { products: true, offers: true, finance: true, hours: true }, addresses: [], favorites: [], createdAt: now },
     ],
-    notifications: [], complaints: [], messages: [], audit: [], reviews: [], payouts: [], orderSeq: 0,
+    notifications: [], complaints: [], messages: [], audit: [], reviews: [], payouts: [], orderSeq: 0, menuSeeded: true,
   };
 }
 
 function load(): DB {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...seed(), ...JSON.parse(raw) };
+    if (raw) {
+      const saved = JSON.parse(raw);
+      // one-time migration: give existing local data the imported Maestro menu if it has none (never re-adds after the owner edits/deletes)
+      if (!saved.menuSeeded && !(saved.products || []).some((p: Product) => p.restaurantId === 'rest_maestro')) saved.products = [...(saved.products || []), ...MAESTRO_PRODUCTS];
+      saved.menuSeeded = true;
+      return { ...seed(), ...saved };
+    }
   } catch { /* ignore */ }
   return seed();
 }
@@ -99,7 +106,7 @@ export function commissionRateOf(d: DB, restaurantId: string) {
 
 export function lineUnit(p: Product, line: Pick<CartLine, 'sizeId' | 'optionIds'>) {
   const size = p.sizes.find((s) => s.id === line.sizeId);
-  let unit = size ? Math.round(size.price * discountRatio(p)) : basePrice(p);
+  let unit = size ? sizePrice(p, size) : basePrice(p);
   const opts: { name: string; price: number }[] = [];
   for (const g of p.optionGroups) for (const o of g.options) if (line.optionIds.includes(o.id)) { unit += o.price; opts.push({ name: o.name, price: o.price }); }
   return { unit, sizeName: size?.name || '', opts };

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { A, lineUnit } from '../store';
+import { sizePrice } from '../utils';
 import type { CartLine, Product } from '../types';
 import { Modal, useMoney, useToast } from './ui';
 
@@ -49,7 +50,7 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
           <h4 style={{ margin: '10px 0' }}>الحجم <span className="badge warn">مطلوب</span></h4>
           {p.sizes.map((s) => (
             <div key={s.id} className={`opt ${sizeId === s.id ? 'on' : ''}`} onClick={() => setSizeId(s.id)}>
-              <input type="radio" readOnly checked={sizeId === s.id} /><span className="grow">{s.name}</span><b className="price">{money(lineUnit({ ...p, optionGroups: [] }, { sizeId: s.id, optionIds: [] }).unit)}</b>
+              <input type="radio" readOnly checked={sizeId === s.id} /><span className="grow">{s.name}</span><span>{sizePrice(p, s) < s.price && <span className="old">{money(s.price)} </span>}<b className="price">{money(sizePrice(p, s))}</b></span>
             </div>
           ))}
         </>

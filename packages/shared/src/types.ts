@@ -39,7 +39,7 @@ export interface Restaurant {
 
 export interface Category { id: string; restaurantId: string; name: string; order: number; visible: boolean }
 
-export interface SizeOpt { id: string; name: string; price: number }
+export interface SizeOpt { id: string; name: string; price: number; salePrice?: number | null } // salePrice = this size's own discounted price
 export interface OptionItem { id: string; name: string; price: number } // price 0 => free
 export interface OptionGroup { id: string; name: string; required: boolean; multiple: boolean; options: OptionItem[] }
 
@@ -168,4 +168,5 @@ export interface DB {
   reviews: Review[];
   payouts: Payout[];
   orderSeq: number;
+  menuSeeded?: boolean;
 }

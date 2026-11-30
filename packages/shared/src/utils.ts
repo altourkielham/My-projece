@@ -50,13 +50,13 @@ export function closedReason(r: Restaurant) {
 export function discountRatio(p: Product) {
   return p.discountPrice != null && p.price > 0 && p.discountPrice < p.price ? p.discountPrice / p.price : 1;
 }
-export function sizePrice(p: Product, s: SizeOpt) { return Math.round(s.price * discountRatio(p)); }
+export function sizePrice(p: Product, s: SizeOpt) { return s.salePrice != null && s.salePrice < s.price ? s.salePrice : Math.round(s.price * discountRatio(p)); }
 export function basePrice(p: Product) {
   if (p.sizes.length) return Math.min(...p.sizes.map((s) => sizePrice(p, s)));
   return p.discountPrice != null && p.discountPrice < p.price ? p.discountPrice : p.price;
 }
 export function oldBasePrice(p: Product) {
-  if (p.sizes.length) return discountRatio(p) < 1 ? Math.min(...p.sizes.map((s) => s.price)) : null;
+  if (p.sizes.length) { const cheapest = p.sizes.reduce((a, b) => (sizePrice(p, b) < sizePrice(p, a) ? b : a)); return sizePrice(p, cheapest) < cheapest.price ? cheapest.price : null; }
   return p.discountPrice != null && p.discountPrice < p.price ? p.price : null;
 }
 

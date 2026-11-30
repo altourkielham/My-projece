@@ -14,7 +14,7 @@ function seed(): DB {
   const rid = 'rest_maestro';
   return {
     settings: {
-      platformName: 'سُفرة', platformLogo: '', brandColor: '#F26A1B',
+      platformName: 'براق', platformLogo: '', brandColor: '#F26A1B',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
       supportPhone: '', supportEmail: '', defaultDeliveryFee: 0,
     },
@@ -49,6 +49,7 @@ function load(): DB {
       // one-time migration: give existing local data the imported Maestro menu if it has none (never re-adds after the owner edits/deletes)
       if (!saved.menuSeeded && !(saved.products || []).some((p: Product) => p.restaurantId === 'rest_maestro')) saved.products = [...(saved.products || []), ...MAESTRO_PRODUCTS];
       saved.menuSeeded = true;
+      if (saved.settings?.platformName === 'سُفرة') saved.settings.platformName = 'براق'; // renamed default
       return { ...seed(), ...saved };
     }
   } catch { /* ignore */ }

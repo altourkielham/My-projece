@@ -19,20 +19,20 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
   const setSize = (i: number, patch: Partial<SizeOpt>) => set('sizes', p.sizes.map((s, k) => (k === i ? { ...s, ...patch } : s)));
   const setGroup = (i: number, patch: Partial<OptionGroup>) => set('optionGroups', p.optionGroups.map((g, k) => (k === i ? { ...g, ...patch } : g)));
   const save = () => {
-    if (!p.name.trim()) return toast('اسم الوجبة مطلوب', 'bad');
+    if (!p.name.trim()) return toast('اسم المنتج مطلوب', 'bad');
     if (!p.categoryId) return toast('اختر القسم (أضف أقساماً أولاً)', 'bad');
     if (!p.sizes.length && p.price <= 0) return toast('أدخل السعر الأساسي', 'bad');
     if (p.sizes.some((s) => !s.name.trim() || s.price <= 0)) return toast('أكمل أسماء وأسعار الأحجام', 'bad');
     if (p.sizes.some((s) => s.salePrice != null && s.salePrice >= s.price)) return toast('سعر الخصم للحجم يجب أن يكون أقل من سعره', 'bad');
     if (p.discountPrice != null && p.discountPrice >= (p.sizes.length ? p.price || Math.min(...p.sizes.map((s) => s.price)) : p.price)) return toast('سعر الخصم يجب أن يكون أقل من السعر الأساسي', 'bad');
     const price = p.sizes.length && !p.price ? Math.min(...p.sizes.map((s) => s.price)) : p.price;
-    A.upsert('products', { ...p, price, name: p.name.trim() }, 'وجبة');
+    A.upsert('products', { ...p, price, name: p.name.trim() }, 'منتج');
     toast('تم الحفظ', 'ok'); onClose();
   };
   return (
-    <Modal title={initial ? 'تعديل وجبة' : 'إضافة وجبة'} onClose={onClose} wide>
-      <Field label="اسم الوجبة"><input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: بيتزا خضار" /></Field>
-      <Field label="صورة الوجبة" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1600px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" /></Field>
+    <Modal title={initial ? 'تعديل منتج' : 'إضافة منتج'} onClose={onClose} wide>
+      <Field label="اسم المنتج"><input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: منتج جديد" /></Field>
+      <Field label="صورة المنتج" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1600px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" /></Field>
       <Field label="القسم"><select className="input" value={p.categoryId} onChange={(e) => set('categoryId', e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       <Field label="الوصف"><textarea className="input" value={p.description} onChange={(e) => set('description', e.target.value)} /></Field>
       <Field label="المكونات"><input className="input" value={p.ingredients} onChange={(e) => set('ingredients', e.target.value)} placeholder="جبنة، فطر، زيتون…" /></Field>
@@ -69,7 +69,7 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
 
       <div className="row between" style={{ marginBottom: 8 }}><span>متوفرة للطلب</span><Toggle on={p.available} onChange={(v) => set('available', v)} label="متوفرة" /></div>
       <div className="row between" style={{ marginBottom: 14 }}><span>إخفاء مؤقت عن العملاء</span><Toggle on={p.hidden} onChange={(v) => set('hidden', v)} label="مخفية" /></div>
-      <button className="btn block" onClick={save}>حفظ الوجبة</button>
+      <button className="btn block" onClick={save}>حفظ المنتج</button>
     </Modal>
   );
 }
@@ -87,8 +87,8 @@ export function ProductsManager({ rid }: { rid: string }) {
   };
   return (
     <>
-      <div className="row between wrap" style={{ marginBottom: 12 }}><h2>إدارة الوجبات ({all.length})</h2>
-        <div className="row"><button className="btn" onClick={() => setEdit('new')}><Plus size={18} />إضافة وجبة</button>
+      <div className="row between wrap" style={{ marginBottom: 12 }}><h2>إدارة المنتجات ({all.length})</h2>
+        <div className="row"><button className="btn" onClick={() => setEdit('new')}><Plus size={18} />إضافة منتج</button>
           {all.length === 0 && <button className="btn line" onClick={() => A.loadSampleProducts(r.id)}>تحميل بيانات تجريبية</button>}</div></div>
       <div className="chips"><button className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>الكل</button>{cats.map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{c.name}</button>)}</div>
       {list.length ? <div className="col">{list.map((p) => (
@@ -99,11 +99,11 @@ export function ProductsManager({ rid }: { rid: string }) {
             <div className="price">{money(basePrice(p))}</div></div>
           <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
             <button className="icon-btn" onClick={() => move(p, -1)} aria-label="أعلى"><ArrowUp size={16} /></button><button className="icon-btn" onClick={() => move(p, 1)} aria-label="أسفل"><ArrowDown size={16} /></button>
-            <button className="icon-btn" title="إخفاء/إظهار" onClick={() => A.upsert('products', { ...p, hidden: !p.hidden }, 'وجبة')} aria-label="إخفاء">{p.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+            <button className="icon-btn" title="إخفاء/إظهار" onClick={() => A.upsert('products', { ...p, hidden: !p.hidden }, 'منتج')} aria-label="إخفاء">{p.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
             <button className="icon-btn" onClick={() => setEdit(p)} aria-label="تعديل"><Pencil size={16} /></button>
-            <ConfirmButton className="icon-btn" message={`حذف «${p.name}»؟`} onConfirm={() => A.remove('products', p.id, 'وجبة')}><Trash2 size={16} /></ConfirmButton>
+            <ConfirmButton className="icon-btn" message={`حذف «${p.name}»؟`} onConfirm={() => A.remove('products', p.id, 'منتج')}><Trash2 size={16} /></ConfirmButton>
           </div>
-        </div>))}</div> : <Empty text="لم تُضف وجبات بعد. ابدأ بإضافة أول وجبة!"><button className="btn" onClick={() => setEdit('new')}>إضافة وجبة</button></Empty>}
+        </div>))}</div> : <Empty text="لم تُضف منتجات بعد. ابدأ بإضافة أول منتج!"><button className="btn" onClick={() => setEdit('new')}>إضافة منتج</button></Empty>}
       {edit && <ProductForm initial={edit === 'new' ? null : edit} rid={r.id} onClose={() => setEdit(null)} />}
     </>
   );
@@ -120,7 +120,7 @@ export function CategoriesManager({ rid }: { rid: string }) {
         <button id="addcat" className="btn" onClick={() => { if (!name.trim()) return; A.upsert('categories', { id: uid('cat'), restaurantId: r.id, name: name.trim(), order: (cats.at(-1)?.order ?? -1) + 1, visible: true }, 'قسم'); setName(''); }}><Plus size={18} />إضافة</button></div>
       <div className="col">{cats.map((c) => (
         <div key={c.id} className="card flat row">
-          {editing?.id === c.id ? <input className="input grow" autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} onBlur={() => { if (editing.name.trim()) A.upsert('categories', editing, 'قسم'); setEditing(null); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /> : <b className="grow">{c.name} <span className="muted small">({db.products.filter((p) => p.categoryId === c.id).length} وجبة)</span></b>}
+          {editing?.id === c.id ? <input className="input grow" autoFocus value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} onBlur={() => { if (editing.name.trim()) A.upsert('categories', editing, 'قسم'); setEditing(null); }} onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()} /> : <b className="grow">{c.name} <span className="muted small">({db.products.filter((p) => p.categoryId === c.id).length} منتج)</span></b>}
           <Toggle on={c.visible} onChange={(v) => A.upsert('categories', { ...c, visible: v }, 'قسم')} label="ظاهر" />
           <button className="icon-btn" onClick={() => move(c, -1)} aria-label="أعلى"><ArrowUp size={16} /></button><button className="icon-btn" onClick={() => move(c, 1)} aria-label="أسفل"><ArrowDown size={16} /></button>
           <button className="icon-btn" onClick={() => setEditing(c)} aria-label="تعديل"><Pencil size={16} /></button>

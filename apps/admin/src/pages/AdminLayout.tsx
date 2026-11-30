@@ -22,7 +22,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
         {L('/', <LayoutDashboard size={18} />, 'نظرة عامة', 0, true)}
         {L('/orders', <Receipt size={18} />, 'الطلبات المباشرة', pending)}
         <div className="sec">الإدارة</div>
-        {L('/restaurants', <Building2 size={18} />, 'المطاعم وأصحابها')}
+        {L('/restaurants', <Building2 size={18} />, 'الشركاء (مطاعم ومتاجر)')}
         {L('/customers', <Users size={18} />, 'العملاء')}
         {L('/offers', <Tag size={18} />, 'العروض والكوبونات العامة')}
         <div className="sec">المالية</div>

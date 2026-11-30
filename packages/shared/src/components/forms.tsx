@@ -2,8 +2,8 @@ import { Pencil, Plus, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmButton, Empty, Field, ImageUpload, Modal, Toggle, useMoney, useToast } from './ui';
 import { A, getDB, useDB } from '../store';
-import type { Coupon, Offer } from '../types';
-import { DAYS, uid } from '../utils';
+import type { Coupon, Offer, VendorKind } from '../types';
+import { DAYS, KINDS, uid } from '../utils';
 
 export function OfferForm({ initial, restaurantId, onClose }: { initial: Offer | null; restaurantId: string | null; onClose: () => void }) {
   const [o, setO] = useState<Offer>(initial || { id: uid('offer'), restaurantId, title: '', description: '', image: '', active: true, endsAt: '' });
@@ -86,7 +86,8 @@ export function RestaurantProfileForm({ rid, admin }: { rid: string; admin?: boo
     <div className="col" style={{ maxWidth: 720 }}>
       <div className="card">
         <div className="grid g2"><Field label="الشعار"><ImageUpload value={r.logo} onChange={(v) => set('logo', v)} ratio="1/1" max={600} /></Field><Field label="صورة الغلاف"><ImageUpload value={r.cover} onChange={(v) => set('cover', v)} ratio="16/9" /></Field></div>
-        <Field label="اسم المطعم"><input className="input" value={r.name} onChange={(e) => set('name', e.target.value)} /></Field>
+        {admin && <Field label="نوع النشاط"><select className="input" value={r.kind || 'restaurant'} onChange={(e) => set('kind', e.target.value as VendorKind)}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.one}</option>)}</select></Field>}
+        <Field label="الاسم"><input className="input" value={r.name} onChange={(e) => set('name', e.target.value)} /></Field>
         <Field label="الوصف"><textarea className="input" value={r.description} onChange={(e) => set('description', e.target.value)} /></Field>
         <Field label="العنوان"><input className="input" value={r.address} onChange={(e) => set('address', e.target.value)} /></Field>
         <Field label="هاتف المطعم"><input className="input" dir="ltr" value={r.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
@@ -94,8 +95,8 @@ export function RestaurantProfileForm({ rid, admin }: { rid: string; admin?: boo
         <div className="grid g2"><Field label="أجور التوصيل"><input className="input" type="number" min={0} value={r.deliveryFee} onChange={(e) => set('deliveryFee', +e.target.value)} /></Field><Field label="الحد الأدنى للطلب"><input className="input" type="number" min={0} value={r.minOrder} onChange={(e) => set('minOrder', +e.target.value)} /></Field></div>
         {admin && <Field label="طرق الدفع المتاحة لهذا المطعم"><div className="pill-row">{db.paymentMethods.map((m) => <label key={m.id} className="chip row" style={{ gap: 6 }}><input type="checkbox" checked={r.paymentMethodIds.includes(m.id)} onChange={(e) => set('paymentMethodIds', e.target.checked ? [...r.paymentMethodIds, m.id] : r.paymentMethodIds.filter((x) => x !== m.id))} />{m.name}</label>)}</div></Field>}
         <button className="btn block" onClick={() => { if (!r.name.trim()) return toast('الاسم مطلوب', 'bad'); const cur = getDB().restaurants.find((x) => x.id === rid)!; /* merge only editable profile fields so admin-controlled fields (commission, active) are never overwritten */
-          const { name, description, address, phone, logo, cover, color, color2, deliveryFee, minOrder, paymentMethodIds } = r;
-          A.upsert('restaurants', { ...cur, name, description, address, phone, logo, cover, color, color2, deliveryFee, minOrder, ...(admin ? { paymentMethodIds } : {}) }, 'بيانات مطعم'); toast('تم الحفظ', 'ok'); }}>حفظ التغييرات</button>
+          const { name, description, address, phone, logo, cover, color, color2, deliveryFee, minOrder, paymentMethodIds, kind } = r;
+          A.upsert('restaurants', { ...cur, name, description, address, phone, logo, cover, color, color2, deliveryFee, minOrder, ...(admin ? { paymentMethodIds, kind } : {}) }, 'بيانات مطعم'); toast('تم الحفظ', 'ok'); }}>حفظ التغييرات</button>
       </div>
     </div>
   );

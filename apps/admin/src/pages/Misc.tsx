@@ -96,14 +96,17 @@ export function AdminSettings() {
         {s.services.map((t, i) => (
           <div key={t.id} className="row wrap">
             <input className="input grow" value={t.name} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} />
-            <select className="input" style={{ maxWidth: 130 }} value={t.icon} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, icon: e.target.value as typeof t.icon } : x)) })}>
-              {Object.entries({ restaurants: 'مطاعم', stores: 'متاجر', market: 'سوبرماركت', pharmacy: 'صيدلية', gifts: 'هدايا', sweets: 'حلويات', cafe: 'مقهى' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            <select className="input" style={{ maxWidth: 120 }} title="نوع الشركاء" value={t.kind} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, kind: e.target.value as typeof t.kind } : x)) })}>
+              {Object.entries({ restaurant: 'مطاعم', store: 'متاجر', grocery: 'بقاليات', pharmacy: 'صيدليات' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+            </select>
+            <select className="input" style={{ maxWidth: 110 }} title="الأيقونة" value={t.icon} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, icon: e.target.value as typeof t.icon } : x)) })}>
+              {Object.entries({ restaurants: 'مطعم', stores: 'متجر', market: 'سلة', pharmacy: 'دواء', gifts: 'هدية', sweets: 'حلويات', cafe: 'مقهى' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             <span className="small">{t.active ? 'مفعّل' : 'قريباً'}</span><Toggle on={t.active} onChange={(v) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, active: v } : x)) })} label="تفعيل" />
             <button className="icon-btn" aria-label="حذف" onClick={() => window.confirm('حذف القسم؟') && A.updateSettings({ services: s.services.filter((_, k) => k !== i) })}>✕</button>
           </div>
         ))}
-        <button className="btn ghost" onClick={() => A.updateSettings({ services: [...s.services, { id: `svc_${Date.now()}`, name: 'قسم جديد', icon: 'stores', active: false }] })}>+ إضافة قسم</button>
+        <button className="btn ghost" onClick={() => A.updateSettings({ services: [...s.services, { id: `svc_${Date.now()}`, name: 'قسم جديد', kind: 'store', icon: 'stores', active: false }] })}>+ إضافة قسم</button>
       </div>}
       {tab === 'orders' && <div className="card col">
         <div className="row between"><div><b>إرسال الطلبات تلقائياً إلى المطعم</b><div className="hint">{s.autoSendOrders ? 'مفعّل: يصل الطلب للمطعم فور تسجيله مركزياً.' : 'معطّل: يبقى الطلب «بانتظار موافقة المدير» حتى تعتمده يدوياً.'}</div></div><Toggle on={s.autoSendOrders} onChange={(v) => A.updateSettings({ autoSendOrders: v })} label="إرسال تلقائي" /></div><hr />
@@ -113,6 +116,7 @@ export function AdminSettings() {
       {tab === 'dev' && <div className="card col"><p className="muted small" style={{ margin: 0 }}>هذه الأدوات للنسخة التجريبية فقط. البيانات محفوظة في متصفحك (localStorage) إلى أن يُربط الخادم الحقيقي.</p>
         {db.restaurants.map((r) => <button key={r.id} className="btn ghost" onClick={() => { A.loadSampleProducts(r.id); toast('أُضيفت وجبات تجريبية موسومة «(تجريبي)»', 'ok'); }}>تحميل وجبات تجريبية: {r.name}</button>)}
         <button className="btn ghost" onClick={() => { A.loadSampleOrders(); toast('أُضيفت طلبات تجريبية', 'ok'); }}>تحميل طلبات وعميل تجريبي (يحتاج وجبات تجريبية أو يضيفها تلقائياً)</button>
+        <button className="btn ghost" onClick={() => { A.loadSampleVendors(); toast('أُضيف متجر وبقالة وصيدلية تجريبية', 'ok'); }}>تحميل متجر وبقالة وصيدلية تجريبية</button>
         <button className="btn danger" onClick={() => window.confirm('حذف كل البيانات وإعادة التهيئة؟') && A.resetAll()}>إعادة ضبط كل البيانات</button></div>}
     </div>
   );

@@ -2,27 +2,28 @@ import { Pencil, Plus, Store } from 'lucide-react';
 import { useState } from 'react';
 import { Empty, Field, Logo, Modal, Tabs, Toggle, useMoney, useToast } from '@shared/components/ui';
 import { A, restaurantStatement, useDB } from '@shared/store';
-import type { Restaurant } from '@shared/types';
-import { uid } from '@shared/utils';
+import type { Restaurant, VendorKind } from '@shared/types';
+import { KINDS, kindOf, uid } from '@shared/utils';
 import { HoursEditor, OffersManager, RestaurantProfileForm } from '@shared/components/forms';
 import { CategoriesManager, ProductsManager } from '@shared/components/menu';
 import { Chat } from '@shared/components/Chat';
 
 function NewRestaurant({ onClose }: { onClose: () => void }) {
   const toast = useToast(); const db = useDB();
-  const [f, setF] = useState({ name: '', ownerName: '', phone: '', password: '', color: '#F26A1B' });
+  const [f, setF] = useState({ name: '', kind: 'restaurant' as VendorKind, ownerName: '', phone: '', password: '', color: '#F26A1B' });
   const submit = () => {
     if (!f.name.trim() || !f.phone.trim() || f.password.length < 4) return toast('أكمل الاسم ورقم المالك وكلمة مرور (4+)', 'bad');
     const id = uid('rest');
-    const r: Restaurant = { id, name: f.name.trim(), description: '', logo: '', cover: '', color: f.color, color2: '#1d1511', address: '', phone: '', hours: Array.from({ length: 7 }, () => ({ open: true, from: '10:00', to: '23:00' })), manualOpen: true, prepMinutes: 30, commissionRate: null, deliveryFee: 0, minOrder: 0, active: true, paymentMethodIds: db.paymentMethods.filter((m) => m.active).map((m) => m.id), ownerId: null, createdAt: Date.now() };
+    const r: Restaurant = { id, kind: f.kind, name: f.name.trim(), description: '', logo: '', cover: '', color: f.color, color2: '#1d1511', address: '', phone: '', hours: Array.from({ length: 7 }, () => ({ open: true, from: '10:00', to: '23:00' })), manualOpen: true, prepMinutes: 30, commissionRate: null, deliveryFee: 0, minOrder: 0, active: true, paymentMethodIds: db.paymentMethods.filter((m) => m.active).map((m) => m.id), ownerId: null, createdAt: Date.now() };
     A.addRestaurant(r);
     const res = A.createOwner(id, f.ownerName || `صاحب ${f.name}`, f.phone, f.password);
     if (!res.ok) { toast(`أُضيف المطعم لكن: ${res.error}`, 'bad'); } else toast('تم إنشاء المطعم وحساب صاحبه', 'ok');
     onClose();
   };
   return (
-    <Modal title="إضافة مطعم جديد" onClose={onClose}>
-      <Field label="اسم المطعم"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+    <Modal title="إضافة شريك جديد" onClose={onClose}>
+      <Field label="نوع النشاط"><select className="input" value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as VendorKind })}>{Object.entries(KINDS).map(([k, v]) => <option key={k} value={k}>{v.one}</option>)}</select></Field>
+      <Field label="الاسم"><input className="input" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
       <Field label="لون المطعم"><input className="input" type="color" value={f.color} onChange={(e) => setF({ ...f, color: e.target.value })} /></Field>
       <hr /><b>حساب صاحب المطعم</b>
       <Field label="الاسم"><input className="input" value={f.ownerName} onChange={(e) => setF({ ...f, ownerName: e.target.value })} /></Field>
@@ -72,12 +73,12 @@ export function AdminRestaurants() {
   const [add, setAdd] = useState(false); const [edit, setEdit] = useState<string | null>(null);
   return (
     <>
-      <div className="row between" style={{ marginBottom: 12 }}><h2>المطاعم ({db.restaurants.length})</h2><button className="btn" onClick={() => setAdd(true)}><Plus size={18} />إضافة مطعم</button></div>
+      <div className="row between" style={{ marginBottom: 12 }}><h2>الشركاء ({db.restaurants.length})</h2><button className="btn" onClick={() => setAdd(true)}><Plus size={18} />إضافة مطعم / متجر / صيدلية</button></div>
       <div className="grid g2">{db.restaurants.map((r) => {
         const s = restaurantStatement(db, r.id); const owner = db.users.find((u) => u.id === r.ownerId);
         return (
           <div key={r.id} className="card">
-            <div className="row"><Logo src={r.logo} name={r.name} color={r.color} /><div className="grow"><b>{r.name}</b><div className="muted small">المالك: {owner?.name || '—'} • عمولة {r.commissionRate ?? db.settings.defaultCommission}%</div></div><Toggle on={r.active} onChange={(v) => A.upsert('restaurants', { ...r, active: v }, v ? 'تفعيل مطعم' : 'تعطيل مطعم')} label="تفعيل" /></div>
+            <div className="row"><Logo src={r.logo} name={r.name} color={r.color} /><div className="grow"><b>{r.name}</b> <span className="badge">{KINDS[kindOf(r)].one}</span><div className="muted small">المالك: {owner?.name || '—'} • عمولة {r.commissionRate ?? db.settings.defaultCommission}%</div></div><Toggle on={r.active} onChange={(v) => A.upsert('restaurants', { ...r, active: v }, v ? 'تفعيل مطعم' : 'تعطيل مطعم')} label="تفعيل" /></div>
             <div className="row between small" style={{ margin: '10px 0' }}><span>{s.count} طلب مكتمل</span><span>المستحق: <b>{money(s.due)}</b></span></div>
             <div className="row"><span className={`badge ${r.active ? 'ok' : 'bad'}`}>{r.active ? 'مفعّل' : 'معطّل'}</span><div className="grow" /><button className="btn sm ghost" onClick={() => setEdit(r.id)}><Pencil size={14} />إدارة</button></div>
           </div>

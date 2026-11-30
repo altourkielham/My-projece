@@ -42,11 +42,11 @@ export default function OwnerLayout({ theme }: { theme: { theme: string; toggle:
   return (
     <div className="panel" style={brandStyle(r.color, r.color2)}>
       <aside className={`side ${open ? 'open' : ''}`}>
-        <div className="brand"><Logo src={r.logo} name={r.name} color={r.color} /><div><div>{r.name}</div><div className="small" style={{ opacity: .6, fontWeight: 500 }}>لوحة صاحب المطعم</div></div></div>
+        <div className="brand"><Logo src={r.logo} name={r.name} color={r.color} /><div><div>{r.name}</div><div className="small" style={{ opacity: .6, fontWeight: 500 }}>لوحة الشريك</div></div></div>
         {L('/', <LayoutDashboard size={18} />, 'نظرة عامة', 0, true)}
         {L('/orders', <Receipt size={18} />, 'الطلبات', newCount)}
         <div className="sec">القائمة</div>
-        {p.products && <>{L('/products', <Package size={18} />, 'الوجبات')}{L('/categories', <FolderTree size={18} />, 'الأقسام')}</>}
+        {p.products && <>{L('/products', <Package size={18} />, 'المنتجات')}{L('/categories', <FolderTree size={18} />, 'الأقسام')}</>}
         {p.offers && L('/offers', <Tag size={18} />, 'العروض والكوبونات')}
         <div className="sec">المطعم</div>
         {p.hours && L('/hours', <Clock size={18} />, 'أوقات العمل والفتح')}

@@ -1,4 +1,4 @@
-import type { Product, SizeOpt, Restaurant } from './types';
+import type { Product, SizeOpt, Restaurant, VendorKind } from './types';
 
 export const uid = (p = 'id') => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -129,3 +129,12 @@ export function flyToCart(from: Element | null) {
   dot.style.left = '0'; dot.style.top = '0';
   anim.onfinish = () => { dot.remove(); target.classList.remove('bump'); void (target as HTMLElement).offsetWidth; target.classList.add('bump'); };
 }
+
+/** Business types served by the platform. Same engine for all: vendor page, catalogue, cart, orders, finance. */
+export const KINDS: Record<VendorKind, { one: string; many: string; categories: string[] }> = {
+  restaurant: { one: 'مطعم', many: 'مطاعم', categories: ['البيتزا', 'الوجبات', 'المشروبات'] },
+  store: { one: 'متجر', many: 'متاجر', categories: ['الأكثر مبيعاً', 'جديد', 'عروض'] },
+  grocery: { one: 'بقالة', many: 'بقاليات', categories: ['خضار وفواكه', 'ألبان وأجبان', 'معلبات', 'مشروبات', 'منظفات'] },
+  pharmacy: { one: 'صيدلية', many: 'صيدليات', categories: ['أدوية', 'مستلزمات طبية', 'عناية شخصية', 'فيتامينات', 'الأم والطفل'] },
+};
+export const kindOf = (r: Restaurant): VendorKind => r.kind || 'restaurant';

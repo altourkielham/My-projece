@@ -1,12 +1,12 @@
-import { Heart, Search, Tag } from 'lucide-react';
+import { Heart, Search, Store, Tag } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { RestCard } from '../components/RestCard';
 import { ProductImage } from '@shared/components/ProductModal';
 import { Empty, Tabs, useMoney } from '@shared/components/ui';
 import { useDB, useSessionUser } from '@shared/store';
-import type { Offer } from '@shared/types';
-import { basePrice, isOpenNow } from '@shared/utils';
+import type { Offer, VendorKind } from '@shared/types';
+import { KINDS, basePrice, isOpenNow, kindOf } from '@shared/utils';
 
 export function OfferCard({ o }: { o: Offer }) {
   const db = useDB();
@@ -22,15 +22,22 @@ export function OfferCard({ o }: { o: Offer }) {
 
 export function Restaurants() {
   const db = useDB();
+  const [sp, setSp] = useSearchParams();
+  const kind = (sp.get('kind') || 'all') as VendorKind | 'all';
   const [f, setF] = useState<'all' | 'open' | 'closed'>('all');
   const [q, setQ] = useState('');
-  const list = db.restaurants.filter((r) => r.active && (f === 'all' || (f === 'open') === isOpenNow(r)) && r.name.includes(q));
+  const list = db.restaurants.filter((r) => r.active && (kind === 'all' || kindOf(r) === kind) && (f === 'all' || (f === 'open') === isOpenNow(r)) && r.name.includes(q));
+  const title = kind === 'all' ? 'تصفّح' : KINDS[kind].many;
   return (
     <>
-      <h2 style={{ marginBottom: 12 }}>المطاعم</h2>
-      <div className="search card flat" style={{ marginBottom: 10 }}><Search size={18} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="اسم المطعم" aria-label="بحث عن مطعم" /></div>
+      <h2 style={{ marginBottom: 12 }}>{title}</h2>
+      <div className="chips">
+        <button className={`chip ${kind === 'all' ? 'on' : ''}`} onClick={() => setSp({}, { replace: true })}>الكل</button>
+        {db.settings.services.filter((t) => t.active).map((t) => <button key={t.id} className={`chip ${kind === t.kind ? 'on' : ''}`} onClick={() => setSp({ kind: t.kind }, { replace: true })}>{t.name}</button>)}
+      </div>
+      <div className="search card flat" style={{ margin: '4px 0 10px' }}><Search size={18} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالاسم" aria-label="بحث" /></div>
       <Tabs value={f} onChange={setF} tabs={[{ id: 'all', label: 'الكل' }, { id: 'open', label: 'مفتوح' }, { id: 'closed', label: 'مغلق' }]} />
-      {list.length ? <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty text="لا توجد نتائج" />}
+      {list.length ? <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty icon={<Store size={36} />} text={kind === 'all' ? 'لا توجد نتائج' : `لا توجد ${KINDS[kind].many} حالياً — ستُضاف قريباً`} />}
     </>
   );
 }
@@ -56,7 +63,7 @@ export function SearchPage() {
   const ps = q ? db.products.filter((p) => !p.hidden && (p.name.includes(q) || p.description.includes(q) || p.ingredients.includes(q)) && db.restaurants.find((r) => r.id === p.restaurantId)?.active) : [];
   return (
     <>
-      <div className="search card flat"><Search size={18} color="var(--muted)" /><input autoFocus value={q} onChange={(e) => setSp({ q: e.target.value }, { replace: true })} placeholder="ابحث عن مطعم أو وجبة…" aria-label="بحث" /></div>
+      <div className="search card flat"><Search size={18} color="var(--muted)" /><input autoFocus value={q} onChange={(e) => setSp({ q: e.target.value }, { replace: true })} placeholder="ابحث عن مطعم أو متجر أو منتج…" aria-label="بحث" /></div>
       {!q && <Empty icon={<Search size={36} />} text="اكتب اسم مطعم أو وجبة" />}
       {q && !rs.length && !ps.length && <Empty text="لا توجد نتائج مطابقة" />}
       {rs.length > 0 && <><div className="section-title"><h2>المطاعم</h2></div><div className="grid list">{rs.map((r) => <RestCard key={r.id} r={r} />)}</div></>}

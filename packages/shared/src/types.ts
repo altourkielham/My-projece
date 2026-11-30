@@ -1,6 +1,7 @@
 export type Role = 'customer' | 'owner' | 'admin';
 
-export interface ServiceTile { id: string; name: string; icon: 'restaurants' | 'stores' | 'market' | 'pharmacy' | 'gifts' | 'sweets' | 'cafe'; active: boolean } // active=false shows «قريباً»
+export type VendorKind = 'restaurant' | 'store' | 'grocery' | 'pharmacy';
+export interface ServiceTile { id: string; name: string; kind: VendorKind; icon: 'restaurants' | 'stores' | 'market' | 'pharmacy' | 'gifts' | 'sweets' | 'cafe'; active: boolean } // active=false shows «قريباً»
 
 export interface Settings {
   services: ServiceTile[]; // home-screen main sections
@@ -20,6 +21,7 @@ export interface DayHours { open: boolean; from: string; to: string }
 
 export interface Restaurant {
   id: string;
+  kind?: VendorKind; // undefined => restaurant (older data)
   name: string;
   description: string;
   logo: string;

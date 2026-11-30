@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { Cart, CartLine, DB, Order, OrderItem, OrderStatus, Product, Restaurant, Role, User, AuditEntry } from './types';
-import { basePrice, sizePrice, isOpenNow, closedReason, uid } from './utils';
+import { KINDS, basePrice, sizePrice, isOpenNow, closedReason, uid } from './utils';
 import { MAESTRO_PRODUCTS } from './maestroMenu';
 
 const KEY = 'mrp.db.v1';
@@ -15,10 +15,10 @@ function seed(): DB {
   return {
     settings: {
       services: [
-        { id: 'svc_restaurants', name: 'مطاعم', icon: 'restaurants', active: true },
-        { id: 'svc_stores', name: 'متاجر', icon: 'stores', active: false },
-        { id: 'svc_market', name: 'سوبرماركت', icon: 'market', active: false },
-        { id: 'svc_pharmacy', name: 'صيدليات', icon: 'pharmacy', active: false },
+        { id: 'svc_restaurants', name: 'مطاعم', kind: 'restaurant', icon: 'restaurants', active: true },
+        { id: 'svc_stores', name: 'متاجر', kind: 'store', icon: 'stores', active: true },
+        { id: 'svc_grocery', name: 'بقاليات', kind: 'grocery', icon: 'market', active: true },
+        { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true },
       ],
       platformName: 'براق', platformLogo: '', brandColor: '#F26A1B',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
@@ -55,7 +55,8 @@ function load(): DB {
       // one-time migration: give existing local data the imported Maestro menu if it has none (never re-adds after the owner edits/deletes)
       if (!saved.menuSeeded && !(saved.products || []).some((p: Product) => p.restaurantId === 'rest_maestro')) saved.products = [...(saved.products || []), ...MAESTRO_PRODUCTS];
       saved.menuSeeded = true;
-      saved.settings = { ...seed().settings, ...saved.settings }; // pick up newly added settings (e.g. services)
+      saved.settings = { ...seed().settings, ...saved.settings };
+      if (saved.settings.services.some((x: { kind?: string }) => !x.kind)) saved.settings.services = seed().settings.services; // older tiles had no business type // pick up newly added settings (e.g. services)
       if (saved.settings?.platformName === 'سُفرة') saved.settings.platformName = 'براق'; // renamed default
       return { ...seed(), ...saved };
     }
@@ -203,7 +204,7 @@ export const A = {
     return { ok: true, id: u.id };
   },
   addRestaurant(r: Restaurant) {
-    const cats = ['البيتزا', 'الوجبات', 'المشروبات'].map((name, i) => ({ id: uid('cat'), restaurantId: r.id, name, order: i, visible: true }));
+    const cats = KINDS[r.kind || 'restaurant'].categories.map((name, i) => ({ id: uid('cat'), restaurantId: r.id, name, order: i, visible: true }));
     commit(withLog({ ...db, restaurants: [...db.restaurants, r], categories: [...db.categories, ...cats] }, 'إضافة مطعم', r.name));
   },
 
@@ -371,6 +372,25 @@ export const A = {
         timeline: [{ status: 'new', at, by: 'النظام', note: 'طلب تجريبي' }, ...(pl.st !== 'new' ? [{ status: pl.st, at: at + 60000, by: 'النظام' }] : [])], createdAt: at, rated: false });
     });
     commit(withLog({ ...d, orders: [...orders.reverse(), ...d.orders], orderSeq: seq }, 'تحميل طلبات تجريبية', r.name));
+  },
+
+  /** DEV helper: one clearly-labelled sample partner of each non-restaurant kind, with a few sample products. */
+  loadSampleVendors() {
+    const defs: { kind: Restaurant['kind']; name: string; color: string; items: [string, number][] }[] = [
+      { kind: 'store', name: 'متجر تجريبي', color: '#2C79D6', items: [['منتج أول', 30000], ['منتج ثانٍ', 45000], ['منتج ثالث', 15000]] },
+      { kind: 'grocery', name: 'بقالة تجريبية', color: '#2E7D32', items: [['خيار كيلو', 6000], ['حليب 1 لتر', 12000], ['أرز 1 كغ', 18000]] },
+      { kind: 'pharmacy', name: 'صيدلية تجريبية', color: '#00897B', items: [['فيتامين C', 25000], ['كمامات علبة', 9000], ['مسكن', 7000]] },
+    ];
+    let d = db;
+    for (const v of defs) {
+      if (d.restaurants.some((r) => r.name === v.name)) continue;
+      const id = uid('rest');
+      const r: Restaurant = { id, kind: v.kind, name: v.name, description: 'شريك تجريبي — عدّل بياناته من لوحة المدير.', logo: '', cover: '', color: v.color, color2: '#1d1511', address: '', phone: '', hours: emptyHours(), manualOpen: true, prepMinutes: 25, commissionRate: null, deliveryFee: 0, minOrder: 0, active: true, paymentMethodIds: ['pm_cash'], ownerId: null, createdAt: Date.now() };
+      const cats = KINDS[v.kind || 'restaurant'].categories.map((name, i) => ({ id: uid('cat'), restaurantId: id, name, order: i, visible: true }));
+      const prods: Product[] = v.items.map(([name, price], i) => ({ id: uid('prod'), restaurantId: id, categoryId: cats[0].id, name: `${name} (تجريبي)`, image: '', description: '', ingredients: '', price, discountPrice: null, sizes: [], optionGroups: [], stock: null, available: true, hidden: false, order: i }));
+      d = { ...d, restaurants: [...d.restaurants, r], categories: [...d.categories, ...cats], products: [...d.products, ...prods] };
+    }
+    commit(withLog(d, 'تحميل شركاء تجريبيين', 'متجر/بقالة/صيدلية'));
   },
   resetAll() { localStorage.removeItem(KEY); localStorage.removeItem(CART_KEY); localStorage.removeItem(SESSION_KEY); session = null; cart = readCart(); db = seed(); persist(); emit(); },
 };

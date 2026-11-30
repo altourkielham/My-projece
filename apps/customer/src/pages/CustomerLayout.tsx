@@ -31,7 +31,7 @@ export default function CustomerLayout({ theme }: { theme: { theme: string; togg
       <main className="container page" key={loc.pathname}><Outlet /></main>
       <nav className="bottom-nav" aria-label="التنقل">
         {item('/', <Home size={22} />, 'الرئيسية', true)}
-        {item('/restaurants', <Store size={22} />, 'المطاعم')}
+        {item('/restaurants', <Store size={22} />, 'تصفّح')}
         {item('/cart', <ShoppingBag size={22} />, 'السلة', false, cnt)}
         {item('/orders', <ReceiptText size={22} />, 'طلباتي')}
         {item(user ? '/profile' : '/login', <User size={22} />, user ? 'حسابي' : 'دخول')}

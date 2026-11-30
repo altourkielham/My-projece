@@ -1,12 +1,19 @@
 {
   "name": "multi-restaurant-platform",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
   "scripts": {
-    "dev": "vite --host",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host"
+    "dev:customer": "npm run dev -w @mrp/customer",
+    "dev:restaurant": "npm run dev -w @mrp/restaurant",
+    "dev:admin": "npm run dev -w @mrp/admin",
+    "typecheck": "tsc --noEmit -p apps/customer && tsc --noEmit -p apps/restaurant && tsc --noEmit -p apps/admin",
+    "build": "npm run typecheck && npm run build -w @mrp/customer -w @mrp/restaurant -w @mrp/admin",
+    "build:preview": "VITE_ROUTER=memory npm run build --workspaces --if-present"
   },
   "dependencies": {
     "lucide-react": "0.469.0",

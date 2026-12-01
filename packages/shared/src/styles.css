@@ -22,7 +22,7 @@ h1,h2,h3,h4 { margin: 0; line-height: 1.3; }
 .row { display: flex; align-items: center; gap: 10px; } .row.wrap { flex-wrap: wrap; } .between { justify-content: space-between; } .grow { flex: 1; min-width: 0; }
 .col { display: flex; flex-direction: column; gap: 10px; }
 .grid { display: grid; gap: 14px; } .g2 { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); } .g3 { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
-.page { animation: fadeUp .28s ease; } /* no fill-mode: a lingering transform would trap position:fixed modals */
+.page { animation: snap .24s cubic-bezier(.2,.9,.2,1); } /* no fill-mode: a lingering transform would trap position:fixed modals */
 @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
 @keyframes pop { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 @keyframes ring { 0%,100% { transform: rotate(0); } 20% { transform: rotate(14deg); } 40% { transform: rotate(-12deg); } 60% { transform: rotate(8deg); } }
@@ -293,3 +293,24 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .nav-ico { display: block; width: 28px; height: 28px; background: var(--brand); -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; transition: transform .25s cubic-bezier(.3,1.6,.5,1), background .2s; }
 .bottom-nav a.active .nav-ico { background: var(--brand-ink); transform: translateY(-2px) scale(1.12); }
 .bottom-nav a { gap: 0; }
+
+/* ===== «براق»: lightning-fast feel ===== */
+@keyframes snap { from { opacity: 0; transform: translateX(28px) skewX(-6deg); } to { opacity: 1; transform: none; } }
+@keyframes sweep { from { right: -55%; } to { right: 125%; } }
+.bolt-sweep { position: fixed; inset: 0; z-index: 90; pointer-events: none; overflow: hidden; }
+.bolt-sweep::before { content: ''; position: absolute; top: -10%; bottom: -10%; width: 42%; right: -55%; transform: skewX(-22deg);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 38%, transparent) 38%, rgba(255,255,255,.95) 50%, color-mix(in srgb, var(--brand) 38%, transparent) 62%, transparent);
+  filter: blur(1.5px); animation: sweep .32s cubic-bezier(.55,0,.25,1) forwards; }
+/* splash: orbiting category photos + lightning strike */
+.sp-orbit { position: absolute; top: 55px; left: 50%; width: 0; height: 0; z-index: 1; --r: min(36vw, 150px); animation: orbit 18s linear infinite; }
+.sp-orbit span { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; transform: rotate(var(--a)) translateY(calc(var(--r) * -1)); }
+.sp-orbit img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid #fff; box-shadow: 0 10px 26px rgba(0,0,0,.35); animation: orbitRev 18s linear infinite; transform: rotate(calc(var(--a) * -1)); animation-delay: 0s; background: #fff; }
+.sp-orbit span { animation: orbitIn .8s cubic-bezier(.2,.9,.3,1.2) backwards; } .sp-orbit span:nth-child(2) { animation-delay: .1s } .sp-orbit span:nth-child(3) { animation-delay: .2s } .sp-orbit span:nth-child(4) { animation-delay: .3s } .sp-orbit span:nth-child(5) { animation-delay: .4s }
+@keyframes orbit { to { transform: rotate(360deg); } }
+@keyframes orbitRev { from { transform: rotate(calc(var(--a) * -1)); } to { transform: rotate(calc(var(--a) * -1 - 360deg)); } }
+@keyframes orbitIn { from { opacity: 0; scale: .2; } }
+.sp-center .sp-name, .sp-center .sp-tag { position: relative; z-index: 3; }
+.sp-bolt { position: absolute; z-index: 1; top: 8%; left: 50%; width: 38vh; max-width: 260px; height: auto; margin-left: -19vh; opacity: 0; filter: drop-shadow(0 0 24px #fff) drop-shadow(0 0 60px color-mix(in srgb, var(--brand) 80%, #fff)); animation: strike 1s linear .7s forwards; }
+@keyframes strike { 0%, 100% { opacity: 0; } 6% { opacity: 1; } 12% { opacity: .15; } 20% { opacity: 1; } 34% { opacity: .5; } 60% { opacity: 0; } }
+.sp-flash { position: absolute; inset: 0; z-index: 4; background: #fff; opacity: 0; pointer-events: none; animation: flashy .5s ease-out .72s forwards; }
+@keyframes flashy { 0% { opacity: 0; } 14% { opacity: .85; } 100% { opacity: 0; } }

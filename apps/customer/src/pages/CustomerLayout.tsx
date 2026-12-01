@@ -1,10 +1,17 @@
 import { Bell, MapPin, Moon, Sun } from 'lucide-react';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { AddressModal, useAddress } from '../components/Address';
 import { Logo } from '@shared/components/ui';
 import { Welcome } from '../components/Welcome';
 import { useCart, useDB, useSessionUser, visibleNotifications } from '@shared/store';
+
+/** Quick lightning streak across the screen on every page change. */
+function BoltSweep() {
+  const { pathname } = useLocation(); const [k, setK] = useState(0); const first = useRef(true);
+  useEffect(() => { if (first.current) { first.current = false; return; } setK((x) => x + 1); }, [pathname]);
+  return k ? <div key={k} className="bolt-sweep" aria-hidden="true" /> : null;
+}
 
 /** Bottom-nav icon from the brand icon set (alpha masks, recoloured by CSS). */
 const NavIcon = ({ n }: { n: string }) => <i className="nav-ico" style={{ WebkitMaskImage: `url(${import.meta.env.BASE_URL}icons/${n}.png)`, maskImage: `url(${import.meta.env.BASE_URL}icons/${n}.png)` }} />;
@@ -39,6 +46,7 @@ export default function CustomerLayout({ theme }: { theme: { theme: string; togg
         {item('/orders', <NavIcon n="orders" />, 'طلباتي')}
         {item(user ? '/profile' : '/login', <NavIcon n="profile" />, user ? 'حسابي' : 'دخول')}
       </nav>
+      <BoltSweep />
       <Welcome />
       {addrOpen && <AddressModal onClose={() => setAddrOpen(false)} />}
       <style>{`@media (max-width:520px){.hide-sm{display:none}}`}</style>

@@ -48,9 +48,9 @@ export default function OwnerLayout({ theme }: { theme: { theme: string; toggle:
         <div className="sec">القائمة</div>
         {p.products && <>{L('/studio', <Sparkles size={18} />, 'استوديو الصور')}{L('/products', <Package size={18} />, 'المنتجات')}{L('/categories', <FolderTree size={18} />, 'الأقسام')}</>}
         {p.offers && L('/offers', <Tag size={18} />, 'العروض والكوبونات')}
-        <div className="sec">المطعم</div>
+        <div className="sec">النشاط</div>
         {p.hours && L('/hours', <Clock size={18} />, 'أوقات العمل والفتح')}
-        {L('/settings', <Settings size={18} />, 'بيانات المطعم')}
+        {L('/settings', <Settings size={18} />, 'بيانات النشاط')}
         <div className="sec">التقارير</div>
         {L('/stats', <BarChart3 size={18} />, 'الإحصائيات والتقارير')}
         {p.finance && L('/finance', <Wallet size={18} />, 'الأرباح والمستحقات')}

@@ -83,7 +83,7 @@ export function OwnerDashboard() {
     <>
       <div className="row between wrap" style={{ marginBottom: 14 }}>
         <h2>مرحباً، {r.name}</h2>
-        <label className="row card flat" style={{ padding: '8px 14px' }}><b>{r.manualOpen ? 'المطعم مفتوح' : 'المطعم مغلق'}</b><Toggle on={r.manualOpen} onChange={(v) => A.setRestaurantOpen(r.id, v)} label="فتح/إغلاق المطعم" /></label>
+        <label className="row card flat" style={{ padding: '8px 14px' }}><b>{r.manualOpen ? 'مفتوح لاستقبال الطلبات' : 'مغلق مؤقتاً'}</b><Toggle on={r.manualOpen} onChange={(v) => A.setRestaurantOpen(r.id, v)} label="فتح/إغلاق" /></label>
       </div>
       {!r.active && <div className="card" style={{ borderColor: 'var(--bad)', marginBottom: 12 }}>⚠️ مطعمك معطّل من قبل الإدارة ولا يظهر للعملاء.</div>}
       <div className="grid g3">

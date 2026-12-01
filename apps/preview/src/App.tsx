@@ -5,7 +5,7 @@ import CustomerApp from '../../customer/src/App';
 import RestaurantApp from '../../restaurant/src/App';
 import AdminApp from '../../admin/src/App';
 
-const ROLES = { customer: { label: 'العميل', App: CustomerApp }, restaurant: { label: 'المطعم / المتجر', App: RestaurantApp }, admin: { label: 'المدير', App: AdminApp } } as const;
+const ROLES = { customer: { label: 'العميل', App: CustomerApp }, restaurant: { label: 'الشركاء', App: RestaurantApp }, admin: { label: 'المدير', App: AdminApp } } as const;
 type Role = keyof typeof ROLES;
 
 /**

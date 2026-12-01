@@ -19,11 +19,11 @@ function Guard() {
 
 /** Restaurant app: orders with alerts, menu, offers, hours, reports, statement. */
 export default function App() {
-  const t = useAppBoot(' — المطعم');
+  const t = useAppBoot(' للشركاء');
   return (
     <ToastProvider>
       <Routes>
-        <Route path="login" element={<Login role="owner" subtitle="دخول أصحاب المطاعم" demo={[{ label: 'مايسترو بيتزا', phone: '0911111111', pass: 'owner123' }]} />} />
+        <Route path="login" element={<Login role="owner" subtitle="دخول الشركاء: مطاعم، صيدليات، متاجر" demo={[{ label: 'مايسترو بيتزا', phone: '0911111111', pass: 'owner123' }]} />} />
         <Route element={<Guard />}>
           <Route element={<OwnerLayout theme={t} />}>
             <Route index element={<OwnerDashboard />} />

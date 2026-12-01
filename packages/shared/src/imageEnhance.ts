@@ -67,7 +67,7 @@ function sharpen(d: Uint8ClampedArray, w: number, h: number, amount: number) {
   }
 }
 
-export async function enhanceImage(srcUrl: string, o: EnhanceOptions, maxSide = 1400): Promise<string> {
+export async function enhanceImage(srcUrl: string, o: EnhanceOptions, maxSide = 1000): Promise<string> {
   const img = await loadImage(srcUrl);
   const longest = Math.max(img.naturalWidth, img.naturalHeight);
   const scale = o.upscale ? Math.min(2.5, maxSide / longest) : Math.min(1, maxSide / longest);
@@ -110,11 +110,11 @@ export async function enhanceImage(srcUrl: string, o: EnhanceOptions, maxSide = 
     for (let y = 0; y < h; y += 2) for (let x = 0; x < w; x += 2) { const i = (y * w + x) * 4; if (d[i] < 244 || d[i + 1] < 244 || d[i + 2] < 244) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } }
     if (x1 <= x0 || y1 <= y0 || !bgMask) { x0 = 0; y0 = 0; x1 = w; y1 = h; }
     const bw = x1 - x0, bh = y1 - y0; const side = Math.round(Math.max(bw, bh) * 1.12);
-    const out = document.createElement('canvas'); out.width = out.height = Math.min(side, 1400);
+    const out = document.createElement('canvas'); out.width = out.height = Math.min(side, 1000);
     const k = out.width / side; const octx = out.getContext('2d')!;
     octx.fillStyle = '#fff'; octx.fillRect(0, 0, out.width, out.height); octx.imageSmoothingQuality = 'high';
     octx.drawImage(c, x0, y0, bw, bh, ((side - bw) / 2) * k, ((side - bh) / 2) * k, bw * k, bh * k);
-    return out.toDataURL('image/jpeg', 0.88);
+    return out.toDataURL('image/jpeg', 0.82);
   }
-  return c.toDataURL('image/jpeg', 0.88);
+  return c.toDataURL('image/jpeg', 0.82);
 }

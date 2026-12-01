@@ -61,7 +61,7 @@ export function oldBasePrice(p: Product) {
 }
 
 /** Resize + compress an uploaded image to a data URL (keeps high resolution but bounded). */
-export function fileToDataUrl(file: File, maxSide = 1600, quality = 0.88): Promise<string> {
+export function fileToDataUrl(file: File, maxSide = 1000, quality = 0.82): Promise<string> {
   return new Promise((resolve, reject) => {
     const fr = new FileReader();
     fr.onerror = () => reject(fr.error);

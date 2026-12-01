@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": "../..",
+    "paths": {
+      "@shared/*": [
+        "packages/shared/src/*"
+      ]
+    }
+  },
+  "include": [
+    "src",
+    "../customer/src",
+    "../restaurant/src",
+    "../admin/src",
+    "../../packages/shared/src"
+  ]
+}

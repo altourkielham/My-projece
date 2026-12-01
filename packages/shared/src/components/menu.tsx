@@ -35,7 +35,7 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
       <Field label="صورة المنتج" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1600px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" enhance /></Field>
       <div className="card flat" style={{ marginBottom: 12 }}>
         <div className="row between"><b>صور إضافية للمنتج ({(p.gallery || []).length})</b>
-          <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Plus size={14} />إضافة صور<input type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; const add: PImg[] = []; for (const f of files) { try { add.push({ id: uid('img'), src: await fileToDataUrl(f, 1400), label: '' }); } catch { toast('تعذّر قراءة صورة', 'bad'); } } set('gallery', [...(p.gallery || []), ...add]); }} /></label></div>
+          <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Plus size={14} />إضافة صور<input type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; const add: PImg[] = []; for (const f of files) { try { add.push({ id: uid('img'), src: await fileToDataUrl(f), label: '' }); } catch { toast('تعذّر قراءة صورة', 'bad'); } } set('gallery', [...(p.gallery || []), ...add]); }} /></label></div>
         <div className="hint">يراها العميل بالسحب داخل صفحة المنتج. مناسبة للواجهة العربية والإنكليزية للدواء، أو أكثر من زاوية للمنتج.</div>
         {(p.gallery || []).map((g, i) => (
           <div key={g.id} className="row" style={{ marginTop: 8, alignItems: 'flex-start' }}>

@@ -1,13 +1,8 @@
-# الإحاطة اليومية
+# أبو يامن الحبيب
 
-تطبيق ويب قابل للتثبيت (PWA) يحوّل نص الإحاطة إلى صفحات A4 رسمية (PNG) مع ترويسة وشعار وتاريخ هجري/ميلادي.
+تطبيق أندرويد (Capacitor) يحوّل نص الإحاطة إلى صفحات A4 رسمية بصيغة PNG، ويعمل بدون إنترنت.
 
-## التشغيل
-```
-python3 -m http.server 8000   # ثم افتح http://localhost:8000
-```
-للتثبيت على الهاتف/الحاسوب انشره على أي استضافة HTTPS (مثل GitHub Pages) ثم «إضافة إلى الشاشة الرئيسية / تثبيت».
-
-## الميزات
-- حفظ PNG، مشاركة مباشرة، طباعة / PDF، يعمل بدون إنترنت.
-- الملفات: `index.html` `style.css` `app.js` `sw.js` `manifest.webmanifest` `icons/`
+- كود الواجهة: `www/` (يعمل أيضاً كموقع PWA: `npm run serve`)
+- الحصول على APK: GitHub → Actions → «Build Android APK» → Artifacts → `abu-yamen-alhabib-apk`
+- بناء محلي (يتطلب Android SDK و Java 21): `npm ci && npx cap sync android && cd android && ./gradlew assembleDebug`
+- المعرّف: `com.abuyamen.alhabib`

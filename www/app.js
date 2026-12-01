@@ -180,7 +180,25 @@ async function render(){
 
 const toBlob = cv => new Promise(r=>cv.toBlob(r,"image/png"));
 const fname = i => `الإحاطة_${fileDate}${rendered.length>1?`_ص${i+1}`:""}.png`;
+const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+async function nativeFiles(idx){
+  const FS=window.Capacitor.Plugins.Filesystem, out=[];
+  for (const i of idx){
+    const data=rendered[i].toDataURL("image/png").split(",")[1];
+    const r=await FS.writeFile({path:fname(i),data,directory:"CACHE"});
+    out.push(r.uri);
+  }
+  return out;
+}
 async function save(idx){
+  if (NATIVE){
+    try{
+      const files=await nativeFiles(idx);
+      await window.Capacitor.Plugins.Share.share({title:"الإحاطة اليومية",files,dialogTitle:"حفظ / إرسال الإحاطة"});
+      msg.textContent="تم ✓";
+    }catch(e){ if(!/cancel/i.test(String(e&&e.message))) msg.textContent="تعذّر الحفظ."; }
+    return;
+  }
   for (const i of idx){
     const blob = await toBlob(rendered[i]);
     const a=document.createElement("a");
@@ -192,6 +210,7 @@ async function save(idx){
   msg.textContent="تم الحفظ ✓";
 }
 async function share(){
+  if (NATIVE) return save(rendered.map((_,i)=>i));
   try{
     const files=await Promise.all(rendered.map(async(cv,i)=>new File([await toBlob(cv)],fname(i),{type:"image/png"})));
     if (navigator.canShare && navigator.canShare({files})){ await navigator.share({files,title:"الإحاطة اليومية"}); return; }
@@ -206,6 +225,7 @@ function printAll(){
 }
 $("share").addEventListener("click",share);
 $("print").addEventListener("click",printAll);
+if (NATIVE) { $("print").hidden=true; $("share").hidden=true; }
 $("saveAll").addEventListener("click",()=>save(rendered.map((_,i)=>i)));
 $("reset").addEventListener("click",()=>{ txt.value=SAMPLE; store.set("brief_txt",SAMPLE); render(); });
 

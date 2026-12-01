@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">أبو يامن الحبيب</string>
+    <string name="title_activity_main">أبو يامن الحبيب</string>
+    <string name="package_name">com.abuyamen.alhabib</string>
+    <string name="custom_url_scheme">com.abuyamen.alhabib</string>
+</resources>

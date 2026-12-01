@@ -19,7 +19,7 @@ export default function Home() {
   return (
     <>
       <form className="search-bar" onSubmit={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q)}`); }}>
-        <Search size={20} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن مطعم أو متجر أو منتج…" aria-label="بحث" />
+        <Search size={20} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن أي شيء…" aria-label="بحث" />
       </form>
       {db.settings.ordersPaused && <div className="card" style={{ borderColor: 'var(--warn)', marginBottom: 12 }}>⏸️ {db.settings.pauseMessage}</div>}
       <AdCarousel />

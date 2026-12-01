@@ -63,7 +63,7 @@ export function SearchPage() {
   const ps = q ? db.products.filter((p) => !p.hidden && (p.name.includes(q) || p.description.includes(q) || p.ingredients.includes(q)) && db.restaurants.find((r) => r.id === p.restaurantId)?.active) : [];
   return (
     <>
-      <div className="search card flat"><Search size={18} color="var(--muted)" /><input autoFocus value={q} onChange={(e) => setSp({ q: e.target.value }, { replace: true })} placeholder="ابحث عن مطعم أو متجر أو منتج…" aria-label="بحث" /></div>
+      <div className="search card flat"><Search size={18} color="var(--muted)" /><input autoFocus value={q} onChange={(e) => setSp({ q: e.target.value }, { replace: true })} placeholder="ابحث عن أي شيء…" aria-label="بحث" /></div>
       {!q && <Empty icon={<Search size={36} />} text="اكتب اسم مطعم أو وجبة" />}
       {q && !rs.length && !ps.length && <Empty text="لا توجد نتائج مطابقة" />}
       {rs.length > 0 && <><div className="section-title"><h2>المطاعم</h2></div><div className="grid list">{rs.map((r) => <RestCard key={r.id} r={r} />)}</div></>}

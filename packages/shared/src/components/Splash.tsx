@@ -28,7 +28,7 @@ export function Splash({ tagline }: { tagline: string }) {
         <div className="sp-rings"><i /><i /><i /></div>
         <div className="sp-logo"><Logo src={s.platformLogo} name={s.platformName} size="lg" /></div>
         <h1 className="sp-name">{words.map((w, i) => <span key={i} style={{ animationDelay: `${0.7 + i * 0.15}s` }}>{w}</span>)}</h1>
-        <p className="sp-tag">{tagline}</p>
+        <p className="sp-tag">{s.tagline || tagline}</p>
       </div>
       <div className="sp-road"><div className="sp-scooter"><Scooter accent="#2B1A12" /></div></div>
     </div>

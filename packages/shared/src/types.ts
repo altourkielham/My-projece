@@ -6,6 +6,7 @@ export interface ServiceTile { id: string; name: string; kind: VendorKind; image
 export interface Settings {
   services: ServiceTile[]; // home-screen main sections
   platformName: string;
+  tagline: string; // campaign line shown on the splash screen
   platformLogo: string; // data URL or ''
   brandColor: string;
   currencyCode: string;

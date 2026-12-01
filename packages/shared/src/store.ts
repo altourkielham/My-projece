@@ -33,7 +33,7 @@ function seed(): DB {
         { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true, image: section('pharmacy') },
         { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true, image: section('beauty') },
       ],
-      platformName: 'براق', platformLogo: '', brandColor: '#F26A1B',
+      platformName: 'براق', tagline: 'اطلب أي شيء… يصلك كالبرق', platformLogo: '', brandColor: '#F26A1B',
       cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, ordersPaused: false, pauseMessage: 'الطلبات متوقفة مؤقتاً، نعود قريباً.',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
       supportPhone: '', supportEmail: '', defaultDeliveryFee: 0,

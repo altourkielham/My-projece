@@ -86,6 +86,7 @@ export function AdminSettings() {
       <Tabs value={tab} onChange={setTab} tabs={[{ id: 'brand', label: 'الهوية والعملة' }, { id: 'services', label: 'الأقسام الرئيسية' }, { id: 'orders', label: 'قواعد الطلبات' }, { id: 'dev', label: 'أدوات التطوير' }]} />
       {tab === 'brand' && <div className="card">
         <Field label="اسم المنصة"><input className="input" value={f.platformName} onChange={(e) => setF({ ...f, platformName: e.target.value })} /></Field>
+        <Field label="الجملة الدعائية (تظهر في شاشة البداية)"><input className="input" value={f.tagline} onChange={(e) => setF({ ...f, tagline: e.target.value })} placeholder="اطلب أي شيء… يصلك كالبرق" /></Field>
         <Field label="شعار المنصة"><ImageUpload value={f.platformLogo} onChange={(v) => setF({ ...f, platformLogo: v })} ratio="1/1" max={512} /></Field>
         <Field label="اللون الرئيسي للمنصة"><input className="input" type="color" value={f.brandColor} onChange={(e) => setF({ ...f, brandColor: e.target.value })} /></Field>
         <div className="grid g2"><Field label="رمز العملة (ISO)"><input className="input" dir="ltr" value={f.currencyCode} onChange={(e) => setF({ ...f, currencyCode: e.target.value })} /></Field><Field label="رمز العرض"><input className="input" value={f.currencySymbol} onChange={(e) => setF({ ...f, currencySymbol: e.target.value })} /></Field></div>

@@ -136,5 +136,11 @@ export const KINDS: Record<VendorKind, { one: string; many: string; categories: 
   store: { one: 'متجر', many: 'متاجر', categories: ['الأكثر مبيعاً', 'جديد', 'عروض'] },
   grocery: { one: 'بقالة', many: 'بقاليات', categories: ['خضار وفواكه', 'ألبان وأجبان', 'معلبات', 'مشروبات', 'منظفات'] },
   pharmacy: { one: 'صيدلية', many: 'صيدليات', categories: ['أدوية', 'مستلزمات طبية', 'عناية شخصية', 'فيتامينات', 'الأم والطفل'] },
+  beauty: { one: 'متجر جمال', many: 'جمال وصحة', categories: ['مكياج', 'العناية بالبشرة', 'كريمات ودهون', 'العناية بالشعر', 'عطور', 'صحة المرأة'] },
 };
 export const kindOf = (r: Restaurant): VendorKind => r.kind || 'restaurant';
+
+export const adActive = (a: { active: boolean; startsAt: string; endsAt: string }, now = new Date()) => {
+  const d = now.toLocaleDateString('en-CA');
+  return a.active && (!a.startsAt || a.startsAt <= d) && (!a.endsAt || a.endsAt >= d);
+};

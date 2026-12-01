@@ -97,10 +97,10 @@ export function AdminSettings() {
           <div key={t.id} className="row wrap">
             <input className="input grow" value={t.name} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, name: e.target.value } : x)) })} />
             <select className="input" style={{ maxWidth: 120 }} title="نوع الشركاء" value={t.kind} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, kind: e.target.value as typeof t.kind } : x)) })}>
-              {Object.entries({ restaurant: 'مطاعم', store: 'متاجر', grocery: 'بقاليات', pharmacy: 'صيدليات' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {Object.entries({ restaurant: 'مطاعم', store: 'متاجر', grocery: 'بقاليات', pharmacy: 'صيدليات', beauty: 'جمال وصحة' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             <select className="input" style={{ maxWidth: 110 }} title="الأيقونة" value={t.icon} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, icon: e.target.value as typeof t.icon } : x)) })}>
-              {Object.entries({ restaurants: 'مطعم', stores: 'متجر', market: 'سلة', pharmacy: 'دواء', gifts: 'هدية', sweets: 'حلويات', cafe: 'مقهى' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
+              {Object.entries({ restaurants: 'مطعم', stores: 'متجر', market: 'سلة', pharmacy: 'دواء', beauty: 'جمال', gifts: 'هدية', sweets: 'حلويات', cafe: 'مقهى' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
             <span className="small">{t.active ? 'مفعّل' : 'قريباً'}</span><Toggle on={t.active} onChange={(v) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, active: v } : x)) })} label="تفعيل" />
             <button className="icon-btn" aria-label="حذف" onClick={() => window.confirm('حذف القسم؟') && A.updateSettings({ services: s.services.filter((_, k) => k !== i) })}>✕</button>

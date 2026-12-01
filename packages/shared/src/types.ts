@@ -1,7 +1,7 @@
 export type Role = 'customer' | 'owner' | 'admin';
 
-export type VendorKind = 'restaurant' | 'store' | 'grocery' | 'pharmacy';
-export interface ServiceTile { id: string; name: string; kind: VendorKind; icon: 'restaurants' | 'stores' | 'market' | 'pharmacy' | 'gifts' | 'sweets' | 'cafe'; active: boolean } // active=false shows «قريباً»
+export type VendorKind = 'restaurant' | 'store' | 'grocery' | 'pharmacy' | 'beauty';
+export interface ServiceTile { id: string; name: string; kind: VendorKind; icon: 'restaurants' | 'stores' | 'market' | 'pharmacy' | 'beauty' | 'gifts' | 'sweets' | 'cafe'; active: boolean } // active=false shows «قريباً»
 
 export interface Settings {
   services: ServiceTile[]; // home-screen main sections
@@ -63,6 +63,21 @@ export interface Product {
   stock: number | null; // null => unlimited
   available: boolean;
   hidden: boolean;
+  order: number;
+}
+
+/** Platform-wide advertisement shown in the home carousel (managed by the super admin). */
+export interface Ad {
+  id: string;
+  title: string; // also used as the headline overlay
+  subtitle: string;
+  mediaType: 'image' | 'video';
+  media: string; // data URL, file path or https URL ('' => gradient text ad)
+  showText: boolean;
+  link: { type: 'none' | 'vendor' | 'url'; vendorId: string; url: string };
+  active: boolean;
+  startsAt: string; // yyyy-mm-dd or ''
+  endsAt: string;
   order: number;
 }
 
@@ -162,6 +177,7 @@ export interface DB {
   categories: Category[];
   products: Product[];
   offers: Offer[];
+  ads: Ad[];
   coupons: Coupon[];
   paymentMethods: PaymentMethod[];
   orders: Order[];

@@ -3,6 +3,7 @@ import { ToastProvider } from '@shared/components/ui';
 import Login from '@shared/Login';
 import { useSessionUser } from '@shared/store';
 import { useAppBoot } from '@shared/theme';
+import { AdminAds } from './pages/Ads';
 import AdminLayout from './pages/AdminLayout';
 import { AdminOverview, AdminOrders, AdminOrderDetail } from './pages/Overview';
 import { AdminRestaurants, AdminCustomers } from './pages/Restaurants';
@@ -33,6 +34,7 @@ export default function App() {
             <Route path="commissions" element={<AdminCommissions />} />
             <Route path="finance" element={<AdminFinance />} />
             <Route path="payment-methods" element={<AdminPaymentMethods />} />
+            <Route path="ads" element={<AdminAds />} />
             <Route path="offers" element={<AdminOffers />} />
             <Route path="notifications" element={<AdminNotifications />} />
             <Route path="complaints" element={<AdminComplaints />} />

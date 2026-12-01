@@ -7,6 +7,9 @@ const KEY = 'mrp.db.v1';
 const SESSION_KEY = 'mrp.session.v1';
 const CART_KEY = 'mrp.cart.v1';
 
+/** First ad: Maestro Pizza photo with a link to the restaurant. The super admin can edit or delete it. */
+const sampleAds = (): DB['ads'] => [{ id: 'ad_maestro', title: 'مايسترو بيتزا', subtitle: 'بيتزا طازجة تصلك ساخنة', mediaType: 'image', media: import.meta.env.BASE_URL + 'menu/PZ02.jpg', showText: true, link: { type: 'vendor', vendorId: 'rest_maestro', url: '' }, active: true, startsAt: '', endsAt: '', order: 0 }];
+
 const emptyHours = () => Array.from({ length: 7 }, () => ({ open: true, from: '10:00', to: '23:00' }));
 
 function seed(): DB {
@@ -19,6 +22,7 @@ function seed(): DB {
         { id: 'svc_stores', name: 'متاجر', kind: 'store', icon: 'stores', active: true },
         { id: 'svc_grocery', name: 'بقاليات', kind: 'grocery', icon: 'market', active: true },
         { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true },
+        { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true },
       ],
       platformName: 'براق', platformLogo: '', brandColor: '#F26A1B',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
@@ -33,7 +37,7 @@ function seed(): DB {
     categories: ['البيتزا', 'المناقيش', 'الوجبات', 'المشروبات', 'الإضافات', 'العروض'].map((name, i) => ({
       id: `cat_maestro_${i}`, restaurantId: rid, name, order: i, visible: true,
     })),
-    products: MAESTRO_PRODUCTS, offers: [], coupons: [],
+    products: MAESTRO_PRODUCTS, offers: [], ads: sampleAds(), coupons: [],
     paymentMethods: [
       { id: 'pm_cash', name: 'الدفع عند الاستلام', kind: 'cash', active: true, details: 'نقداً عند وصول الطلب' },
       { id: 'pm_wallet', name: 'محفظة إلكترونية', kind: 'wallet', active: false, details: 'يُفعَّل عند ربط بوابة الدفع' },
@@ -55,7 +59,9 @@ function load(): DB {
       // one-time migration: give existing local data the imported Maestro menu if it has none (never re-adds after the owner edits/deletes)
       if (!saved.menuSeeded && !(saved.products || []).some((p: Product) => p.restaurantId === 'rest_maestro')) saved.products = [...(saved.products || []), ...MAESTRO_PRODUCTS];
       saved.menuSeeded = true;
+      if (!saved.ads) saved.ads = sampleAds();
       saved.settings = { ...seed().settings, ...saved.settings };
+      if (!saved.settings.services.some((x: { kind?: string }) => x.kind === 'beauty')) saved.settings.services = [...saved.settings.services, seed().settings.services.find((x) => x.kind === 'beauty')!];
       if (saved.settings.services.some((x: { kind?: string }) => !x.kind)) saved.settings.services = seed().settings.services; // older tiles had no business type // pick up newly added settings (e.g. services)
       if (saved.settings?.platformName === 'سُفرة') saved.settings.platformName = 'براق'; // renamed default
       return { ...seed(), ...saved };
@@ -173,13 +179,13 @@ export const A = {
 
   // generic updates
   updateSettings(patch: Partial<DB['settings']>) { commit(withLog({ ...db, settings: { ...db.settings, ...patch } }, 'تعديل إعدادات المنصة', 'الإعدادات', Object.keys(patch).join('، '))); },
-  upsert<K extends 'categories' | 'products' | 'offers' | 'coupons' | 'paymentMethods' | 'restaurants' | 'users'>(key: K, item: DB[K][number], label = '') {
+  upsert<K extends 'categories' | 'products' | 'offers' | 'ads' | 'coupons' | 'paymentMethods' | 'restaurants' | 'users'>(key: K, item: DB[K][number], label = '') {
     const arr = db[key] as { id: string }[];
     const exists = arr.some((x) => x.id === item.id);
     const next = exists ? arr.map((x) => (x.id === item.id ? item : x)) : [...arr, item];
     commit(withLog({ ...db, [key]: next } as DB, exists ? 'تعديل' : 'إضافة', label || key, (item as any).name || (item as any).title || (item as any).code || ''));
   },
-  remove<K extends 'categories' | 'products' | 'offers' | 'coupons' | 'paymentMethods'>(key: K, id: string, label = '') {
+  remove<K extends 'categories' | 'products' | 'offers' | 'ads' | 'coupons' | 'paymentMethods'>(key: K, id: string, label = '') {
     const item = (db[key] as any[]).find((x) => x.id === id);
     commit(withLog({ ...db, [key]: (db[key] as any[]).filter((x) => x.id !== id) } as DB, 'حذف', label || key, item?.name || item?.title || item?.code || id));
   },
@@ -380,6 +386,7 @@ export const A = {
       { kind: 'store', name: 'متجر تجريبي', color: '#2C79D6', items: [['منتج أول', 30000], ['منتج ثانٍ', 45000], ['منتج ثالث', 15000]] },
       { kind: 'grocery', name: 'بقالة تجريبية', color: '#2E7D32', items: [['خيار كيلو', 6000], ['حليب 1 لتر', 12000], ['أرز 1 كغ', 18000]] },
       { kind: 'pharmacy', name: 'صيدلية تجريبية', color: '#00897B', items: [['فيتامين C', 25000], ['كمامات علبة', 9000], ['مسكن', 7000]] },
+      { kind: 'beauty', name: 'متجر جمال تجريبي', color: '#C2185B', items: [['كريم مرطب', 35000], ['أحمر شفاه', 22000], ['عطر نسائي', 90000]] },
     ];
     let d = db;
     for (const v of defs) {

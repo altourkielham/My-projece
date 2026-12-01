@@ -3,11 +3,11 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { RestCard } from '../components/RestCard';
 import { Empty } from '@shared/components/ui';
-import { Burger, Cup, Pizza, Scooter } from '@shared/components/Deco';
 import { useDB } from '@shared/store';
 import { isOpenNow, kindOf } from '@shared/utils';
 import { OfferCard } from './Lists';
 import { Services } from '../components/Services';
+import { AdCarousel } from '../components/AdCarousel';
 
 export default function Home() {
   const db = useDB();
@@ -18,15 +18,10 @@ export default function Home() {
   const offers = db.offers.filter((o) => o.active);
   return (
     <>
-      <section className="hero">
-        <div className="deco" aria-hidden="true"><span className="d1"><Pizza /></span><span className="d2"><Cup /></span><span className="d3"><Burger /></span></div>
-        <h1>ماذا تحتاج اليوم؟</h1>
-        <p>مطاعم، متاجر، بقاليات وصيدليات، وطلبك يصلك بسرعة.</p>
-        <form className="search" onSubmit={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q)}`); }}>
-          <Search size={20} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن مطعم أو متجر أو منتج…" aria-label="بحث" />
-        </form>
-        <div className="road" aria-hidden="true"><div className="rider-wrap"><Scooter accent="#fff" box="#fff" /></div></div>
-      </section>
+      <form className="search-bar" onSubmit={(e) => { e.preventDefault(); nav(`/search?q=${encodeURIComponent(q)}`); }}>
+        <Search size={20} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث عن مطعم أو متجر أو منتج…" aria-label="بحث" />
+      </form>
+      <AdCarousel />
 
       <div className="section-title"><h2>الأقسام</h2></div>
       <Services />

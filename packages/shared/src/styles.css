@@ -266,3 +266,22 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (min-width: 700px) { .rest-card.compact .stars { display: inline-flex; } }
 .grid.list { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); gap: 10px; }
+
+/* Advertising carousel */
+.ads { position: relative; border-radius: 22px; overflow: hidden; box-shadow: var(--shadow); background: var(--surface2); touch-action: pan-y; user-select: none; }
+.ad-track { display: flex; transition: transform .55s cubic-bezier(.2,.8,.2,1); direction: rtl; }
+.ad-cell { flex: 0 0 100%; min-width: 0; }
+.ad-slide { display: block; position: relative; aspect-ratio: 16 / 7; min-height: 150px; overflow: hidden; color: #fff; }
+.ad-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.ad-plain { background: linear-gradient(120deg, var(--dark), var(--brand)); }
+.ad-slide::after { content: ''; position: absolute; inset: 0; background: linear-gradient(270deg, rgba(0,0,0,.62), rgba(0,0,0,.05) 70%); }
+.ad-text { position: absolute; z-index: 1; inset-inline-start: 18px; inset-block-end: 20px; max-width: 62%; display: flex; flex-direction: column; gap: 2px; text-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.ad-text b { font-size: 1.35rem; line-height: 1.25; } .ad-text span { font-size: .9rem; opacity: .92; }
+.ad-dots { position: absolute; z-index: 2; inset-inline: 0; bottom: 8px; display: flex; justify-content: center; gap: 6px; }
+.ad-dots button { width: 7px; height: 7px; padding: 0; border: 0; border-radius: 99px; background: rgba(255,255,255,.55); transition: all .3s; }
+.ad-dots button.on { width: 20px; background: #fff; }
+.search-bar { display: flex; align-items: center; gap: 10px; background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 4px 14px; margin-bottom: 14px; box-shadow: 0 2px 10px rgba(43,26,18,.05); }
+.search-bar input { border: 0; outline: 0; background: transparent; flex: 1; min-height: 46px; }
+.svc:not(.soon) .tile { box-shadow: none; }
+
+.svc { font-size: .8rem; text-align: center; line-height: 1.25; } .svc .tile { border-radius: 18px; }

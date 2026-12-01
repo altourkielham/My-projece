@@ -24,6 +24,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
         <div className="sec">الإدارة</div>
         {L('/restaurants', <Building2 size={18} />, 'الشركاء (مطاعم ومتاجر)')}
         {L('/customers', <Users size={18} />, 'العملاء')}
+        {L('/ads', <Megaphone size={18} />, 'الإعلانات')}
         {L('/offers', <Tag size={18} />, 'العروض والكوبونات العامة')}
         <div className="sec">المالية</div>
         {L('/commissions', <Percent size={18} />, 'العمولات')}

@@ -302,7 +302,7 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
   background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--brand) 38%, transparent) 38%, rgba(255,255,255,.95) 50%, color-mix(in srgb, var(--brand) 38%, transparent) 62%, transparent);
   filter: blur(1.5px); animation: sweep .32s cubic-bezier(.55,0,.25,1) forwards; }
 /* splash: orbiting category photos + lightning strike */
-.sp-orbit { position: absolute; top: 55px; left: 50%; width: 0; height: 0; z-index: 1; --r: min(36vw, 150px); animation: orbit 18s linear infinite; }
+.sp-orbit { position: absolute; top: -25px; left: 50%; width: 0; height: 0; z-index: 1; --r: min(34vw, 135px); animation: orbit 18s linear infinite; }
 .sp-orbit span { position: absolute; width: 64px; height: 64px; margin: -32px 0 0 -32px; transform: rotate(var(--a)) translateY(calc(var(--r) * -1)); }
 .sp-orbit img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 3px solid #fff; box-shadow: 0 10px 26px rgba(0,0,0,.35); animation: orbitRev 18s linear infinite; transform: rotate(calc(var(--a) * -1)); animation-delay: 0s; background: #fff; }
 .sp-orbit span { animation: orbitIn .8s cubic-bezier(.2,.9,.3,1.2) backwards; } .sp-orbit span:nth-child(2) { animation-delay: .1s } .sp-orbit span:nth-child(3) { animation-delay: .2s } .sp-orbit span:nth-child(4) { animation-delay: .3s } .sp-orbit span:nth-child(5) { animation-delay: .4s }
@@ -314,3 +314,5 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 @keyframes strike { 0%, 100% { opacity: 0; } 6% { opacity: 1; } 12% { opacity: .15; } 20% { opacity: 1; } 34% { opacity: .5; } 60% { opacity: 0; } }
 .sp-flash { position: absolute; inset: 0; z-index: 4; background: #fff; opacity: 0; pointer-events: none; animation: flashy .5s ease-out .72s forwards; }
 @keyframes flashy { 0% { opacity: 0; } 14% { opacity: .85; } 100% { opacity: 0; } }
+
+.sp-center .sp-name { margin-top: 38px; }

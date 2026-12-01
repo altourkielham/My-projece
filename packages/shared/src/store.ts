@@ -29,7 +29,7 @@ function seed(): DB {
       services: [
         { id: 'svc_restaurants', name: 'مطاعم', kind: 'restaurant', icon: 'restaurants', active: true, image: section('restaurants') },
         { id: 'svc_stores', name: 'متاجر', kind: 'store', icon: 'stores', active: true, image: section('store') },
-        { id: 'svc_grocery', name: 'بقاليات', kind: 'grocery', icon: 'market', active: true, image: section('grocery') },
+        { id: 'svc_clothes', name: 'ملابس', kind: 'clothes', icon: 'clothes', active: true },
         { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true, image: section('pharmacy') },
         { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true, image: section('beauty') },
       ],
@@ -72,6 +72,7 @@ function load(): DB {
       if (!saved.ads) saved.ads = sampleAds();
       saved.settings = { ...seed().settings, ...saved.settings };
       if (!saved.settings.services.some((x: { kind?: string }) => x.kind === 'beauty')) saved.settings.services = [...saved.settings.services, seed().settings.services.find((x) => x.kind === 'beauty')!];
+      saved.settings.services = saved.settings.services.map((x: { id: string; kind: string; name: string }) => (x.id === 'svc_grocery' && x.kind === 'grocery' && x.name === 'بقاليات' ? seed().settings.services.find((y) => y.kind === 'clothes')! : x)); // «بقاليات» replaced by «ملابس»
       saved.settings.services = saved.settings.services.map((x: { kind: string; image?: string }) => (x.image ? x : { ...x, image: seed().settings.services.find((y) => y.kind === x.kind)?.image })); // default section pictures
       saved.restaurants = (saved.restaurants || []).map((r: Restaurant) => (r.id === 'rest_maestro' && !r.logo ? { ...r, logo: MAESTRO_LOGO() } : r));
       if (saved.settings.services.some((x: { kind?: string }) => !x.kind)) saved.settings.services = seed().settings.services; // older tiles had no business type // pick up newly added settings (e.g. services)
@@ -425,7 +426,7 @@ export const A = {
   loadSampleVendors() {
     const defs: { kind: Restaurant['kind']; name: string; color: string; items: [string, number][] }[] = [
       { kind: 'store', name: 'متجر تجريبي', color: '#2C79D6', items: [['منتج أول', 30000], ['منتج ثانٍ', 45000], ['منتج ثالث', 15000]] },
-      { kind: 'grocery', name: 'بقالة تجريبية', color: '#2E7D32', items: [['خيار كيلو', 6000], ['حليب 1 لتر', 12000], ['أرز 1 كغ', 18000]] },
+      { kind: 'clothes', name: 'متجر ملابس تجريبي', color: '#5E35B1', items: [['قميص', 65000], ['بنطال', 85000], ['حذاء رياضي', 150000]] },
       { kind: 'pharmacy', name: 'صيدلية تجريبية', color: '#00897B', items: [['فيتامين C', 25000], ['كمامات علبة', 9000], ['مسكن', 7000]] },
       { kind: 'beauty', name: 'متجر جمال تجريبي', color: '#C2185B', items: [['كريم مرطب', 35000], ['أحمر شفاه', 22000], ['عطر نسائي', 90000]] },
     ];

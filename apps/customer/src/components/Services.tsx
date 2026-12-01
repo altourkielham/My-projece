@@ -1,10 +1,10 @@
-import { Sparkles, Gift, Pill, Store, ShoppingBasket, Utensils, CakeSlice, Coffee } from 'lucide-react';
+import { Shirt, Sparkles, Gift, Pill, Store, ShoppingBasket, Utensils, CakeSlice, Coffee } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { useToast } from '@shared/components/ui';
 import { useDB } from '@shared/store';
 import type { ServiceTile } from '@shared/types';
 
-const ICONS: Record<ServiceTile['icon'], typeof Store> = { restaurants: Utensils, stores: Store, market: ShoppingBasket, pharmacy: Pill, beauty: Sparkles, gifts: Gift, sweets: CakeSlice, cafe: Coffee };
+const ICONS: Record<ServiceTile['icon'], typeof Store> = { restaurants: Utensils, stores: Store, market: ShoppingBasket, pharmacy: Pill, beauty: Sparkles, clothes: Shirt, gifts: Gift, sweets: CakeSlice, cafe: Coffee };
 
 /** Main sections of the platform. Only restaurants are live for now; the rest show «قريباً». Editable from the admin app. */
 export function Services() {

@@ -11,6 +11,11 @@ export interface Settings {
   currencyCode: string;
   currencySymbol: string;
   defaultCommission: number; // %
+  cancelWindowMinutes: number; // customer may cancel within N minutes of ordering (0 = disabled)
+  editWindowMinutes: number; // customer may add items within N minutes (0 = disabled)
+  cancelAfterAccept: boolean; // allow customer cancel even after the restaurant accepted (inside the window)
+  ordersPaused: boolean; // temporarily stop new orders platform-wide
+  pauseMessage: string;
   autoSendOrders: boolean; // true: send to restaurant automatically, false: admin approval required
   supportPhone: string;
   supportEmail: string;
@@ -169,7 +174,7 @@ export interface Review { id: string; restaurantId: string; customerName: string
 export interface Payout { id: string; restaurantId: string; amount: number; note: string; at: number }
 
 export interface CartLine { key: string; productId: string; sizeId: string | null; optionIds: string[]; qty: number; note: string }
-export interface Cart { restaurantId: string | null; lines: CartLine[]; couponCode: string }
+export interface Cart { restaurantId: string | null; lines: CartLine[]; couponCode: string; appendTo?: string } // appendTo: order being extended by the customer
 
 export interface DB {
   settings: Settings;

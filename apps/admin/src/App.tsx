@@ -4,6 +4,7 @@ import Login from '@shared/Login';
 import { useSessionUser } from '@shared/store';
 import { useAppBoot } from '@shared/theme';
 import { AdminAds } from './pages/Ads';
+import { AdminStaff } from './pages/Staff';
 import AdminLayout from './pages/AdminLayout';
 import { AdminOverview, AdminOrders, AdminOrderDetail } from './pages/Overview';
 import { AdminRestaurants, AdminCustomers } from './pages/Restaurants';
@@ -39,6 +40,7 @@ export default function App() {
             <Route path="notifications" element={<AdminNotifications />} />
             <Route path="complaints" element={<AdminComplaints />} />
             <Route path="messages" element={<AdminMessages />} />
+            <Route path="staff" element={<AdminStaff />} />
             <Route path="audit" element={<AdminAudit />} />
             <Route path="settings" element={<AdminSettings />} />
           </Route>

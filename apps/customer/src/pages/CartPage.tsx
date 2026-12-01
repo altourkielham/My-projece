@@ -18,6 +18,8 @@ export default function CartPage() {
   const [note, setNote] = useState('');
   const [pm, setPm] = useState('');
   const r = db.restaurants.find((x) => x.id === cart.restaurantId);
+  const appendOrder = cart.appendTo ? db.orders.find((o) => o.id === cart.appendTo) : undefined;
+  if (appendOrder && r && !cart.lines.length) return <Empty icon={<ShoppingBag size={40} />} text={`لم تضف أصنافاً بعد إلى الطلب ${appendOrder.number}`}><Link to={`/r/${r.id}`} className="btn">اختر الأصناف</Link><button className="btn line" style={{ marginInlineStart: 8 }} onClick={() => A.clearCart()}>إلغاء الإضافة</button></Empty>;
   if (!r || !cart.lines.length) return <Empty icon={<ShoppingBag size={40} />} text="سلتك فارغة"><Link to="/restaurants" className="btn">تصفّح المطاعم</Link></Empty>;
 
   const pr = priceCart(db, cart);
@@ -25,6 +27,7 @@ export default function CartPage() {
   const chosen = pm || methods[0]?.id || '';
   const editProduct = edit && db.products.find((p) => p.id === edit.productId);
 
+  const confirmAppend = () => { const res = A.appendToOrder(); if (!res.ok) return toast(res.error, 'bad'); toast('أُضيفت الأصناف إلى طلبك', 'ok'); nav(`/orders/${res.id}`, { replace: true }); };
   const confirm = () => {
     if (!user) return nav('/login?next=/cart');
     const res = A.placeOrder({ address, paymentMethodId: chosen, note });
@@ -64,6 +67,15 @@ export default function CartPage() {
           <Link to={`/r/${r.id}`} className="btn ghost">+ إضافة المزيد من {r.name}</Link>
         </div>
 
+        {appendOrder ? (
+          <div className="card col">
+            <b>إضافة إلى الطلب {appendOrder.number}</b>
+            <div className="muted small">ستُضاف هذه الأصناف إلى طلبك الحالي بنفس العنوان وطريقة الدفع.</div>
+            <div className="row between"><span>قيمة الإضافة</span><b className="price">{money(pr.subtotal)}</b></div>
+            <button className="btn block" onClick={confirmAppend}>تأكيد الإضافة</button>
+            <button className="btn line block" onClick={() => { A.clearCart(); nav(`/orders/${appendOrder.id}`); }}>إلغاء الإضافة</button>
+          </div>
+        ) : (
         <div className="card col">
           <div><b>عنوان التوصيل</b><div className="row" style={{ marginTop: 6 }}><span className="grow small">{address || <span className="muted">لم يُحدَّد بعد</span>}</span><button className="btn sm ghost" onClick={() => setAddrOpen(true)}>{address ? 'تغيير' : 'تحديد'}</button></div></div>
           <hr style={{ margin: 0 }} />
@@ -86,6 +98,7 @@ export default function CartPage() {
           <button className="btn block" onClick={confirm} disabled={!methods.length}>{user ? 'تأكيد الطلب' : 'سجّل الدخول لإتمام الطلب'}</button>
           <button className="btn line block" onClick={() => window.confirm('إفراغ السلة؟') && A.clearCart()}>إفراغ السلة</button>
         </div>
+        )}
       </div>
       {addrOpen && <AddressModal onClose={() => setAddrOpen(false)} />}
       {edit && editProduct && <ProductModal p={editProduct} edit={edit} onClose={() => setEdit(null)} />}

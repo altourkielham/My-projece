@@ -28,6 +28,7 @@ function seed(): DB {
         { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true, image: section('beauty') },
       ],
       platformName: 'براق', platformLogo: '', brandColor: '#F26A1B',
+      cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, ordersPaused: false, pauseMessage: 'الطلبات متوقفة مؤقتاً، نعود قريباً.',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
       supportPhone: '', supportEmail: '', defaultDeliveryFee: 0,
     },
@@ -255,6 +256,8 @@ export const A = {
   placeOrder(input: { address: string; paymentMethodId: string; note: string }): Res {
     const u = getSessionUser();
     if (!u || u.role !== 'customer') return fail('سجّل الدخول كعميل لإتمام الطلب');
+    if (db.settings.ordersPaused) return fail(db.settings.pauseMessage || 'الطلبات متوقفة مؤقتاً');
+    if (cart.appendTo) return fail('أكمل إضافة الأصناف إلى الطلب الحالي أولاً');
     const rid = cart.restaurantId; const r = db.restaurants.find((x) => x.id === rid);
     if (!r || !cart.lines.length) return fail('السلة فارغة');
     if (!isOpenNow(r)) return fail(closedReason(r) || 'المطعم مغلق');
@@ -309,10 +312,36 @@ export const A = {
     }, `تحديث حالة الطلب → ${status}`, (d, o) => notif(d, { toRole: 'customer', toUserId: o.customerId, title: `طلبك ${o.number}`, body: `الحالة: ${({ preparing: 'قيد التجهيز', ready: 'جاهز', completed: 'مكتمل', cancelled: 'ملغي' } as Record<string, string>)[status] || status}` }));
   },
   reject(orderId: string, reason: string) {
-    patchOrder(orderId, (o) => ({ ...o, status: 'rejected', rejectReason: reason, timeline: [...o.timeline, { status: 'rejected', at: Date.now(), by: actor().name, note: reason }] }), 'رفض الطلب', (d, o) => notif(d, { toRole: 'customer', toUserId: o.customerId, title: `تعذّر تنفيذ طلبك ${o.number}`, body: `السبب: ${reason}` }));
+    patchOrder(orderId, (o) => ({ ...o, status: 'rejected', rejectReason: reason, timeline: [...o.timeline, { status: 'rejected', at: Date.now(), by: actor().name, note: reason }] }), 'رفض الطلب', (d, o) => notif(restoreStock(d, o), { toRole: 'customer', toUserId: o.customerId, title: `تعذّر تنفيذ طلبك ${o.number}`, body: `السبب: ${reason}` }));
   },
-  cancelOrder(orderId: string, note = 'ألغاه العميل') {
-    patchOrder(orderId, (o) => ({ ...o, status: 'cancelled', timeline: [...o.timeline, { status: 'cancelled', at: Date.now(), by: actor().name, note }] }), 'إلغاء الطلب', (d, o) => notif(d, { toRole: 'owner', toRestaurantId: o.restaurantId, title: `أُلغي الطلب ${o.number}`, body: note }));
+  cancelOrder(orderId: string, note = 'ألغاه العميل'): Res {
+    const o = db.orders.find((x) => x.id === orderId); if (!o) return fail('الطلب غير موجود');
+    const u = getSessionUser();
+    if (u?.role === 'customer' && !cancelInfo(db, o).can) return fail('انتهت مهلة إلغاء الطلب');
+    patchOrder(orderId, (x) => ({ ...x, status: 'cancelled', timeline: [...x.timeline, { status: 'cancelled', at: Date.now(), by: actor().name, note }] }), 'إلغاء الطلب', (d, x) => notif(restoreStock(d, x), { toRole: 'owner', toRestaurantId: x.restaurantId, title: `أُلغي الطلب ${x.number}`, body: note }));
+    return { ok: true };
+  },
+  /** Start adding items to an existing order (allowed inside the edit window). */
+  beginAppend(orderId: string): Res {
+    const o = db.orders.find((x) => x.id === orderId && x.customerId === getSessionUser()?.id); if (!o) return fail('الطلب غير موجود');
+    if (!editInfo(db, o).can) return fail('انتهت مهلة إضافة الأصناف');
+    setCart({ restaurantId: o.restaurantId, lines: [], couponCode: '', appendTo: orderId });
+    return { ok: true, id: o.restaurantId };
+  },
+  appendToOrder(): Res {
+    const o = db.orders.find((x) => x.id === cart.appendTo && x.customerId === getSessionUser()?.id);
+    if (!o) return fail('الطلب غير موجود');
+    if (!editInfo(db, o).can) { setCart({ restaurantId: null, lines: [], couponCode: '' }); return fail('انتهت مهلة إضافة الأصناف'); }
+    if (!cart.lines.length) return fail('لم تضف أصنافاً');
+    for (const l of cart.lines) { const p = db.products.find((x) => x.id === l.productId); if (!p || !p.available || p.hidden) return fail(`«${p?.name || 'منتج'}» غير متوفر حالياً`); if (p.stock != null && p.stock < l.qty) return fail(`الكمية المتاحة من «${p.name}» هي ${p.stock}`); }
+    const pr = priceCart(db, { ...cart, couponCode: '' });
+    const subtotal = o.subtotal + pr.subtotal; const comm = Math.round((subtotal - o.discount) * o.commissionRate / 100);
+    const no: Order = { ...o, items: [...o.items, ...pr.items], subtotal, total: subtotal - o.discount + o.deliveryFee, commissionAmount: comm, restaurantNet: subtotal - o.discount - comm, timeline: [...o.timeline, { status: 'edited', at: Date.now(), by: o.customerName, note: `أضاف العميل ${pr.items.length} صنف` }] };
+    let next: DB = { ...db, orders: db.orders.map((x) => (x.id === o.id ? no : x)), products: db.products.map((p) => { const q = cart.lines.filter((l) => l.productId === p.id).reduce((n, l) => n + l.qty, 0); return q && p.stock != null ? { ...p, stock: p.stock - q, available: p.stock - q > 0 ? p.available : false } : p; }) };
+    if (o.status === 'new') next = notif(next, { toRole: 'owner', toRestaurantId: o.restaurantId, title: `تعديل على الطلب ${o.number}`, body: 'أضاف العميل أصنافاً جديدة' });
+    commit(withLog(next, 'إضافة أصناف لطلب', o.number, `${pr.items.length} صنف`));
+    setCart({ restaurantId: null, lines: [], couponCode: '' });
+    return { ok: true, id: o.id };
   },
   /** Admin-only correction; always timeline + audit logged. Orders can never be deleted. */
   adminEditOrder(orderId: string, patch: { address: string; note: string; deliveryFee: number; discount: number; paymentStatus: Order['paymentStatus'] }, reason: string) {
@@ -440,3 +469,18 @@ export function restaurantStatement(d: DB, restaurantId: string) {
   return { count: done.length, gross, commission, delivery, net, collected, unpaid, paidOut, due: net - paidOut };
 }
 export type { Restaurant };
+
+const ACTIVE_EARLY: OrderStatus[] = ['pending_admin', 'new'];
+/** Customer self-service rules, driven by admin settings (see Settings → قواعد الطلبات). */
+export function cancelInfo(d: DB, o: Order, now = Date.now()) {
+  const s = d.settings; const left = o.createdAt + s.cancelWindowMinutes * 60000 - now;
+  const okStatus = ACTIVE_EARLY.includes(o.status) || (o.status === 'accepted' && s.cancelAfterAccept);
+  return { can: s.cancelWindowMinutes > 0 && okStatus && left > 0, left };
+}
+export function editInfo(d: DB, o: Order, now = Date.now()) {
+  const s = d.settings; const left = o.createdAt + s.editWindowMinutes * 60000 - now;
+  return { can: s.editWindowMinutes > 0 && ACTIVE_EARLY.includes(o.status) && left > 0, left };
+}
+function restoreStock(d: DB, o: Order): DB {
+  return { ...d, products: d.products.map((p) => { const q = o.items.filter((i) => i.productId === p.id).reduce((n, i) => n + i.qty, 0); return q && p.stock != null ? { ...p, stock: p.stock + q } : p; }) };
+}

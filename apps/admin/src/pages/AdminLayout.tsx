@@ -35,6 +35,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
         {L('/complaints', <ShieldAlert size={18} />, 'الشكاوى', complaints)}
         {L('/messages', <MessageSquare size={18} />, 'المحادثات')}
         <div className="sec">النظام</div>
+        {L('/staff', <Users size={18} />, 'المشرفون')}
         {L('/audit', <FileClock size={18} />, 'سجل العمليات')}
         {L('/settings', <Settings size={18} />, 'إعدادات المنصة')}
         <div className="grow" />

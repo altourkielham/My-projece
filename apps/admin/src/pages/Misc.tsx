@@ -83,7 +83,7 @@ export function AdminSettings() {
   return (
     <div style={{ maxWidth: 680 }}>
       <h2 style={{ marginBottom: 12 }}>إعدادات المنصة</h2>
-      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'brand', label: 'الهوية والعملة' }, { id: 'services', label: 'الأقسام الرئيسية' }, { id: 'orders', label: 'الطلبات' }, { id: 'dev', label: 'أدوات التطوير' }]} />
+      <Tabs value={tab} onChange={setTab} tabs={[{ id: 'brand', label: 'الهوية والعملة' }, { id: 'services', label: 'الأقسام الرئيسية' }, { id: 'orders', label: 'قواعد الطلبات' }, { id: 'dev', label: 'أدوات التطوير' }]} />
       {tab === 'brand' && <div className="card">
         <Field label="اسم المنصة"><input className="input" value={f.platformName} onChange={(e) => setF({ ...f, platformName: e.target.value })} /></Field>
         <Field label="شعار المنصة"><ImageUpload value={f.platformLogo} onChange={(v) => setF({ ...f, platformLogo: v })} ratio="1/1" max={512} /></Field>
@@ -111,8 +111,15 @@ export function AdminSettings() {
       </div>}
       {tab === 'orders' && <div className="card col">
         <div className="row between"><div><b>إرسال الطلبات تلقائياً إلى المطعم</b><div className="hint">{s.autoSendOrders ? 'مفعّل: يصل الطلب للمطعم فور تسجيله مركزياً.' : 'معطّل: يبقى الطلب «بانتظار موافقة المدير» حتى تعتمده يدوياً.'}</div></div><Toggle on={s.autoSendOrders} onChange={(v) => A.updateSettings({ autoSendOrders: v })} label="إرسال تلقائي" /></div><hr />
+        <div className="grid g2">
+          <Field label="مهلة إلغاء العميل للطلب (دقائق)" hint="0 = غير مسموح"><input className="input" type="number" min={0} value={f.cancelWindowMinutes} onChange={(e) => setF({ ...f, cancelWindowMinutes: Math.max(0, +e.target.value) })} /></Field>
+          <Field label="مهلة إضافة أصناف للطلب (دقائق)" hint="0 = غير مسموح"><input className="input" type="number" min={0} value={f.editWindowMinutes} onChange={(e) => setF({ ...f, editWindowMinutes: Math.max(0, +e.target.value) })} /></Field>
+        </div>
+        <div className="row between"><div><b>السماح بالإلغاء بعد قبول المطعم</b><div className="hint">داخل المهلة نفسها. الإضافة تبقى قبل القبول فقط.</div></div><Toggle on={s.cancelAfterAccept} onChange={(v) => A.updateSettings({ cancelAfterAccept: v })} label="إلغاء بعد القبول" /></div><hr />
         <Field label="أجور التوصيل الافتراضية (عند عدم تحديدها للمطعم)"><input className="input" type="number" min={0} value={f.defaultDeliveryFee} onChange={(e) => setF({ ...f, defaultDeliveryFee: +e.target.value })} /></Field>
-        <button className="btn" onClick={() => { A.updateSettings({ defaultDeliveryFee: f.defaultDeliveryFee }); toast('تم الحفظ', 'ok'); }}>حفظ</button>
+        <button className="btn" onClick={() => { A.updateSettings({ defaultDeliveryFee: f.defaultDeliveryFee, cancelWindowMinutes: f.cancelWindowMinutes, editWindowMinutes: f.editWindowMinutes }); toast('تم الحفظ', 'ok'); }}>حفظ القواعد</button><hr />
+        <div className="row between"><div><b>إيقاف استقبال الطلبات مؤقتاً</b><div className="hint">للصيانة أو الطوارئ: يظهر تنبيه للعملاء ولا يمكنهم إرسال طلبات.</div></div><Toggle on={s.ordersPaused} onChange={(v) => A.updateSettings({ ordersPaused: v })} label="إيقاف الطلبات" /></div>
+        <Field label="رسالة الإيقاف"><input className="input" value={f.pauseMessage} onChange={(e) => setF({ ...f, pauseMessage: e.target.value })} onBlur={() => A.updateSettings({ pauseMessage: f.pauseMessage })} /></Field>
         <p className="hint">في كل الحالات يُسجَّل الطلب أولاً في النظام المركزي ويظهر لك فوراً، ولا يستطيع صاحب المطعم حذفه.</p></div>}
       {tab === 'dev' && <div className="card col"><p className="muted small" style={{ margin: 0 }}>هذه الأدوات للنسخة التجريبية فقط. البيانات محفوظة في متصفحك (localStorage) إلى أن يُربط الخادم الحقيقي.</p>
         {db.restaurants.map((r) => <button key={r.id} className="btn ghost" onClick={() => { A.loadSampleProducts(r.id); toast('أُضيفت وجبات تجريبية موسومة «(تجريبي)»', 'ok'); }}>تحميل وجبات تجريبية: {r.name}</button>)}

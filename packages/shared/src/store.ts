@@ -33,7 +33,7 @@ function seed(): DB {
         { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true, image: section('pharmacy') },
         { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true, image: section('beauty') },
       ],
-      platformName: 'براق', tagline: 'اطلب أي شيء… يصلك كالبرق', platformLogo: '', brandColor: '#F26A1B',
+      platformName: 'براق', tagline: 'اطلب أي شيء… يصلك كالبرق', platformLogo: `${import.meta.env.BASE_URL}brand/logo.jpg`, brandColor: '#F26A1B',
       cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, ordersPaused: false, pauseMessage: 'الطلبات متوقفة مؤقتاً، نعود قريباً.',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
       supportPhone: '', supportEmail: '', defaultDeliveryFee: 0,
@@ -71,6 +71,7 @@ function load(): DB {
       if (saved.menuVersion !== MENU_VERSION) { saved.products = withMaestroMenu(saved.products || []); saved.categories = withMaestroCategories(saved.categories || []); saved.menuVersion = MENU_VERSION; } // one-time: bring back any missing Maestro menu items
       if (!saved.ads) saved.ads = sampleAds();
       saved.settings = { ...seed().settings, ...saved.settings };
+      if (!saved.settings.platformLogo) saved.settings.platformLogo = seed().settings.platformLogo; // default brand logo
       if (!saved.settings.services.some((x: { kind?: string }) => x.kind === 'beauty')) saved.settings.services = [...saved.settings.services, seed().settings.services.find((x) => x.kind === 'beauty')!];
       saved.settings.services = saved.settings.services.map((x: { id: string; kind: string; name: string }) => (x.id === 'svc_grocery' && x.kind === 'grocery' && x.name === 'بقاليات' ? seed().settings.services.find((y) => y.kind === 'clothes')! : x)); // «بقاليات» replaced by «ملابس»
       saved.settings.services = saved.settings.services.map((x: { kind: string; image?: string }) => (x.image ? x : { ...x, image: seed().settings.services.find((y) => y.kind === x.kind)?.image })); // default section pictures

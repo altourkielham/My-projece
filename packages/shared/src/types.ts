@@ -198,4 +198,5 @@ export interface DB {
   payouts: Payout[];
   orderSeq: number;
   menuSeeded?: boolean;
+  menuVersion?: number;
 }

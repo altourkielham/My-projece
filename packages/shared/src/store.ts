@@ -13,6 +13,12 @@ const sampleAds = (): DB['ads'] => [{ id: 'ad_maestro', title: 'مايسترو �
 const section = (f: string) => `${import.meta.env.BASE_URL}sections/${f}.jpg`;
 const MAESTRO_LOGO = () => `${import.meta.env.BASE_URL}menu/maestro-logo.jpg`;
 
+const MENU_VERSION = 2; // bump to re-add missing items of the imported Maestro menu once
+const MAESTRO_CATS = ['البيتزا', 'المناقيش', 'الوجبات', 'المشروبات', 'الإضافات', 'العروض'];
+/** Adds the imported Maestro products that are missing (matched by id); never touches existing/edited ones. */
+const withMaestroMenu = (products: Product[]) => [...products, ...MAESTRO_PRODUCTS.filter((m) => !products.some((p) => p.id === m.id))];
+const withMaestroCategories = (cats: DB['categories']) => [...cats, ...MAESTRO_CATS.map((name, i) => ({ id: `cat_maestro_${i}`, restaurantId: 'rest_maestro', name, order: i, visible: true })).filter((c) => !cats.some((x) => x.id === c.id))];
+
 const emptyHours = () => Array.from({ length: 7 }, () => ({ open: true, from: '10:00', to: '23:00' }));
 
 function seed(): DB {
@@ -51,7 +57,7 @@ function seed(): DB {
       { id: 'user_admin', role: 'admin', name: 'المدير العام', phone: '0900000000', password: 'admin123', active: true, restaurantId: null, permissions: { products: true, offers: true, finance: true, hours: true }, addresses: [], favorites: [], createdAt: now },
       { id: 'user_owner_maestro', role: 'owner', name: 'صاحب مايسترو بيتزا', phone: '0911111111', password: 'owner123', active: true, restaurantId: rid, permissions: { products: true, offers: true, finance: true, hours: true }, addresses: [], favorites: [], createdAt: now },
     ],
-    notifications: [], complaints: [], messages: [], audit: [], reviews: [], payouts: [], orderSeq: 0, menuSeeded: true,
+    notifications: [], complaints: [], messages: [], audit: [], reviews: [], payouts: [], orderSeq: 0, menuSeeded: true, menuVersion: MENU_VERSION,
   };
 }
 
@@ -61,8 +67,8 @@ function load(): DB {
     if (raw) {
       const saved = JSON.parse(raw);
       // one-time migration: give existing local data the imported Maestro menu if it has none (never re-adds after the owner edits/deletes)
-      if (!saved.menuSeeded && !(saved.products || []).some((p: Product) => p.restaurantId === 'rest_maestro')) saved.products = [...(saved.products || []), ...MAESTRO_PRODUCTS];
       saved.menuSeeded = true;
+      if (saved.menuVersion !== MENU_VERSION) { saved.products = withMaestroMenu(saved.products || []); saved.categories = withMaestroCategories(saved.categories || []); saved.menuVersion = MENU_VERSION; } // one-time: bring back any missing Maestro menu items
       if (!saved.ads) saved.ads = sampleAds();
       saved.settings = { ...seed().settings, ...saved.settings };
       if (!saved.settings.services.some((x: { kind?: string }) => x.kind === 'beauty')) saved.settings.services = [...saved.settings.services, seed().settings.services.find((x) => x.kind === 'beauty')!];
@@ -77,6 +83,7 @@ function load(): DB {
 }
 
 let db: DB = load();
+try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { /* storage unavailable */ } // persist migrations right away
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 function persist() { try { localStorage.setItem(KEY, JSON.stringify(db)); } catch { alert('مساحة التخزين ممتلئة: استخدم صوراً أصغر.'); } }
@@ -432,6 +439,13 @@ export const A = {
       d = { ...d, restaurants: [...d.restaurants, r], categories: [...d.categories, ...cats], products: [...d.products, ...prods] };
     }
     commit(withLog(d, 'تحميل شركاء تجريبيين', 'متجر/بقالة/صيدلية'));
+  },
+  /** Re-adds the original Maestro menu items (pizzas + drinks) that are missing; existing items are untouched. */
+  restoreMaestroMenu() {
+    const before = db.products.length;
+    const next = { ...db, products: withMaestroMenu(db.products), categories: withMaestroCategories(db.categories) };
+    commit(withLog(next, 'استعادة قائمة مايسترو الأصلية', 'مايسترو بيتزا', `${next.products.length - before} منتج`));
+    return next.products.length - before;
   },
   resetAll() { localStorage.removeItem(KEY); localStorage.removeItem(CART_KEY); localStorage.removeItem(SESSION_KEY); session = null; cart = readCart(); db = seed(); persist(); emit(); },
 };

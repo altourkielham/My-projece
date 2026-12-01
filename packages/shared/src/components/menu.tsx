@@ -91,7 +91,7 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
 }
 
 export function ProductsManager({ rid }: { rid: string }) {
-  const db = useDB(); const r = db.restaurants.find((x) => x.id === rid)!; const money = useMoney();
+  const db = useDB(); const r = db.restaurants.find((x) => x.id === rid)!; const money = useMoney(); const toast = useToast();
   const [edit, setEdit] = useState<Product | 'new' | null>(null);
   const [cat, setCat] = useState('all');
   const cats = db.categories.filter((c) => c.restaurantId === r.id).sort((a, b) => a.order - b.order);
@@ -105,7 +105,7 @@ export function ProductsManager({ rid }: { rid: string }) {
     <>
       <div className="row between wrap" style={{ marginBottom: 12 }}><h2>إدارة المنتجات ({all.length})</h2>
         <div className="row"><button className="btn" onClick={() => setEdit('new')}><Plus size={18} />إضافة منتج</button>
-          {all.length === 0 && <button className="btn line" onClick={() => A.loadSampleProducts(r.id)}>تحميل بيانات تجريبية</button>}</div></div>
+          {r.id === 'rest_maestro' ? <button className="btn line" onClick={() => { const n = A.restoreMaestroMenu(); toast(n ? `أُعيد ${n} منتج` : 'القائمة الأصلية موجودة كاملة', n ? 'ok' : undefined); }}>استعادة قائمة مايسترو الأصلية</button> : all.length === 0 && <button className="btn line" onClick={() => A.loadSampleProducts(r.id)}>تحميل بيانات تجريبية</button>}</div></div>
       <div className="chips"><button className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>الكل</button>{cats.map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => setCat(c.id)}>{c.name}</button>)}</div>
       {list.length ? <div className="col">{list.map((p) => (
         <div key={p.id} className="card flat row" style={{ opacity: p.hidden ? .6 : 1 }}>

@@ -29,7 +29,7 @@ function seed(): DB {
       services: [
         { id: 'svc_restaurants', name: 'مطاعم', kind: 'restaurant', icon: 'restaurants', active: true, image: section('restaurants') },
         { id: 'svc_stores', name: 'متاجر', kind: 'store', icon: 'stores', active: true, image: section('store') },
-        { id: 'svc_clothes', name: 'ملابس', kind: 'clothes', icon: 'clothes', active: true },
+        { id: 'svc_clothes', name: 'ملابس', kind: 'clothes', icon: 'clothes', active: true, image: section('clothes') },
         { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true, image: section('pharmacy') },
         { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true, image: section('beauty') },
       ],

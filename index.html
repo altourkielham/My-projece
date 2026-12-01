@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>الإحاطة اليومية</title>
+<meta name="theme-color" content="#a8955f">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Naskh+Arabic:wght@400;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>صانع الإحاطة اليومية</h1>
+  <p class="sub">الصق نص الإحاطة، فتظهر الصفحة جاهزة كصورة بنفس التنسيق: العناوين غامقة والباقي عادي.</p>
+</header>
+
+<main>
+  <section class="card" aria-label="النص">
+    <label for="txt">نص الإحاطة</label>
+    <textarea id="txt" spellcheck="false"></textarea>
+    <p class="hint">• سطر مثل <b>تاريخ29/11/2026</b> يضبط التاريخ تلقائياً ولا يُطبع.<br>
+      • السطر القصير الذي لا يحتوي وقتاً (مثل «الأحداث الجنائية») يصبح <b>عنواناً غامقاً</b>. لفرض عنوان ابدأ السطر بـ <b>#</b>.</p>
+
+    <div class="row">
+      <div><label for="dt">التاريخ الميلادي</label><input id="dt" type="date"></div>
+      <div><label for="adj">تعديل الهجري</label>
+        <select id="adj"><option value="-2">−2 يوم</option><option value="-1">−1 يوم</option><option value="0" selected>بدون تعديل</option><option value="1">+1 يوم</option><option value="2">+2 يوم</option></select></div>
+    </div>
+    <div class="dates" id="dates"></div>
+
+    <details>
+      <summary>إعدادات الترويسة والخط</summary>
+      <label for="h1">السطر الأول</label><input id="h1">
+      <label for="h2">السطر الثاني</label><input id="h2">
+      <label for="ttl">عنوان الإحاطة</label><input id="ttl">
+      <label for="fs">حجم الخط</label>
+      <select id="fs"><option value="12">12</option><option value="13">13</option><option value="14" selected>14</option><option value="15">15</option><option value="16">16</option></select>
+    </details>
+  </section>
+
+  <section aria-label="المعاينة">
+    <div class="btns">
+      <button class="pri" id="saveAll" type="button">حفظ الصورة</button>
+      <button id="share" type="button">مشاركة</button>
+      <button id="print" type="button">طباعة / PDF</button>
+      <button id="reset" type="button">استعادة النص الافتراضي</button>
+    </div>
+    <p class="msg" id="msg">اضغط «حفظ الصورة» لتنزيل الإحاطة، أو «مشاركة» لإرسالها مباشرة.</p>
+    <div class="pages" id="pages"></div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>

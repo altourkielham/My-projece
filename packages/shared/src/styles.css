@@ -288,3 +288,8 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 
 .svc .tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .svc.soon .tile img { filter: grayscale(1) opacity(.5); }
+
+/* Bottom-nav brand icons: orange when idle, white on the active pill */
+.nav-ico { display: block; width: 28px; height: 28px; background: var(--brand); -webkit-mask-position: center; mask-position: center; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; transition: transform .25s cubic-bezier(.3,1.6,.5,1), background .2s; }
+.bottom-nav a.active .nav-ico { background: var(--brand-ink); transform: translateY(-2px) scale(1.12); }
+.bottom-nav a { gap: 0; }

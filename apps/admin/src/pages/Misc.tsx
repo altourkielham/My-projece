@@ -102,6 +102,7 @@ export function AdminSettings() {
             <select className="input" style={{ maxWidth: 110 }} title="الأيقونة" value={t.icon} onChange={(e) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, icon: e.target.value as typeof t.icon } : x)) })}>
               {Object.entries({ restaurants: 'مطعم', stores: 'متجر', market: 'سلة', pharmacy: 'دواء', beauty: 'جمال', gifts: 'هدية', sweets: 'حلويات', cafe: 'مقهى' }).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
             </select>
+            <div style={{ width: 64 }}><ImageUpload value={t.image || ''} onChange={(v) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, image: v } : x)) })} ratio="1/1" max={560} label="صورة" /></div>
             <span className="small">{t.active ? 'مفعّل' : 'قريباً'}</span><Toggle on={t.active} onChange={(v) => A.updateSettings({ services: s.services.map((x, k) => (k === i ? { ...x, active: v } : x)) })} label="تفعيل" />
             <button className="icon-btn" aria-label="حذف" onClick={() => window.confirm('حذف القسم؟') && A.updateSettings({ services: s.services.filter((_, k) => k !== i) })}>✕</button>
           </div>

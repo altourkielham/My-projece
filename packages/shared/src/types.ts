@@ -1,7 +1,7 @@
 export type Role = 'customer' | 'owner' | 'admin';
 
 export type VendorKind = 'restaurant' | 'store' | 'grocery' | 'pharmacy' | 'beauty';
-export interface ServiceTile { id: string; name: string; kind: VendorKind; icon: 'restaurants' | 'stores' | 'market' | 'pharmacy' | 'beauty' | 'gifts' | 'sweets' | 'cafe'; active: boolean } // active=false shows «قريباً»
+export interface ServiceTile { id: string; name: string; kind: VendorKind; image?: string; icon: 'restaurants' | 'stores' | 'market' | 'pharmacy' | 'beauty' | 'gifts' | 'sweets' | 'cafe'; active: boolean } // active=false shows «قريباً»
 
 export interface Settings {
   services: ServiceTile[]; // home-screen main sections

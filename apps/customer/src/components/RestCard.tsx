@@ -23,7 +23,7 @@ export function RestCard({ r }: { r: Restaurant }) {
     <div style={brandStyle(r.color, r.color2)} className={`rest-card compact ${open ? '' : 'closed'}`}>
       <button className={`fav-btn ${fav ? 'on' : ''}`} aria-label="المفضلة" onClick={() => { if (!user || user.role !== 'customer') return toast('سجّل الدخول كعميل لإضافة المفضلة', 'bad'); A.toggleFavorite(r.id); }}><Heart size={16} fill={fav ? 'currentColor' : 'none'} /></button>
       <Link to={`/r/${r.id}`}>
-        <div className="thumb">{r.cover ? <img src={r.cover} alt="" loading="lazy" /> : <div className="ph" style={{ background: `linear-gradient(135deg, ${r.color2}, ${r.color})` }}><Logo src={r.logo} name={r.name} color={r.color} /></div>}</div>
+        <div className="thumb">{r.cover ? <img src={r.cover} alt="" loading="lazy" /> : r.logo ? <img src={r.logo} alt={r.name} loading="lazy" /> : <div className="ph" style={{ background: `linear-gradient(135deg, ${r.color2}, ${r.color})` }}><Logo src={r.logo} name={r.name} color={r.color} /></div>}</div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="row between" style={{ gap: 6 }}><b className="name">{r.name}</b><Stars value={rt.avg} count={rt.count} /></div>
           <div className="muted small ellipsis">{r.description || '—'}</div>

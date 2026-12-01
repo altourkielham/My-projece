@@ -16,7 +16,7 @@ export function Services() {
         const Icon = ICONS[t.icon] || Store;
         return (
           <button key={t.id} className={`svc ${t.active ? '' : 'soon'}`} onClick={() => (t.active ? nav(`/restaurants?kind=${t.kind}`) : toast(`قسم «${t.name}» قريباً`))}>
-            <span className="tile"><Icon size={38} strokeWidth={1.6} />{!t.active && <em>قريباً</em>}</span>
+            <span className="tile">{t.image ? <img src={t.image} alt="" loading="lazy" draggable={false} /> : <Icon size={38} strokeWidth={1.6} />}{!t.active && <em>قريباً</em>}</span>
             <b>{t.name}</b>
           </button>
         );

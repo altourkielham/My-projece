@@ -10,6 +10,9 @@ const CART_KEY = 'mrp.cart.v1';
 /** First ad: Maestro Pizza photo with a link to the restaurant. The super admin can edit or delete it. */
 const sampleAds = (): DB['ads'] => [{ id: 'ad_maestro', title: 'مايسترو بيتزا', subtitle: 'بيتزا طازجة تصلك ساخنة', mediaType: 'image', media: import.meta.env.BASE_URL + 'menu/PZ02.jpg', showText: true, link: { type: 'vendor', vendorId: 'rest_maestro', url: '' }, active: true, startsAt: '', endsAt: '', order: 0 }];
 
+const section = (f: string) => `${import.meta.env.BASE_URL}sections/${f}.jpg`;
+const MAESTRO_LOGO = () => `${import.meta.env.BASE_URL}menu/maestro-logo.jpg`;
+
 const emptyHours = () => Array.from({ length: 7 }, () => ({ open: true, from: '10:00', to: '23:00' }));
 
 function seed(): DB {
@@ -18,11 +21,11 @@ function seed(): DB {
   return {
     settings: {
       services: [
-        { id: 'svc_restaurants', name: 'مطاعم', kind: 'restaurant', icon: 'restaurants', active: true },
-        { id: 'svc_stores', name: 'متاجر', kind: 'store', icon: 'stores', active: true },
-        { id: 'svc_grocery', name: 'بقاليات', kind: 'grocery', icon: 'market', active: true },
-        { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true },
-        { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true },
+        { id: 'svc_restaurants', name: 'مطاعم', kind: 'restaurant', icon: 'restaurants', active: true, image: section('restaurants') },
+        { id: 'svc_stores', name: 'متاجر', kind: 'store', icon: 'stores', active: true, image: section('store') },
+        { id: 'svc_grocery', name: 'بقاليات', kind: 'grocery', icon: 'market', active: true, image: section('grocery') },
+        { id: 'svc_pharmacy', name: 'صيدليات', kind: 'pharmacy', icon: 'pharmacy', active: true, image: section('pharmacy') },
+        { id: 'svc_beauty', name: 'جمال وصحة', kind: 'beauty', icon: 'beauty', active: true, image: section('beauty') },
       ],
       platformName: 'براق', platformLogo: '', brandColor: '#F26A1B',
       currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
@@ -30,7 +33,7 @@ function seed(): DB {
     },
     restaurants: [{
       id: rid, name: 'مايسترو بيتزا', description: 'أشهى البيتزا والمناقيش والوجبات السريعة بطابع عصري فاخر.',
-      logo: '', cover: '', color: '#F26A1B', color2: '#2B1A12', address: '', phone: '',
+      logo: MAESTRO_LOGO(), cover: '', color: '#F26A1B', color2: '#2B1A12', address: '', phone: '',
       hours: emptyHours(), manualOpen: true, prepMinutes: 30, commissionRate: null, deliveryFee: 0, minOrder: 0,
       active: true, paymentMethodIds: ['pm_cash'], ownerId: 'user_owner_maestro', createdAt: now,
     }],
@@ -62,6 +65,8 @@ function load(): DB {
       if (!saved.ads) saved.ads = sampleAds();
       saved.settings = { ...seed().settings, ...saved.settings };
       if (!saved.settings.services.some((x: { kind?: string }) => x.kind === 'beauty')) saved.settings.services = [...saved.settings.services, seed().settings.services.find((x) => x.kind === 'beauty')!];
+      saved.settings.services = saved.settings.services.map((x: { kind: string; image?: string }) => (x.image ? x : { ...x, image: seed().settings.services.find((y) => y.kind === x.kind)?.image })); // default section pictures
+      saved.restaurants = (saved.restaurants || []).map((r: Restaurant) => (r.id === 'rest_maestro' && !r.logo ? { ...r, logo: MAESTRO_LOGO() } : r));
       if (saved.settings.services.some((x: { kind?: string }) => !x.kind)) saved.settings.services = seed().settings.services; // older tiles had no business type // pick up newly added settings (e.g. services)
       if (saved.settings?.platformName === 'سُفرة') saved.settings.platformName = 'براق'; // renamed default
       return { ...seed(), ...saved };

@@ -53,12 +53,15 @@ export interface SizeOpt { id: string; name: string; price: number; salePrice?: 
 export interface OptionItem { id: string; name: string; price: number } // price 0 => free
 export interface OptionGroup { id: string; name: string; required: boolean; multiple: boolean; options: OptionItem[] }
 
+export interface ProductImage { id: string; src: string; label: string } // extra photos, e.g. «الواجهة العربية», «الواجهة الإنكليزية», «الخلف»
+
 export interface Product {
   id: string;
   restaurantId: string;
   categoryId: string;
   name: string;
   image: string;
+  gallery?: ProductImage[]; // additional photos shown after the main image
   description: string;
   ingredients: string;
   price: number;

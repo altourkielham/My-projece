@@ -3,8 +3,8 @@ import { useState } from 'react';
 import { ProductImage } from './ProductModal';
 import { ConfirmButton, Empty, Field, ImageUpload, Modal, Toggle, useMoney, useToast } from './ui';
 import { A, useDB } from '../store';
-import type { Category, OptionGroup, Product, SizeOpt } from '../types';
-import { basePrice, uid } from '../utils';
+import type { Category, OptionGroup, Product, ProductImage as PImg, SizeOpt } from '../types';
+import { basePrice, fileToDataUrl, uid } from '../utils';
 
 const num = (v: string) => (v === '' ? 0 : Math.max(0, Number(v) || 0));
 
@@ -32,7 +32,23 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
   return (
     <Modal title={initial ? 'تعديل منتج' : 'إضافة منتج'} onClose={onClose} wide>
       <Field label="اسم المنتج"><input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: منتج جديد" /></Field>
-      <Field label="صورة المنتج" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1600px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" /></Field>
+      <Field label="صورة المنتج" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1600px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" enhance /></Field>
+      <div className="card flat" style={{ marginBottom: 12 }}>
+        <div className="row between"><b>صور إضافية للمنتج ({(p.gallery || []).length})</b>
+          <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Plus size={14} />إضافة صور<input type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; const add: PImg[] = []; for (const f of files) { try { add.push({ id: uid('img'), src: await fileToDataUrl(f, 1400), label: '' }); } catch { toast('تعذّر قراءة صورة', 'bad'); } } set('gallery', [...(p.gallery || []), ...add]); }} /></label></div>
+        <div className="hint">يراها العميل بالسحب داخل صفحة المنتج. مناسبة للواجهة العربية والإنكليزية للدواء، أو أكثر من زاوية للمنتج.</div>
+        {(p.gallery || []).map((g, i) => (
+          <div key={g.id} className="row" style={{ marginTop: 8, alignItems: 'flex-start' }}>
+            <div style={{ width: 84, flex: 'none' }}><ImageUpload value={g.src} onChange={(v) => set('gallery', (p.gallery || []).map((x, k) => (k === i ? { ...x, src: v } : x)).filter((x) => x.src))} ratio="1/1" enhance /></div>
+            <div className="grow"><input className="input" list="img-labels" placeholder="وصف الصورة (مثال: الواجهة العربية)" value={g.label} onChange={(e) => set('gallery', (p.gallery || []).map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))} /></div>
+            <div className="col" style={{ gap: 4 }}>
+              <button className="icon-btn" aria-label="أعلى" onClick={() => { const a = [...(p.gallery || [])]; if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; set('gallery', a); } }}><ArrowUp size={14} /></button>
+              <button className="icon-btn" aria-label="حذف" onClick={() => set('gallery', (p.gallery || []).filter((_, k) => k !== i))}><Trash2 size={14} /></button>
+            </div>
+          </div>))}
+        <datalist id="img-labels"><option value="الواجهة العربية" /><option value="الواجهة الإنكليزية" /><option value="الخلف" /><option value="المكونات" /><option value="من الداخل" /></datalist>
+      </div>
+
       <Field label="القسم"><select className="input" value={p.categoryId} onChange={(e) => set('categoryId', e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       <Field label="الوصف"><textarea className="input" value={p.description} onChange={(e) => set('description', e.target.value)} /></Field>
       <Field label="المكونات"><input className="input" value={p.ingredients} onChange={(e) => set('ingredients', e.target.value)} placeholder="جبنة، فطر، زيتون…" /></Field>
@@ -94,7 +110,7 @@ export function ProductsManager({ rid }: { rid: string }) {
       {list.length ? <div className="col">{list.map((p) => (
         <div key={p.id} className="card flat row" style={{ opacity: p.hidden ? .6 : 1 }}>
           <ProductImage p={p} /><style>{`.card>.img{width:72px;height:72px;border-radius:12px;object-fit:cover;flex:none}`}</style>
-          <div className="grow"><b>{p.name}</b> {p.hidden && <span className="badge">مخفية</span>} {!p.available && <span className="badge bad">غير متوفرة</span>}
+          <div className="grow"><b>{p.name}</b> {p.hidden && <span className="badge">مخفية</span>} {!p.available && <span className="badge bad">غير متوفرة</span>} {(p.gallery || []).length > 0 && <span className="badge info">{1 + (p.gallery || []).length} صور</span>}
             <div className="muted small">{cats.find((c) => c.id === p.categoryId)?.name} • {p.sizes.length ? `${p.sizes.length} أحجام • ` : ''}{p.stock != null ? `الكمية ${p.stock}` : 'كمية مفتوحة'}</div>
             <div className="price">{money(basePrice(p))}</div></div>
           <div className="row wrap" style={{ justifyContent: 'flex-end' }}>

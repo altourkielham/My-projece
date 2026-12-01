@@ -1,4 +1,4 @@
-import { BarChart3, Bell, Clock, FolderTree, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Package, Receipt, Settings, Sun, Tag, Volume2, VolumeX, Wallet } from 'lucide-react';
+import { Sparkles, BarChart3, Bell, Clock, FolderTree, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Package, Receipt, Settings, Sun, Tag, Volume2, VolumeX, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Logo } from '@shared/components/ui';
@@ -46,7 +46,7 @@ export default function OwnerLayout({ theme }: { theme: { theme: string; toggle:
         {L('/', <LayoutDashboard size={18} />, 'نظرة عامة', 0, true)}
         {L('/orders', <Receipt size={18} />, 'الطلبات', newCount)}
         <div className="sec">القائمة</div>
-        {p.products && <>{L('/products', <Package size={18} />, 'المنتجات')}{L('/categories', <FolderTree size={18} />, 'الأقسام')}</>}
+        {p.products && <>{L('/studio', <Sparkles size={18} />, 'استوديو الصور')}{L('/products', <Package size={18} />, 'المنتجات')}{L('/categories', <FolderTree size={18} />, 'الأقسام')}</>}
         {p.offers && L('/offers', <Tag size={18} />, 'العروض والكوبونات')}
         <div className="sec">المطعم</div>
         {p.hours && L('/hours', <Clock size={18} />, 'أوقات العمل والفتح')}

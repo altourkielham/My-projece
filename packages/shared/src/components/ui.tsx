@@ -2,6 +2,7 @@ import { createContext, useContext, useEffect, useRef, useState, type ReactNode 
 import { Camera, Star, X } from 'lucide-react';
 import { fileToDataUrl, STATUS_LABEL, STATUS_TONE } from '../utils';
 import { useDB } from '../store';
+import { EnhanceModal } from './Enhancer';
 
 // ---- toast ----
 const ToastCtx = createContext<(msg: string, tone?: 'ok' | 'bad') => void>(() => {});
@@ -51,10 +52,12 @@ export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boo
   return <button type="button" className={`toggle ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
 }
 
-export function ImageUpload({ value, onChange, label = 'ارفع صورة', ratio = 'auto', max = 1600 }: { value: string; onChange: (v: string) => void; label?: string; ratio?: string; max?: number }) {
+export function ImageUpload({ value, onChange, label = 'ارفع صورة', ratio = 'auto', max = 1600, enhance = false }: { value: string; onChange: (v: string) => void; label?: string; ratio?: string; max?: number; enhance?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const toast = useToast();
+  const [fixing, setFixing] = useState(false);
   return (
+    <>
     <div className="upload" style={{ aspectRatio: value ? undefined : ratio }} onClick={() => ref.current?.click()}>
       {value ? <img src={value} alt="" /> : <div><Camera size={28} /><div className="small">{label}</div></div>}
       <input ref={ref} type="file" accept="image/*" hidden onChange={async (e) => {
@@ -63,7 +66,10 @@ export function ImageUpload({ value, onChange, label = 'ارفع صورة', rati
         e.target.value = '';
       }} />
       {value && <button type="button" className="btn sm danger" style={{ position: 'absolute', top: 8, insetInlineStart: 8 }} onClick={(e) => { e.stopPropagation(); onChange(''); }}>إزالة</button>}
+      {value && enhance && <button type="button" className="btn sm" style={{ position: 'absolute', top: 8, insetInlineEnd: 8 }} onClick={(e) => { e.stopPropagation(); setFixing(true); }}>✨ تحسين</button>}
     </div>
+    {fixing && <EnhanceModal src={value} onApply={onChange} onClose={() => setFixing(false)} />}
+    </>
   );
 }
 

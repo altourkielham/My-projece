@@ -4,6 +4,7 @@ import { A, lineUnit } from '../store';
 import { flyToCart, sizePrice } from '../utils';
 import type { CartLine, Product } from '../types';
 import { Modal, useMoney, useToast } from './ui';
+import { Gallery, picsOf } from './Gallery';
 
 export function ProductImage({ p, className = 'img' }: { p: Product; className?: string }) {
   return p.image ? <img className={className} src={p.image} alt={p.name} loading="lazy" /> : <div className={`${className} ph`}><span style={{ fontSize: '1.6rem' }}>🍽️</span></div>;
@@ -42,8 +43,7 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
   };
   return (
     <Modal title={p.name} onClose={onClose}>
-      <ProductImage p={p} className="cover" />
-      <style>{`.modal .cover{height:210px;border-radius:18px;margin-bottom:12px}`}</style>
+      <div style={{ marginBottom: 12 }}><Gallery pics={picsOf(p)} height={230} /></div>
       {p.description && <p style={{ margin: '0 0 6px' }}>{p.description}</p>}
       {p.ingredients && <p className="muted small" style={{ margin: '0 0 12px' }}>المكونات: {p.ingredients}</p>}
       {p.sizes.length > 0 && (

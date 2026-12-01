@@ -4,13 +4,14 @@ import { ProductImage } from './ProductModal';
 import { ConfirmButton, Empty, Field, ImageUpload, Modal, Toggle, useMoney, useToast } from './ui';
 import { A, useDB } from '../store';
 import type { Category, OptionGroup, Product, ProductImage as PImg, SizeOpt } from '../types';
-import { basePrice, fileToDataUrl, uid } from '../utils';
+import { KIND_TEXT, basePrice, fileToDataUrl, kindOf, uid } from '../utils';
 
 const num = (v: string) => (v === '' ? 0 : Math.max(0, Number(v) || 0));
 
 function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: string; onClose: () => void }) {
   const db = useDB(); const toast = useToast();
   const cats = db.categories.filter((c) => c.restaurantId === rid).sort((a, b) => a.order - b.order);
+  const kt = KIND_TEXT[kindOf(db.restaurants.find((x) => x.id === rid)!)];
   const [p, setP] = useState<Product>(initial || {
     id: uid('prod'), restaurantId: rid, categoryId: cats[0]?.id || '', name: '', image: '', description: '', ingredients: '', price: 0, discountPrice: null,
     sizes: [], optionGroups: [], stock: null, available: true, hidden: false, order: db.products.length,
@@ -22,7 +23,7 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
     if (!p.name.trim()) return toast('اسم المنتج مطلوب', 'bad');
     if (!p.categoryId) return toast('اختر القسم (أضف أقساماً أولاً)', 'bad');
     if (!p.sizes.length && p.price <= 0) return toast('أدخل السعر الأساسي', 'bad');
-    if (p.sizes.some((s) => !s.name.trim() || s.price <= 0)) return toast('أكمل أسماء وأسعار الأحجام', 'bad');
+    if (p.sizes.some((s) => !s.name.trim() || s.price <= 0)) return toast('أكمل أسماء وأسعار الخيارات', 'bad');
     if (p.sizes.some((s) => s.salePrice != null && s.salePrice >= s.price)) return toast('سعر الخصم للحجم يجب أن يكون أقل من سعره', 'bad');
     if (p.discountPrice != null && p.discountPrice >= (p.sizes.length ? p.price || Math.min(...p.sizes.map((s) => s.price)) : p.price)) return toast('سعر الخصم يجب أن يكون أقل من السعر الأساسي', 'bad');
     const price = p.sizes.length && !p.price ? Math.min(...p.sizes.map((s) => s.price)) : p.price;
@@ -32,7 +33,7 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
   return (
     <Modal title={initial ? 'تعديل منتج' : 'إضافة منتج'} onClose={onClose} wide>
       <Field label="اسم المنتج"><input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: منتج جديد" /></Field>
-      <Field label="صورة المنتج" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1600px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" enhance /></Field>
+      <Field label="صورة المنتج" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1000px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" enhance /></Field>
       <div className="card flat" style={{ marginBottom: 12 }}>
         <div className="row between"><b>صور إضافية للمنتج ({(p.gallery || []).length})</b>
           <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Plus size={14} />إضافة صور<input type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; const add: PImg[] = []; for (const f of files) { try { add.push({ id: uid('img'), src: await fileToDataUrl(f), label: '' }); } catch { toast('تعذّر قراءة صورة', 'bad'); } } set('gallery', [...(p.gallery || []), ...add]); }} /></label></div>
@@ -51,22 +52,22 @@ function ProductForm({ initial, rid, onClose }: { initial: Product | null; rid: 
 
       <Field label="القسم"><select className="input" value={p.categoryId} onChange={(e) => set('categoryId', e.target.value)}>{cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></Field>
       <Field label="الوصف"><textarea className="input" value={p.description} onChange={(e) => set('description', e.target.value)} /></Field>
-      <Field label="المكونات"><input className="input" value={p.ingredients} onChange={(e) => set('ingredients', e.target.value)} placeholder="جبنة، فطر، زيتون…" /></Field>
+      <Field label={kt.ingredients}><input className="input" value={p.ingredients} onChange={(e) => set('ingredients', e.target.value)} placeholder={kt.ingredientsHint} /></Field>
       <div className="grid g3">
-        <Field label="السعر الأساسي" hint={p.sizes.length ? 'اختياري عند وجود أحجام' : undefined}><input className="input" type="number" min={0} value={p.price || ''} onChange={(e) => set('price', num(e.target.value))} /></Field>
-        <Field label="السعر بعد الخصم" hint="يُطبَّق بنفس النسبة على الأحجام"><input className="input" type="number" min={0} value={p.discountPrice ?? ''} onChange={(e) => set('discountPrice', e.target.value === '' ? null : num(e.target.value))} /></Field>
+        <Field label="السعر الأساسي" hint={p.sizes.length ? 'اختياري عند وجود خيارات' : undefined}><input className="input" type="number" min={0} value={p.price || ''} onChange={(e) => set('price', num(e.target.value))} /></Field>
+        <Field label="السعر بعد الخصم" hint="يُطبَّق بنفس النسبة على الخيارات"><input className="input" type="number" min={0} value={p.discountPrice ?? ''} onChange={(e) => set('discountPrice', e.target.value === '' ? null : num(e.target.value))} /></Field>
         <Field label="الكمية المتاحة" hint="اتركه فارغاً = غير محدود"><input className="input" type="number" min={0} value={p.stock ?? ''} onChange={(e) => set('stock', e.target.value === '' ? null : num(e.target.value))} /></Field>
       </div>
 
       <div className="card flat" style={{ marginBottom: 12 }}>
-        <div className="row between"><b>الأحجام وأسعارها</b><button className="btn sm ghost" onClick={() => set('sizes', [...p.sizes, { id: uid('s'), name: '', price: 0 }])}><Plus size={14} />حجم</button></div>
-        {p.sizes.length === 0 && <div className="hint">بدون أحجام: يُستخدم السعر الأساسي. مثال: وسط، وسط محشي أطراف، كبير، عائلي.</div>}
-        {p.sizes.map((s, i) => <div key={s.id} className="row" style={{ marginTop: 8 }}><input className="input" placeholder="اسم الحجم" value={s.name} onChange={(e) => setSize(i, { name: e.target.value })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="السعر" value={s.price || ''} onChange={(e) => setSize(i, { price: num(e.target.value) })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="بعد الخصم" value={s.salePrice ?? ''} onChange={(e) => setSize(i, { salePrice: e.target.value === '' ? null : num(e.target.value) })} /><button className="icon-btn" onClick={() => set('sizes', p.sizes.filter((_, k) => k !== i))} aria-label="حذف"><Trash2 size={16} /></button></div>)}
+        <div className="row between"><b>{kt.sizes}</b><button className="btn sm ghost" onClick={() => set('sizes', [...p.sizes, { id: uid('s'), name: '', price: 0 }])}><Plus size={14} />حجم</button></div>
+        {p.sizes.length === 0 && <div className="hint">بدون خيارات: يُستخدم السعر الأساسي. {kt.sizeHint}.</div>}
+        {p.sizes.map((s, i) => <div key={s.id} className="row" style={{ marginTop: 8 }}><input className="input" placeholder={`اسم ${kt.size}`} value={s.name} onChange={(e) => setSize(i, { name: e.target.value })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="السعر" value={s.price || ''} onChange={(e) => setSize(i, { price: num(e.target.value) })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="بعد الخصم" value={s.salePrice ?? ''} onChange={(e) => setSize(i, { salePrice: e.target.value === '' ? null : num(e.target.value) })} /><button className="icon-btn" onClick={() => set('sizes', p.sizes.filter((_, k) => k !== i))} aria-label="حذف"><Trash2 size={16} /></button></div>)}
       </div>
 
       <div className="card flat" style={{ marginBottom: 12 }}>
         <div className="row between"><b>الخيارات والإضافات</b><button className="btn sm ghost" onClick={() => set('optionGroups', [...p.optionGroups, { id: uid('g'), name: '', required: false, multiple: true, options: [] }])}><Plus size={14} />مجموعة</button></div>
-        {p.optionGroups.length === 0 && <div className="hint">مثال: «إضافات» (جبنة +3000، زيتون مجاني) أو «نوع العجينة».</div>}
+        {p.optionGroups.length === 0 && <div className="hint">{kt.optionsHint}.</div>}
         {p.optionGroups.map((g, gi) => (
           <div key={g.id} className="card flat" style={{ marginTop: 8, background: 'var(--surface2)' }}>
             <div className="row"><input className="input" placeholder="اسم المجموعة" value={g.name} onChange={(e) => setGroup(gi, { name: e.target.value })} /><button className="icon-btn" onClick={() => set('optionGroups', p.optionGroups.filter((_, k) => k !== gi))} aria-label="حذف المجموعة"><Trash2 size={16} /></button></div>
@@ -111,7 +112,7 @@ export function ProductsManager({ rid }: { rid: string }) {
         <div key={p.id} className="card flat row" style={{ opacity: p.hidden ? .6 : 1 }}>
           <ProductImage p={p} /><style>{`.card>.img{width:72px;height:72px;border-radius:12px;object-fit:cover;flex:none}`}</style>
           <div className="grow"><b>{p.name}</b> {p.hidden && <span className="badge">مخفية</span>} {!p.available && <span className="badge bad">غير متوفرة</span>} {(p.gallery || []).length > 0 && <span className="badge info">{1 + (p.gallery || []).length} صور</span>}
-            <div className="muted small">{cats.find((c) => c.id === p.categoryId)?.name} • {p.sizes.length ? `${p.sizes.length} أحجام • ` : ''}{p.stock != null ? `الكمية ${p.stock}` : 'كمية مفتوحة'}</div>
+            <div className="muted small">{cats.find((c) => c.id === p.categoryId)?.name} • {p.sizes.length ? `${p.sizes.length} خيارات • ` : ''}{p.stock != null ? `الكمية ${p.stock}` : 'كمية مفتوحة'}</div>
             <div className="price">{money(basePrice(p))}</div></div>
           <div className="row wrap" style={{ justifyContent: 'flex-end' }}>
             <button className="icon-btn" onClick={() => move(p, -1)} aria-label="أعلى"><ArrowUp size={16} /></button><button className="icon-btn" onClick={() => move(p, 1)} aria-label="أسفل"><ArrowDown size={16} /></button>

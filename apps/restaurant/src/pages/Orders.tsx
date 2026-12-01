@@ -8,7 +8,7 @@ import { fmtDate, timeAgo } from '@shared/utils';
 import { useOwnerRestaurant } from './OwnerLayout';
 import { Receipt, ShoppingBag, TrendingUp, Wallet } from 'lucide-react';
 
-const REJECT_REASONS = ['المطعم مزدحم حالياً', 'الصنف غير متوفر', 'خارج نطاق التوصيل', 'سبب آخر'];
+const REJECT_REASONS = ['ضغط كبير حالياً', 'الصنف غير متوفر', 'خارج نطاق التوصيل', 'سبب آخر'];
 
 export function OrderCard({ o, canAct = true }: { o: Order; canAct?: boolean }) {
   const money = useMoney(); const toast = useToast();
@@ -85,7 +85,7 @@ export function OwnerDashboard() {
         <h2>مرحباً، {r.name}</h2>
         <label className="row card flat" style={{ padding: '8px 14px' }}><b>{r.manualOpen ? 'مفتوح لاستقبال الطلبات' : 'مغلق مؤقتاً'}</b><Toggle on={r.manualOpen} onChange={(v) => A.setRestaurantOpen(r.id, v)} label="فتح/إغلاق" /></label>
       </div>
-      {!r.active && <div className="card" style={{ borderColor: 'var(--bad)', marginBottom: 12 }}>⚠️ مطعمك معطّل من قبل الإدارة ولا يظهر للعملاء.</div>}
+      {!r.active && <div className="card" style={{ borderColor: 'var(--bad)', marginBottom: 12 }}>⚠️ نشاطك معطّل من قبل الإدارة ولا يظهر للعملاء.</div>}
       <div className="grid g3">
         <Stat icon={<Receipt size={22} />} label="طلبات اليوم" value={today.length} />
         <Stat icon={<ShoppingBag size={22} />} label="بانتظار الرد" value={waiting.length} />

@@ -58,10 +58,10 @@ export function OffersManager({ restaurantId }: { restaurantId: string | null })
 export function HoursEditor({ rid }: { rid: string }) {
   const db = useDB(); const toast = useToast();
   const r = db.restaurants.find((x) => x.id === rid)!;
-  const save = (patch: Partial<typeof r>) => A.upsert('restaurants', { ...r, ...patch }, 'بيانات مطعم');
+  const save = (patch: Partial<typeof r>) => A.upsert('restaurants', { ...r, ...patch }, 'بيانات شريك');
   return (
     <div className="col" style={{ maxWidth: 640 }}>
-      <div className="card row between"><div><b>حالة المطعم الآن</b><div className="hint">الإغلاق اليدوي يتجاوز جدول الدوام</div></div><Toggle on={r.manualOpen} onChange={(v) => A.setRestaurantOpen(r.id, v)} label="فتح/إغلاق" /></div>
+      <div className="card row between"><div><b>حالة النشاط الآن</b><div className="hint">الإغلاق اليدوي يتجاوز جدول الدوام</div></div><Toggle on={r.manualOpen} onChange={(v) => A.setRestaurantOpen(r.id, v)} label="فتح/إغلاق" /></div>
       <div className="card"><Field label="مدة تجهيز الطلب المتوقعة (دقيقة)"><input className="input" type="number" min={1} value={r.prepMinutes} onChange={(e) => save({ prepMinutes: +e.target.value })} /></Field></div>
       <div className="card">
         <b>أوقات الدوام الأسبوعية</b>
@@ -90,13 +90,13 @@ export function RestaurantProfileForm({ rid, admin }: { rid: string; admin?: boo
         <Field label="الاسم"><input className="input" value={r.name} onChange={(e) => set('name', e.target.value)} /></Field>
         <Field label="الوصف"><textarea className="input" value={r.description} onChange={(e) => set('description', e.target.value)} /></Field>
         <Field label="العنوان"><input className="input" value={r.address} onChange={(e) => set('address', e.target.value)} /></Field>
-        <Field label="هاتف المطعم"><input className="input" dir="ltr" value={r.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
+        <Field label="هاتف النشاط"><input className="input" dir="ltr" value={r.phone} onChange={(e) => set('phone', e.target.value)} /></Field>
         <div className="grid g2"><Field label="اللون الرئيسي"><input className="input" type="color" value={r.color} onChange={(e) => set('color', e.target.value)} /></Field><Field label="اللون الداكن"><input className="input" type="color" value={r.color2} onChange={(e) => set('color2', e.target.value)} /></Field></div>
         <div className="grid g2"><Field label="أجور التوصيل"><input className="input" type="number" min={0} value={r.deliveryFee} onChange={(e) => set('deliveryFee', +e.target.value)} /></Field><Field label="الحد الأدنى للطلب"><input className="input" type="number" min={0} value={r.minOrder} onChange={(e) => set('minOrder', +e.target.value)} /></Field></div>
-        {admin && <Field label="طرق الدفع المتاحة لهذا المطعم"><div className="pill-row">{db.paymentMethods.map((m) => <label key={m.id} className="chip row" style={{ gap: 6 }}><input type="checkbox" checked={r.paymentMethodIds.includes(m.id)} onChange={(e) => set('paymentMethodIds', e.target.checked ? [...r.paymentMethodIds, m.id] : r.paymentMethodIds.filter((x) => x !== m.id))} />{m.name}</label>)}</div></Field>}
+        {admin && <Field label="طرق الدفع المتاحة لهذا الشريك"><div className="pill-row">{db.paymentMethods.map((m) => <label key={m.id} className="chip row" style={{ gap: 6 }}><input type="checkbox" checked={r.paymentMethodIds.includes(m.id)} onChange={(e) => set('paymentMethodIds', e.target.checked ? [...r.paymentMethodIds, m.id] : r.paymentMethodIds.filter((x) => x !== m.id))} />{m.name}</label>)}</div></Field>}
         <button className="btn block" onClick={() => { if (!r.name.trim()) return toast('الاسم مطلوب', 'bad'); const cur = getDB().restaurants.find((x) => x.id === rid)!; /* merge only editable profile fields so admin-controlled fields (commission, active) are never overwritten */
           const { name, description, address, phone, logo, cover, color, color2, deliveryFee, minOrder, paymentMethodIds, kind } = r;
-          A.upsert('restaurants', { ...cur, name, description, address, phone, logo, cover, color, color2, deliveryFee, minOrder, ...(admin ? { paymentMethodIds, kind } : {}) }, 'بيانات مطعم'); toast('تم الحفظ', 'ok'); }}>حفظ التغييرات</button>
+          A.upsert('restaurants', { ...cur, name, description, address, phone, logo, cover, color, color2, deliveryFee, minOrder, ...(admin ? { paymentMethodIds, kind } : {}) }, 'بيانات شريك'); toast('تم الحفظ', 'ok'); }}>حفظ التغييرات</button>
       </div>
     </div>
   );

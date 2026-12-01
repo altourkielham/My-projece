@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { A, lineUnit } from '../store';
-import { flyToCart, sizePrice } from '../utils';
+import { A, lineUnit, useDB } from '../store';
+import { KIND_TEXT, flyToCart, kindOf, sizePrice } from '../utils';
 import type { CartLine, Product } from '../types';
 import { Modal, useMoney, useToast } from './ui';
 import { Gallery, picsOf } from './Gallery';
@@ -13,6 +13,7 @@ export function ProductImage({ p, className = 'img' }: { p: Product; className?:
 export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClose: () => void; edit?: CartLine; disabled?: boolean }) {
   const money = useMoney();
   const toast = useToast();
+  const kt = KIND_TEXT[kindOf(useDB().restaurants.find((x) => x.id === p.restaurantId) || ({} as never))];
   const [sizeId, setSizeId] = useState<string | null>(edit ? edit.sizeId : p.sizes[0]?.id ?? null);
   const [optionIds, setOptionIds] = useState<string[]>(edit?.optionIds || []);
   const [qty, setQty] = useState(edit?.qty || 1);
@@ -34,7 +35,7 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
     const line = { productId: p.id, sizeId, optionIds, qty, note: note.trim() };
     const r = A.addToCart(p.restaurantId, line);
     if (!r.ok) {
-      if (!window.confirm('سلتك تحتوي على طلبات من مطعم آخر. هل تريد إفراغها والبدء بطلب جديد؟')) return;
+      if (!window.confirm('سلتك تحتوي على طلبات من جهة أخرى. هل تريد إفراغها والبدء بطلب جديد؟')) return;
       A.clearCartAndAdd(p.restaurantId, line);
     }
     toast(edit ? 'تم تحديث المنتج' : 'أضيف إلى السلة', 'ok');
@@ -45,10 +46,10 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
     <Modal title={p.name} onClose={onClose}>
       <div style={{ marginBottom: 12 }}><Gallery pics={picsOf(p)} height={230} /></div>
       {p.description && <p style={{ margin: '0 0 6px' }}>{p.description}</p>}
-      {p.ingredients && <p className="muted small" style={{ margin: '0 0 12px' }}>المكونات: {p.ingredients}</p>}
+      {p.ingredients && <p className="muted small" style={{ margin: '0 0 12px' }}>{kt.ingredients}: {p.ingredients}</p>}
       {p.sizes.length > 0 && (
         <>
-          <h4 style={{ margin: '10px 0' }}>الحجم <span className="badge warn">مطلوب</span></h4>
+          <h4 style={{ margin: '10px 0' }}>{kt.size} <span className="badge warn">مطلوب</span></h4>
           {p.sizes.map((s) => (
             <div key={s.id} className={`opt ${sizeId === s.id ? 'on' : ''}`} onClick={() => setSizeId(s.id)}>
               <input type="radio" readOnly checked={sizeId === s.id} /><span className="grow">{s.name}</span><span>{sizePrice(p, s) < s.price && <span className="old">{money(s.price)} </span>}<b className="price">{money(sizePrice(p, s))}</b></span>

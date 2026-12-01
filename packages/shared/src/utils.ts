@@ -145,3 +145,13 @@ export const adActive = (a: { active: boolean; startsAt: string; endsAt: string 
   const d = now.toLocaleDateString('en-CA');
   return a.active && (!a.startsAt || a.startsAt <= d) && (!a.endsAt || a.endsAt >= d);
 };
+
+/** Wording that adapts to the business type, so the same partner app suits a restaurant, pharmacy or clothes store. */
+export const KIND_TEXT: Record<VendorKind, { ingredients: string; ingredientsHint: string; size: string; sizes: string; sizeHint: string; optionsHint: string }> = {
+  restaurant: { ingredients: 'المكونات', ingredientsHint: 'جبنة، فطر، زيتون…', size: 'الحجم', sizes: 'الأحجام وأسعارها', sizeHint: 'مثال: وسط، وسط محشي أطراف، كبير، عائلي', optionsHint: 'مثال: «إضافات» (جبنة +3000، زيتون مجاني)' },
+  store: { ingredients: 'المواصفات', ingredientsHint: 'الماركة، الخامة، الضمان…', size: 'الخيار', sizes: 'الخيارات وأسعارها', sizeHint: 'مثال: اللون أو السعة أو الموديل', optionsHint: 'مثال: «ضمان إضافي» (+5000)' },
+  grocery: { ingredients: 'التفاصيل', ingredientsHint: 'المنشأ، الوزن، تاريخ الصلاحية…', size: 'العبوة', sizes: 'العبوات وأسعارها', sizeHint: 'مثال: 1 كغ، 5 كغ', optionsHint: 'مثال: «التقطيع»: عادي، ناعم' },
+  pharmacy: { ingredients: 'المادة الفعالة / طريقة الاستعمال', ingredientsHint: 'مثال: باراسيتامول 500 مغ، حبة كل 8 ساعات', size: 'العبوة', sizes: 'العبوات وأسعارها', sizeHint: 'مثال: علبة 10 حبات، علبة 30 حبة', optionsHint: 'مثال: «أضف شريط حرارة» (+3000)' },
+  beauty: { ingredients: 'المكونات والاستخدام', ingredientsHint: 'المكونات الرئيسية وطريقة الاستخدام', size: 'الحجم', sizes: 'الأحجام وأسعارها', sizeHint: 'مثال: 50 مل، 100 مل', optionsHint: 'مثال: «اللون / الدرجة»: بيج، وردي (مجاني)' },
+  clothes: { ingredients: 'الخامة والتفاصيل', ingredientsHint: 'قطن 100%، غسيل على 30°…', size: 'المقاس', sizes: 'المقاسات وأسعارها', sizeHint: 'مثال: S، M، L، XL', optionsHint: 'مثال: «اللون»: أسود، أبيض، كحلي (مجاني)' },
+};

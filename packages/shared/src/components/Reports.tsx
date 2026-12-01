@@ -40,7 +40,7 @@ export function SalesReport({ orders, title = 'التقارير' }: { orders: Or
       </div>
       <div className="card" style={{ marginTop: 14 }}><b>{title} — المبيعات آخر 14 يوماً</b><Bars data={byDay} /></div>
       <div className="section-title"><h2>التقرير التفصيلي</h2>
-        <button className="btn sm ghost" onClick={() => downloadCSV(`report-${mode}.csv`, [['الفترة', 'عدد الطلبات', 'المبيعات', 'العمولة', 'صافي المطعم'], ...rows.map((r) => [r.k, r.n, r.sales, r.comm, r.netRest])])}><Download size={14} />CSV</button></div>
+        <button className="btn sm ghost" onClick={() => downloadCSV(`report-${mode}.csv`, [['الفترة', 'عدد الطلبات', 'المبيعات', 'العمولة', 'صافي الشريك'], ...rows.map((r) => [r.k, r.n, r.sales, r.comm, r.netRest])])}><Download size={14} />CSV</button></div>
       <Tabs value={mode} onChange={setMode} tabs={[{ id: 'daily', label: 'يومي' }, { id: 'monthly', label: 'شهري' }]} />
       <div className="tbl-wrap"><table><thead><tr><th>الفترة</th><th>الطلبات</th><th>المبيعات</th><th>العمولة</th><th>الصافي</th></tr></thead>
         <tbody>{rows.map((r) => <tr key={r.k}><td>{r.k}</td><td>{r.n}</td><td>{money(r.sales)}</td><td>{money(r.comm)}</td><td>{money(r.netRest)}</td></tr>)}{!rows.length && <tr><td colSpan={5} className="muted center">لا بيانات</td></tr>}</tbody></table></div>
@@ -61,13 +61,13 @@ export function Statement({ restaurantId }: { restaurantId: string }) {
       <div className="grid g3">
         <Stat icon={<Receipt size={22} />} label="مبيعات (بعد الخصم)" value={money(s.gross)} sub={`${s.count} طلب مكتمل`} />
         <Stat icon={<Percent size={22} />} label="عمولة المنصة" value={money(s.commission)} />
-        <Stat icon={<Banknote size={22} />} label="صافي مستحقات المطعم" value={money(s.net)} />
-        <Stat icon={<Banknote size={22} />} label="ما تم سداده للمطعم" value={money(s.paidOut)} />
+        <Stat icon={<Banknote size={22} />} label="صافي مستحقات الشريك" value={money(s.net)} />
+        <Stat icon={<Banknote size={22} />} label="ما تم سداده للشريك" value={money(s.paidOut)} />
         <Stat icon={<Banknote size={22} />} label="المستحق المتبقي" value={money(s.due)} />
         <Stat icon={<Banknote size={22} />} label="محصّل / غير محصّل" value={`${money(s.collected)} / ${money(s.unpaid)}`} />
       </div>
-      <div className="section-title"><h2>كشف الحساب</h2><button className="btn sm ghost" onClick={() => downloadCSV('statement.csv', [['الطلب', 'التاريخ', 'الإجمالي', 'الخصم', 'التوصيل', 'العمولة', 'صافي المطعم', 'الدفع'], ...orders.map((o) => [o.number, new Date(o.createdAt).toLocaleString('ar-SY-u-nu-latn'), o.total, o.discount, o.deliveryFee, o.commissionAmount, o.restaurantNet, o.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'])])}><Download size={14} />CSV</button></div>
-      <div className="tbl-wrap"><table><thead><tr><th>الطلب</th><th>الإجمالي</th><th>الخصم</th><th>التوصيل</th><th>نسبة العمولة</th><th>العمولة</th><th>صافي المطعم</th><th>الدفع</th></tr></thead>
+      <div className="section-title"><h2>كشف الحساب</h2><button className="btn sm ghost" onClick={() => downloadCSV('statement.csv', [['الطلب', 'التاريخ', 'الإجمالي', 'الخصم', 'التوصيل', 'العمولة', 'صافي الشريك', 'الدفع'], ...orders.map((o) => [o.number, new Date(o.createdAt).toLocaleString('ar-SY-u-nu-latn'), o.total, o.discount, o.deliveryFee, o.commissionAmount, o.restaurantNet, o.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'])])}><Download size={14} />CSV</button></div>
+      <div className="tbl-wrap"><table><thead><tr><th>الطلب</th><th>الإجمالي</th><th>الخصم</th><th>التوصيل</th><th>نسبة العمولة</th><th>العمولة</th><th>صافي الشريك</th><th>الدفع</th></tr></thead>
         <tbody>{orders.map((o) => <tr key={o.id}><td>{o.number}</td><td>{money(o.total)}</td><td>{money(o.discount)}</td><td>{money(o.deliveryFee)}</td><td>{o.commissionRate}%</td><td>{money(o.commissionAmount)}</td><td>{money(o.restaurantNet)}</td><td>{o.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'}</td></tr>)}{!orders.length && <tr><td colSpan={8} className="muted center">لا توجد طلبات مكتملة</td></tr>}</tbody></table></div>
       {payouts.length > 0 && <><div className="section-title"><h2>الدفعات المسددة</h2></div><div className="tbl-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody>{payouts.map((p) => <tr key={p.id}><td>{new Date(p.at).toLocaleDateString('ar-SY-u-nu-latn')}</td><td>{money(p.amount)}</td><td>{p.note}</td></tr>)}</tbody></table></div></>}
     </>

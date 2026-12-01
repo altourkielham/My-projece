@@ -33,7 +33,7 @@ export default function OwnerLayout({ theme }: { theme: { theme: string; toggle:
   // keep ringing every 12s while orders wait for a reply
   useEffect(() => { if (!newCount || !sound) return; const t = setInterval(() => playAlert(2), 12000); return () => clearInterval(t); }, [newCount, sound]);
 
-  if (!r) return <div className="login-wrap"><div className="card">لا يوجد مطعم مرتبط بحسابك. تواصل مع المدير العام.<br /><button className="btn" onClick={() => { A.logout(); nav('/login'); }}>خروج</button></div></div>;
+  if (!r) return <div className="login-wrap"><div className="card">لا يوجد نشاط مرتبط بحسابك. تواصل مع المدير العام.<br /><button className="btn" onClick={() => { A.logout(); nav('/login'); }}>خروج</button></div></div>;
   const p = u.permissions;
   const unread = visibleNotifications(db, u).filter((n) => !n.readBy.includes(u.id)).length;
   const L = (to: string, icon: React.ReactNode, label: string, badge = 0, end = false) => (

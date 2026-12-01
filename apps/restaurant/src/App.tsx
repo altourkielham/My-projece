@@ -23,7 +23,7 @@ export default function App() {
   return (
     <ToastProvider>
       <Routes>
-        <Route path="login" element={<Login role="owner" subtitle="دخول الشركاء: مطاعم، صيدليات، متاجر" demo={[{ label: 'مايسترو بيتزا', phone: '0911111111', pass: 'owner123' }]} />} />
+        <Route path="login" element={<Login role="owner" subtitle="دخول الشركاء: مطاعم، صيدليات، متاجر" demo={[{ label: 'شريك تجريبي (مايسترو بيتزا)', phone: '0911111111', pass: 'owner123' }]} />} />
         <Route element={<Guard />}>
           <Route element={<OwnerLayout theme={t} />}>
             <Route index element={<OwnerDashboard />} />

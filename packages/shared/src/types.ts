@@ -161,6 +161,8 @@ export interface User {
   role: Role;
   name: string;
   phone: string;
+  email?: string; // Google sign-in
+  provider?: 'phone' | 'google';
   password: string; // DEMO ONLY - replaced by real auth (hashed) in production
   active: boolean;
   restaurantId: string | null; // owners

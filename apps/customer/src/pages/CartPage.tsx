@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AddressModal, useAddress } from '../components/Address';
 import { ProductImage, ProductModal } from '@shared/components/ProductModal';
-import { Empty, useMoney, useToast } from '@shared/components/ui';
+import { Empty, Field, Modal, useMoney, useToast } from '@shared/components/ui';
+import { GoogleMark, GoogleModal } from '@shared/Login';
 import { A, lineUnit, priceCart, useCart, useDB, useSessionUser } from '@shared/store';
 import type { CartLine } from '@shared/types';
 import { brandStyle } from '@shared/theme';
@@ -16,6 +17,7 @@ export default function CartPage() {
   const [edit, setEdit] = useState<CartLine | null>(null);
   const [code, setCode] = useState(cart.couponCode);
   const [note, setNote] = useState('');
+  const [gate, setGate] = useState(false); const [gModal, setGModal] = useState(false); const [ph, setPh] = useState('');
   const [pm, setPm] = useState('');
   const r = db.restaurants.find((x) => x.id === cart.restaurantId);
   const appendOrder = cart.appendTo ? db.orders.find((o) => o.id === cart.appendTo) : undefined;
@@ -29,7 +31,7 @@ export default function CartPage() {
 
   const confirmAppend = () => { const res = A.appendToOrder(); if (!res.ok) return toast(res.error, 'bad'); toast('أُضيفت الأصناف إلى طلبك', 'ok'); nav(`/orders/${res.id}`, { replace: true }); };
   const confirm = () => {
-    if (!user) return nav('/login?next=/cart');
+    if (!user) return setGate(true); // checkout needs an account
     const res = A.placeOrder({ address, paymentMethodId: chosen, note });
     if (!res.ok) { if (res.error.includes('عنوان')) setAddrOpen(true); return toast(res.error, 'bad'); }
     toast('تم إرسال طلبك بنجاح', 'ok');
@@ -95,11 +97,17 @@ export default function CartPage() {
             <div className="row between"><span>أجور التوصيل</span><span>{pr.deliveryFee ? money(pr.deliveryFee) : 'مجاني'}</span></div>
             <div className="row between" style={{ fontSize: '1.15rem', fontWeight: 800 }}><span>الإجمالي</span><span className="price">{money(pr.total)}</span></div>
           </div>
+          {user && !user.phone && <div className="card flat"><Field label="رقم هاتفك للتواصل أثناء التوصيل"><input className="input" dir="ltr" inputMode="tel" value={ph} onChange={(e) => setPh(e.target.value)} placeholder="09xxxxxxxx" /></Field><button className="btn sm" onClick={() => { const r = A.updateProfile(user.name, ph); toast(r.ok ? 'تم حفظ الرقم' : r.error, r.ok ? 'ok' : 'bad'); }}>حفظ الرقم</button></div>}
           <button className="btn block" onClick={confirm} disabled={!methods.length}>{user ? 'تأكيد الطلب' : 'سجّل الدخول لإتمام الطلب'}</button>
           <button className="btn line block" onClick={() => window.confirm('إفراغ السلة؟') && A.clearCart()}>إفراغ السلة</button>
         </div>
         )}
       </div>
+      {gate && <Modal title="سجّل الدخول لإتمام الطلب" onClose={() => setGate(false)}>
+        <p className="muted" style={{ marginTop: 0 }}>سلتك محفوظة. سجّل دخولك ثم تابع الطلب.</p>
+        <div className="col"><button className="btn block" onClick={() => nav('/login?next=/cart')}>الدخول برقم الهاتف</button><button className="btn line block" onClick={() => setGModal(true)}><GoogleMark />المتابعة عبر Google</button></div>
+      </Modal>}
+      {gModal && <GoogleModal onClose={() => setGModal(false)} onDone={() => { setGModal(false); setGate(false); toast('تم تسجيل الدخول', 'ok'); }} />}
       {addrOpen && <AddressModal onClose={() => setAddrOpen(false)} />}
       {edit && editProduct && <ProductModal p={editProduct} edit={edit} onClose={() => setEdit(null)} />}
     </div>

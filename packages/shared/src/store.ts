@@ -175,6 +175,7 @@ const fail = (error: string): Res => ({ ok: false, error });
 export const A = {
   // auth
   login(phone: string, password: string): Res {
+    if (!phone.trim() || !password) return fail('أدخل رقم الهاتف وكلمة المرور');
     const u = db.users.find((x) => x.phone === phone.trim() && x.password === password);
     if (!u) return fail('رقم الهاتف أو كلمة المرور غير صحيحة');
     if (!u.active) return fail('هذا الحساب معطّل، تواصل مع الإدارة');
@@ -187,6 +188,20 @@ export const A = {
     if (db.users.some((u) => u.phone === phone.trim())) return fail('الرقم مسجل مسبقاً');
     const u: User = { id: uid('user'), role: 'customer', name: name.trim() || 'عميل', phone: phone.trim(), password, active: true, restaurantId: null, permissions: { products: false, offers: false, finance: false, hours: false }, addresses: [], favorites: [], createdAt: Date.now() };
     commit({ ...db, users: [...db.users, u] });
+    session = u.id; localStorage.setItem(SESSION_KEY, u.id); emit();
+    return { ok: true, id: u.id };
+  },
+  /** Google sign-in. DEMO: asks for name/email locally; production replaces this with Google's verified ID token. */
+  loginGoogle(email: string, name: string): Res {
+    const e = email.trim().toLowerCase();
+    if (!/^\S+@\S+\.\S+$/.test(e)) return fail('بريد إلكتروني غير صالح');
+    let u = db.users.find((x) => x.email === e);
+    if (u && u.role !== 'customer') return fail('هذا الحساب غير مخصص للعملاء');
+    if (u && !u.active) return fail('هذا الحساب معطّل، تواصل مع الإدارة');
+    if (!u) {
+      u = { id: uid('user'), role: 'customer', name: name.trim() || e.split('@')[0], phone: '', email: e, provider: 'google', password: '', active: true, restaurantId: null, permissions: { products: false, offers: false, finance: false, hours: false }, addresses: [], favorites: [], createdAt: Date.now() };
+      commit({ ...db, users: [...db.users, u] });
+    }
     session = u.id; localStorage.setItem(SESSION_KEY, u.id); emit();
     return { ok: true, id: u.id };
   },
@@ -255,7 +270,7 @@ export const A = {
   },
   updateProfile(name: string, phone: string): Res {
     const u = getSessionUser(); if (!u) return fail('غير مسجل');
-    if (db.users.some((x) => x.id !== u.id && x.phone === phone.trim())) return fail('الرقم مستخدم مسبقاً');
+    if (phone.trim() && db.users.some((x) => x.id !== u.id && x.phone === phone.trim())) return fail('الرقم مستخدم مسبقاً');
     commit({ ...db, users: db.users.map((x) => (x.id === u.id ? { ...x, name, phone: phone.trim() } : x)) });
     return { ok: true };
   },
@@ -264,7 +279,8 @@ export const A = {
   /** Step 1: the order is ALWAYS written to the central DB first; only then is it routed to the restaurant. */
   placeOrder(input: { address: string; paymentMethodId: string; note: string }): Res {
     const u = getSessionUser();
-    if (!u || u.role !== 'customer') return fail('سجّل الدخول كعميل لإتمام الطلب');
+    if (!u || u.role !== 'customer') return fail('سجّل الدخول لإتمام الطلب');
+    if (!u.phone) return fail('أضف رقم هاتفك للتواصل أثناء التوصيل');
     if (db.settings.ordersPaused) return fail(db.settings.pauseMessage || 'الطلبات متوقفة مؤقتاً');
     if (cart.appendTo) return fail('أكمل إضافة الأصناف إلى الطلب الحالي أولاً');
     const rid = cart.restaurantId; const r = db.restaurants.find((x) => x.id === rid);

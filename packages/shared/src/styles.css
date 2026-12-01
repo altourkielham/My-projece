@@ -321,3 +321,19 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .sp-logo .logo { width: 124px; height: 124px; border-radius: 50%; background: #0b0805; box-shadow: 0 0 0 3px rgba(255,255,255,.85), 0 0 46px 6px rgba(255,190,60,.55), 0 20px 50px rgba(0,0,0,.4); }
 .sp-logo .logo img { border-radius: 50%; }
 .sp-orbit { top: 62px; } .sp-center .sp-name { margin-top: 128px; }
+
+/* Splash v3: logo group centred EXACTLY (orbit + rings live inside the logo wrapper); name at the bottom */
+.splash { place-items: center; }
+.sp-center { padding: 0; }
+.sp-logo { position: relative; width: 124px; height: 124px; display: grid; place-items: center; }
+.sp-logo .sp-orbit { position: absolute; top: 50%; left: 50%; z-index: -1; --r: min(36vw, 150px); }
+.sp-logo .sp-rings { position: absolute; inset: 0; z-index: -1; display: grid; place-items: center; top: 0; }
+.sp-logo .sp-rings i { position: absolute; top: 0; left: 0; width: 124px; height: 124px; }
+.sp-brand { position: absolute; z-index: 3; inset-inline: 0; bottom: 21%; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; padding: 0 20px; color: var(--brand-ink); }
+.sp-brand .sp-name { margin: 0; justify-content: center; }
+.sp-brand .sp-tag { margin: 0; }
+.sp-bubbles { position: absolute; inset: 0; pointer-events: none; }
+.sp-center { grid-area: 1 / 1; }
+/* orbit box = exactly the logo box, so its rotation centre is the logo centre */
+.sp-logo .sp-orbit { inset: 0; top: 0; left: 0; width: 100%; height: 100%; transform-origin: 50% 50%; }
+.sp-logo .sp-orbit span { left: 50%; top: 50%; }

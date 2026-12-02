@@ -131,7 +131,7 @@ function draw(){
   y+=70; const dl=dateLine();
   c.textAlign="right";c.font=`28px ${F}`;c.fillText(dl.txt,R-10,y);
   c.textAlign="left";c.fillText("رئيس القسم :",L+60,y);
-  if(sig.checked&&imgs.s){const w=300,h=w*imgs.s.height/imgs.s.width;c.drawImage(imgs.s,L+10,y-25,w,h)}
+  if(sig.checked&&imgs.s){const w=300,h=w*imgs.s.height/imgs.s.width;c.drawImage(imgs.s,L+10,y+15,w,h)}
   $("dates").textContent=dl.info.blank?"التاريخ: فارغ":`الهجري: ${dl.info.h.d}/${dl.info.h.m}/${dl.info.h.y}هـ — الميلادي: ${dl.info.g.d}/${dl.info.g.m}/${dl.info.g.y}م`;
   const bad=y>H-200; msg.textContent=bad?"تنبيه: الأسماء كثيرة وقد تتجاوز الصفحة.":"";
 }

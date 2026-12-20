@@ -96,6 +96,7 @@ $("go").onclick = async () => {
 function download(kind){
   if(!current) return;
   const p = new URLSearchParams({url: current.url, kind, height: $("q").value});
+  if(window.Android){ $("err").textContent = "جارٍ التحضير…"; location.href = "/api/download?"+p; return; }
   $("err").textContent = "جارٍ التحضير… قد يستغرق لحظات.";
   setBusy(true);
   fetch("/api/download?"+p).then(async r=>{
@@ -108,6 +109,8 @@ function download(kind){
     $("err").textContent = "";
   }).catch(e=>$("err").textContent=e.message).finally(()=>setBusy(false));
 }
+const q0 = new URLSearchParams(location.search).get("url");
+if(q0){ $("url").value = q0; $("go").click(); }
 $("dlv").onclick = () => download("video");
 $("dla").onclick = () => download("audio");
 </script>

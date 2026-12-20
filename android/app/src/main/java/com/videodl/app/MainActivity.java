@@ -31,6 +31,15 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
+        try { init(); } catch (Throwable t) {
+            android.widget.TextView tv = new android.widget.TextView(this);
+            tv.setPadding(40, 80, 40, 40);
+            tv.setText("حدث خطأ أثناء التشغيل:\n" + t);
+            setContentView(tv);
+        }
+    }
+
+    private void init() {
         prefs = getSharedPreferences("cfg", MODE_PRIVATE);
         web = new WebView(this);
         setContentView(web);
@@ -53,7 +62,7 @@ public class MainActivity extends Activity {
             Toast.makeText(this, "بدأ التنزيل… سيظهر في الإشعارات ومجلد التنزيلات", Toast.LENGTH_LONG).show();
         });
 
-        if (Build.VERSION.SDK_INT <= 28)
+        if (Build.VERSION.SDK_INT >= 23 && Build.VERSION.SDK_INT <= 28)
             requestPermissions(new String[]{Manifest.permission.WRITE_EXTERNAL_STORAGE}, 1);
 
         handleIntent(getIntent());

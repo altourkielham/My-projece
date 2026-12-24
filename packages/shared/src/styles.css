@@ -337,3 +337,21 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 /* orbit box = exactly the logo box, so its rotation centre is the logo centre */
 .sp-logo .sp-orbit { inset: 0; top: 0; left: 0; width: 100%; height: 100%; transform-origin: 50% 50%; }
 .sp-logo .sp-orbit span { left: 50%; top: 50%; }
+
+/* ===== connection state, loading, sortable lists ===== */
+.conn { position: fixed; z-index: 400; inset-inline: 0; top: 0; padding: 5px 12px; display: flex; gap: 8px; align-items: center; justify-content: center; background: #8a5a00; color: #fff; font-size: .8rem; font-weight: 700; } .conn.ok { background: var(--ok); }
+.skel { height: 104px; border-radius: 18px; background: linear-gradient(90deg, var(--surface2) 25%, var(--surface) 50%, var(--surface2) 75%); background-size: 200% 100%; animation: skel 1.3s linear infinite; } @keyframes skel { from { background-position: 200% 0; } to { background-position: -200% 0; } }
+.up-busy { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(0,0,0,.45); color: #fff; font-weight: 700; }
+.grip { border: 0; background: none; padding: 8px 4px; cursor: grab; touch-action: none; color: var(--muted); } .sort-row.dragging { opacity: .75; outline: 2px dashed var(--brand); } .mini { width: 26px; height: 20px; display: grid; place-items: center; border: 0; border-radius: 6px; background: var(--surface2); color: var(--text); padding: 0; } .mini:disabled { opacity: .3; }
+:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+@media (max-width: 700px) { .g2-fixed { grid-template-columns: 1fr !important; } }
+.link-btn { display: block; margin: 10px auto 0; border: 0; background: none; color: var(--brand); font-weight: 700; font-size: .88rem; }
+.prod-row .thumb { width: 64px; height: 64px; border-radius: 12px; object-fit: cover; flex: none; }
+.input.time { width: 118px; flex: none; }
+.cols { display: flex; align-items: flex-end; gap: 2px; position: relative; padding-top: 22px; direction: ltr; border-bottom: 1px solid var(--border); margin-bottom: 20px; } .cols-max { position: absolute; top: 0; right: 0; font-size: .72rem; color: var(--muted); }
+.cols-c { flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; position: relative; } .cols-c i { width: 100%; max-width: 34px; margin: 0 auto; background: var(--brand); border-radius: 4px 4px 0 0; min-height: 0; } .cols-c:hover i { opacity: .7; } .cols-c span { position: absolute; bottom: -20px; left: 50%; transform: translateX(-50%); font-size: .68rem; color: var(--muted); white-space: nowrap; }
+.rank { height: 7px; border-radius: 9px; background: var(--surface2); overflow: hidden; } .rank i { display: block; height: 100%; background: var(--brand); border-radius: 9px; }
+.notice { border-color: var(--warn); margin-bottom: 12px; } .more { color: var(--brand); font-weight: 700; } .pick { width: 150px; flex: none; display: flex; flex-direction: column; gap: 2px; padding: 8px; white-space: normal; } .pick .img { width: 100%; height: 110px; border-radius: 12px; object-fit: cover; } .cart-line .img { width: 72px; height: 72px; border-radius: 12px; object-fit: cover; flex: none; }
+.preview-bar { background: #5b2d8c; color: #fff; text-align: center; font-weight: 700; font-size: .85rem; padding: 6px; } .outbox { position: fixed; z-index: 120; inset-inline: 12px; bottom: 104px; max-width: 520px; margin: auto; border-color: var(--warn); }
+.track { margin-top: 14px; position: relative; padding-top: 46px; } .track-line { height: 5px; border-radius: 9px; background: var(--surface2); overflow: hidden; } .track-line i { display: block; height: 100%; background: var(--brand); transition: width .8s; } .track-bike { position: absolute; top: 0; width: 64px; transition: inset-inline-start 1s cubic-bezier(.4,0,.2,1); transform: scaleX(-1); } .track-bike svg { width: 64px; height: auto; display: block; } .track-bike.done .wheel, .track-bike.done .rider { animation: none; } .track-lbl { margin-top: 4px; }
+.side-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; color: #d8c6ba; font-weight: 600; font-size: .93rem; } button.alert-banner { border: 0; width: 100%; font: inherit; font-weight: 800; }

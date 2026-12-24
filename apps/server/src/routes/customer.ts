@@ -34,7 +34,7 @@ export function registerCustomer(app: FastifyInstance) {
     return { ok: true, order: serializeOrder(r, { timeline: true }), cancelLeftMs: Math.max(0, cancelWindowLeft(raw)), editLeftMs: Math.max(0, editWindowLeft(raw)), driverLocation: drv && ['assigned', 'picked_up'].includes(r.delivery_status) ? { lat: drv.lat, lng: drv.lng, at: drv.last_location_at } : null };
   });
   app.post('/api/orders/:id/cancel', auth, async (req) => { const b = z.object({ reason: z.string().max(200).optional() }).parse(req.body ?? {}); return { ok: true, order: customerCancel(req.user!, (req.params as any).id, b.reason ?? '') }; });
-  app.post('/api/orders/:id/items', auth, async (req) => { const b = z.object({ lines: z.array(line).min(1).max(40) }).parse(req.body); return { ok: true, order: appendItems(req.user!, (req.params as any).id, b.lines as any) }; });
+  app.post('/api/orders/:id/items', auth, async (req) => { const b = z.object({ lines: z.array(line).min(1).max(40) }).parse(req.body); return { ok: true, order: appendItems(req.user!, (req.params as any).id, b.lines as any, String(req.headers['idempotency-key'] || '').slice(0, 80) || undefined) }; });
   app.post('/api/orders/:id/rate', auth, async (req) => {
     const b = z.object({ stars: z.number().int().min(1).max(5), text: z.string().max(400).optional() }).parse(req.body);
     const o = get<any>('SELECT * FROM orders WHERE id = ? AND customer_id = ?', (req.params as any).id, req.user!.id); if (!o) throw notFound('ORDER_NOT_FOUND');

@@ -1,2 +1,2 @@
 import { appConfig } from '../../vite.base';
-export default appConfig(5171);
+export default appConfig(5171, '/');

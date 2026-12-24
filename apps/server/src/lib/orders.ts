@@ -135,9 +135,10 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
 export const editWindowLeft = (o: any) => o.created_at + getSettings().editWindowMinutes * 60_000 - now();
 export const cancelWindowLeft = (o: any) => o.created_at + getSettings().cancelWindowMinutes * 60_000 - now();
 
-export function appendItems(customer: AuthUser, orderId: string, lines: CartLineIn[]) {
+export function appendItems(customer: AuthUser, orderId: string, lines: CartLineIn[], key?: string) {
   return tx(() => {
     const o = get<any>('SELECT * FROM orders WHERE id = ? AND customer_id = ?', orderId, customer.id); if (!o) throw notFound('ORDER_NOT_FOUND');
+    if (key) { const r = run('INSERT OR IGNORE INTO request_keys (key, at) VALUES (?,?)', `append:${customer.id}:${key}`, now()); if (changes(r) === 0) return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true }); }
     if (!getSettings().editWindowMinutes || !['pending_admin', 'new'].includes(o.status) || editWindowLeft(o) <= 0) throw conflict('EDIT_WINDOW_CLOSED', 'انتهت مهلة إضافة الأصناف');
     const { items, qtyBy, subtotal } = priceLines(o.partner_id, lines);
     for (const [pid, q] of qtyBy) { const r = run('UPDATE products SET stock = stock - ?, available = CASE WHEN stock - ? <= 0 THEN 0 ELSE available END WHERE id = ? AND (stock IS NULL OR stock >= ?)', q, q, pid, q); if (changes(r) === 0) throw conflict('OUT_OF_STOCK', 'نفدت كمية أحد الأصناف'); }

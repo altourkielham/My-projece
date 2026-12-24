@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useDB } from '../store';
+import { img, useConfig } from '../client';
 import { brandStyle } from '../theme';
 import { Logo } from './ui';
 import { Scooter } from './Deco';
@@ -9,7 +9,7 @@ const seen = () => { try { return sessionStorage.getItem(FLAG) === '1'; } catch 
 
 /** Branded launch animation: ripples, logo pop, words rise, scooter drives across, then the screen lifts away. Tap to skip. */
 export function Splash({ tagline }: { tagline: string }) {
-  const s = useDB().settings;
+  const { settings: s, config } = useConfig();
   const [phase, setPhase] = useState<'in' | 'out' | 'gone'>(() => (seen() ? 'gone' : 'in'));
   useEffect(() => {
     if (phase === 'in') { const t = setTimeout(() => setPhase('out'), 3400); return () => clearTimeout(t); }
@@ -17,7 +17,7 @@ export function Splash({ tagline }: { tagline: string }) {
   }, [phase]);
   if (phase === 'gone') return null;
   const words = s.platformName.split(' ');
-  const pics = s.services.filter((t) => t.active && t.image).map((t) => t.image as string); // orbit shows the section photos
+  const pics = config.sections.filter((t) => !t.parentId && t.image).slice(0, 8).map((t) => img(t.image)); // orbit shows the section photos
   return (
     <div className={`splash ${phase === 'out' ? 'out' : ''}`} style={brandStyle(s.brandColor)} onClick={() => setPhase('out')} role="presentation">
       <div className="sp-bubbles">{Array.from({ length: 9 }).map((_, i) => <i key={i} style={{ ['--x' as string]: `${8 + i * 11}%`, ['--d' as string]: `${i * 0.35}s`, ['--s' as string]: `${10 + (i % 4) * 8}px` } as React.CSSProperties} />)}</div>

@@ -17,7 +17,7 @@ export async function start(port = config.port) {
     onDisconnect: (u) => { if ((u.role !== 'owner' && u.role !== 'driver') || isConnected(u.id)) return; const t = setTimeout(() => { away.delete(u.id); if (!isConnected(u.id)) emit({ type: 'presence.offline', partnerId: u.partnerId, actorId: u.id, payload: { role: u.role, name: u.name } }); }, 10_000); t.unref(); away.set(u.id, t); },
   });
   const daily = setInterval(() => { try { backupNow(); } catch (e) { console.error('backup failed', e); } }, 24 * 3_600_000); daily.unref();
-  const purge = setInterval(() => { const old = now() - 30 * 86_400_000; run('DELETE FROM events WHERE at < ?', old); run('DELETE FROM otp_codes WHERE created_at < ?', old); run('DELETE FROM sessions WHERE expires_at < ?', old); }, 6 * 3_600_000); purge.unref();
+  const purge = setInterval(() => { const old = now() - 30 * 86_400_000; run('DELETE FROM events WHERE at < ?', old); run('DELETE FROM request_keys WHERE at < ?', old); run('DELETE FROM otp_codes WHERE created_at < ?', old); run('DELETE FROM sessions WHERE expires_at < ?', old); }, 6 * 3_600_000); purge.unref();
   const stop = async () => { clearInterval(daily); clearInterval(purge); closeRealtime(); await app.close(); closeDb(); };
   return { app, stop };
 }

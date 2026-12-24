@@ -2,16 +2,12 @@ import { defineConfig, type UserConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath } from 'node:url';
 
-const shared = fileURLToPath(new URL('./packages/shared/src', import.meta.url));
-const sharedPublic = fileURLToPath(new URL('./packages/shared/public', import.meta.url));
+const at = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+const server = process.env.BURAQ_SERVER || 'http://localhost:4000';
 
-/** Shared Vite settings. Each app passes its dev port. Fixed asset names keep preview publishing simple. */
-export const appConfig = (port: number): UserConfig => defineConfig({
-  base: process.env.VITE_ROUTER === 'memory' ? './' : '/', // relative base only for sandboxed previews
-  publicDir: sharedPublic,
-  plugins: [react()],
-  resolve: { alias: { '@shared': shared } },
-  server: { port, host: true },
-  preview: { port },
-  build: { rollupOptions: { output: { entryFileNames: 'assets/app.js', chunkFileNames: 'assets/[name].js', assetFileNames: 'assets/[name][extname]', inlineDynamicImports: true } } },
+/** One place for the four apps. In production the server hosts them at /, /partner/, /driver/ and /admin/. */
+export const appConfig = (port: number, base: string): UserConfig => defineConfig({
+  base, publicDir: at('./packages/shared/public'), plugins: [react()], resolve: { alias: { '@shared': at('./packages/shared/src') } },
+  server: { port, host: true, proxy: { '/api': server, '/uploads': server, '/ws': { target: server.replace('http', 'ws'), ws: true } } },
+  build: { target: 'es2020', cssTarget: 'chrome87', rollupOptions: { output: { manualChunks: (id) => (/node_modules\/(react|react-dom|react-router|react-router-dom|scheduler|@remix-run)\//.test(id) ? 'react' : undefined) } } },
 });

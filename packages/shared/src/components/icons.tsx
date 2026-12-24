@@ -1,0 +1,3 @@
+import { CakeSlice, Coffee, Gift, Pill, Shirt, ShoppingBasket, Sparkles, Store, Utensils } from 'lucide-react';
+export const SECTION_ICONS: Record<string, { icon: typeof Store; label: string }> = { restaurants: { icon: Utensils, label: 'مطعم' }, stores: { icon: Store, label: 'متجر' }, market: { icon: ShoppingBasket, label: 'سلة' }, pharmacy: { icon: Pill, label: 'دواء' }, beauty: { icon: Sparkles, label: 'جمال' }, clothes: { icon: Shirt, label: 'ملابس' }, gifts: { icon: Gift, label: 'هدية' }, sweets: { icon: CakeSlice, label: 'حلويات' }, cafe: { icon: Coffee, label: 'مقهى' } };
+export const SectionIcon = ({ name, size = 38 }: { name: string; size?: number }) => { const I = SECTION_ICONS[name]?.icon ?? Store; return <I size={size} strokeWidth={1.6} />; };

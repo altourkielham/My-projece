@@ -16,6 +16,7 @@ export const config = {
   /** Dev-only helpers (OTP/e-mail outbox readable over HTTP). NEVER enable in production. */
   devOutbox: process.env.BURAQ_DEV_OUTBOX === '1',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  smsWebhook: process.env.SMS_WEBHOOK_URL || '', emailWebhook: process.env.EMAIL_WEBHOOK_URL || '', webhookToken: process.env.MESSAGE_WEBHOOK_TOKEN || '',
   corsOrigins: (process.env.BURAQ_CORS || '*').split(','),
   sessionDays: Number(process.env.BURAQ_SESSION_DAYS || 30),
   scryptN: Number(process.env.BURAQ_SCRYPT_N || 16384),

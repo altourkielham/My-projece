@@ -151,6 +151,7 @@ CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id, created_at
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
 
+CREATE TABLE IF NOT EXISTS request_keys (key TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS order_events (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, status TEXT NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_oe_order ON order_events(order_id);
 

@@ -1,4 +1,4 @@
-import type { Product, SizeOpt, Restaurant, VendorKind } from './types';
+import type { Partner, Product, SizeOpt, VendorKind } from './types';
 
 export const uid = (p = 'id') => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -21,30 +21,8 @@ export function timeAgo(ts: number) {
 }
 export const DAYS = ['الأحد', 'الاثنين', 'الثلاثاء', 'الأربعاء', 'الخميس', 'الجمعة', 'السبت'];
 
-const toMin = (t: string) => { const [h, m] = t.split(':').map(Number); return h * 60 + (m || 0); };
-
-/** Is the restaurant inside its scheduled hours right now (supports overnight ranges)? */
-export function inSchedule(r: Restaurant, now = new Date()) {
-  const d = r.hours[now.getDay()];
-  const cur = now.getHours() * 60 + now.getMinutes();
-  const prev = r.hours[(now.getDay() + 6) % 7];
-  const ok = (h: Restaurant['hours'][number], today: boolean) => {
-    if (!h?.open) return false;
-    const a = toMin(h.from), b = toMin(h.to);
-    if (a <= b) return today && cur >= a && cur < b;
-    return today ? cur >= a : cur < b; // overnight
-  };
-  return ok(d, true) || ok(prev, false);
-}
-export function isOpenNow(r: Restaurant) {
-  return r.active && r.manualOpen && inSchedule(r);
-}
-export function closedReason(r: Restaurant) {
-  if (!r.active) return 'المطعم غير متاح حالياً';
-  if (!r.manualOpen) return 'المطعم مغلق مؤقتاً';
-  if (!inSchedule(r)) return 'خارج ساعات العمل';
-  return '';
-}
+const CLOSED: Record<string, string> = { SUSPENDED: 'غير متاح حالياً', CLOSED_MANUAL: 'مغلق مؤقتاً', NOT_ACCEPTING: 'لا يستقبل طلبات الآن', OUTSIDE_HOURS: 'خارج ساعات العمل' };
+export const closedText = (p: { closedReason: string }) => CLOSED[p.closedReason] || 'مغلق';
 
 /** Discount ratio of a product (applied proportionally to sizes). */
 export function discountRatio(p: Product) {
@@ -100,10 +78,10 @@ export function playAlert(times = 3) {
 
 export const STATUS_LABEL: Record<string, string> = {
   pending_admin: 'بانتظار موافقة المدير', new: 'طلب جديد', accepted: 'مقبول', preparing: 'قيد التجهيز',
-  ready: 'جاهز', completed: 'مكتمل', rejected: 'مرفوض', cancelled: 'ملغي', edited: 'تعديل',
+  ready: 'جاهز', out_for_delivery: 'في الطريق', completed: 'مكتمل', rejected: 'مرفوض', cancelled: 'ملغي', edited: 'تعديل',
 };
 export const STATUS_TONE: Record<string, string> = {
-  pending_admin: 'warn', new: 'info', accepted: 'info', preparing: 'warn', ready: 'ok', completed: 'ok', rejected: 'bad', cancelled: 'bad',
+  pending_admin: 'warn', new: 'info', accepted: 'info', preparing: 'warn', ready: 'ok', out_for_delivery: 'info', completed: 'ok', rejected: 'bad', cancelled: 'bad',
 };
 
 /** Browsers block audio until a user gesture; call once on first interaction. */
@@ -139,12 +117,8 @@ export const KINDS: Record<VendorKind, { one: string; many: string; categories: 
   clothes: { one: 'متجر ملابس', many: 'ملابس', categories: ['رجالي', 'نسائي', 'أطفال', 'أحذية', 'إكسسوارات'] },
   beauty: { one: 'متجر جمال', many: 'جمال وصحة', categories: ['مكياج', 'العناية بالبشرة', 'كريمات ودهون', 'العناية بالشعر', 'عطور', 'صحة المرأة'] },
 };
-export const kindOf = (r: Restaurant): VendorKind => r.kind || 'restaurant';
+export const kindOf = (r?: Pick<Partner, 'kind'> | null): VendorKind => r?.kind || 'restaurant';
 
-export const adActive = (a: { active: boolean; startsAt: string; endsAt: string }, now = new Date()) => {
-  const d = now.toLocaleDateString('en-CA');
-  return a.active && (!a.startsAt || a.startsAt <= d) && (!a.endsAt || a.endsAt >= d);
-};
 
 /** Wording that adapts to the business type, so the same partner app suits a restaurant, pharmacy or clothes store. */
 export const KIND_TEXT: Record<VendorKind, { ingredients: string; ingredientsHint: string; size: string; sizes: string; sizeHint: string; optionsHint: string }> = {
@@ -155,3 +129,11 @@ export const KIND_TEXT: Record<VendorKind, { ingredients: string; ingredientsHin
   beauty: { ingredients: 'المكونات والاستخدام', ingredientsHint: 'المكونات الرئيسية وطريقة الاستخدام', size: 'الحجم', sizes: 'الأحجام وأسعارها', sizeHint: 'مثال: 50 مل، 100 مل', optionsHint: 'مثال: «اللون / الدرجة»: بيج، وردي (مجاني)' },
   clothes: { ingredients: 'الخامة والتفاصيل', ingredientsHint: 'قطن 100%، غسيل على 30°…', size: 'المقاس', sizes: 'المقاسات وأسعارها', sizeHint: 'مثال: S، M، L، XL', optionsHint: 'مثال: «اللون»: أسود، أبيض، كحلي (مجاني)' },
 };
+
+/** Unit price of a configured product (mirrors the server, which always has the final word). */
+export function lineUnit(p: Product, l: { sizeId: string | null; optionIds: string[] }) {
+  const size = p.sizes.find((s) => s.id === l.sizeId); let unit = size ? sizePrice(p, size) : basePrice(p); const opts: { name: string; price: number }[] = [];
+  for (const g of p.optionGroups) for (const o of g.options) if (l.optionIds.includes(o.id)) { unit += o.price; opts.push({ name: o.name, price: o.price }); }
+  return { unit, sizeName: size?.name || '', opts };
+}
+export const mapsUrl = (lat: number | null | undefined, lng: number | null | undefined, text = '') => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lat != null && lng != null ? `${lat},${lng}` : text)}`;

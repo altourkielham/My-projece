@@ -1,26 +1,25 @@
-import { Shirt, Sparkles, Gift, Pill, Store, ShoppingBasket, Utensils, CakeSlice, Coffee } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { SectionIcon } from '@shared/components/icons';
 import { useToast } from '@shared/components/ui';
-import { useDB } from '@shared/store';
-import type { ServiceTile } from '@shared/types';
+import { img, useConfig } from '@shared/client';
+import type { Section } from '@shared/types';
 
-const ICONS: Record<ServiceTile['icon'], typeof Store> = { restaurants: Utensils, stores: Store, market: ShoppingBasket, pharmacy: Pill, beauty: Sparkles, clothes: Shirt, gifts: Gift, sweets: CakeSlice, cafe: Coffee };
-
-/** Main sections of the platform. Only restaurants are live for now; the rest show «قريباً». Editable from the admin app. */
-export function Services() {
-  const tiles = useDB().settings.services;
-  const nav = useNavigate(); const toast = useToast();
+export function useOpenSection() {
+  const nav = useNavigate(); const toast = useToast(); const all = useConfig().config.sections;
+  return (t: Section) => {
+    if (t.comingSoon) return toast(`قسم «${t.name}» قريباً`);
+    if (all.some((x) => x.parentId === t.id)) return nav(`/section/${t.id}`);
+    if (t.link.type === 'partner' && t.link.partnerId) return nav(`/r/${t.link.partnerId}`);
+    if (t.link.type === 'url' && t.link.url) return window.open(t.link.url, '_blank', 'noopener');
+    nav(`/restaurants?kind=${t.link.kind || t.kind}`);
+  };
+}
+/** Section tiles exactly as arranged by the admin. */
+export function Services({ parentId = null }: { parentId?: string | null }) {
+  const tiles = useConfig().config.sections.filter((t) => t.parentId === parentId); const open = useOpenSection(); if (!tiles.length) return null;
   return (
-    <div className="services" style={{ gridTemplateColumns: `repeat(${tiles.length <= 5 ? Math.max(tiles.length, 1) : 4}, 1fr)` }}>
-      {tiles.map((t) => {
-        const Icon = ICONS[t.icon] || Store;
-        return (
-          <button key={t.id} className={`svc ${t.active ? '' : 'soon'}`} onClick={() => (t.active ? nav(`/restaurants?kind=${t.kind}`) : toast(`قسم «${t.name}» قريباً`))}>
-            <span className="tile">{t.image ? <img src={t.image} alt="" loading="lazy" draggable={false} /> : <Icon size={38} strokeWidth={1.6} />}{!t.active && <em>قريباً</em>}</span>
-            <b>{t.name}</b>
-          </button>
-        );
-      })}
+    <div className="services" style={{ gridTemplateColumns: `repeat(${tiles.length <= 5 ? Math.max(tiles.length, 3) : 4}, 1fr)` }}>
+      {tiles.map((t) => <button key={t.id} className={`svc ${t.comingSoon ? 'soon' : ''}`} onClick={() => open(t)}><span className="tile">{t.image ? <img src={img(t.image)} alt="" loading="lazy" draggable={false} /> : <SectionIcon name={t.icon} />}{t.comingSoon && <em>قريباً</em>}</span><b>{t.name}</b></button>)}
     </div>
   );
 }

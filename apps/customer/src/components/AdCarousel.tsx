@@ -1,20 +1,19 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useDB } from '@shared/store';
-import type { Ad } from '@shared/types';
-import { adActive } from '@shared/utils';
+import { img, useConfig } from '@shared/client';
+import type { Banner as Ad } from '@shared/types';
 
 function Media({ ad, play }: { ad: Ad; play: boolean }) {
   const v = useRef<HTMLVideoElement>(null);
   useEffect(() => { const el = v.current; if (!el) return; if (play) el.play().catch(() => {}); else el.pause(); }, [play]);
-  if (ad.mediaType === 'video' && ad.media) return <video ref={v} src={ad.media} muted loop playsInline preload="metadata" className="ad-media" />;
-  if (ad.media) return <img src={ad.media} alt={ad.title} className="ad-media" draggable={false} />;
+  if (ad.mediaType === 'video' && ad.media) return <video ref={v} src={img(ad.media)} muted loop playsInline preload="metadata" className="ad-media" />;
+  if (ad.media) return <img src={img(ad.media)} alt={ad.title} className="ad-media" draggable={false} />;
   return <div className="ad-media ad-plain" />;
 }
 
 /** Wide advertising carousel (images or videos) managed by the super admin. Swipe, auto-advance, pause on touch. */
 export function AdCarousel() {
-  const ads = useDB().ads.filter((a) => adActive(a)).sort((a, b) => a.order - b.order);
+  const ads = useConfig().config.banners;
   const [i, setI] = useState(0);
   const [drag, setDrag] = useState(0);
   const start = useRef<number | null>(null);
@@ -39,7 +38,7 @@ export function AdCarousel() {
   };
   const wrap = (ad: Ad, children: React.ReactNode) => {
     const common = { className: 'ad-slide', draggable: false, onClick: (e: React.MouseEvent) => { if (moved.current) e.preventDefault(); } };
-    if (ad.link.type === 'vendor' && ad.link.vendorId) return <Link to={`/r/${ad.link.vendorId}`} {...common}>{children}</Link>;
+    if (ad.link.type === 'partner' && ad.link.partnerId) return <Link to={`/r/${ad.link.partnerId}`} {...common}>{children}</Link>;
     if (ad.link.type === 'url' && ad.link.url) return <a href={ad.link.url} target="_blank" rel="noreferrer" {...common}>{children}</a>;
     return <div {...common}>{children}</div>;
   };

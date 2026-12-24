@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { brandStyle } from '@shared/theme';
-import { useDB } from '@shared/store';
+import { useConfig } from '@shared/client';
 
 const COLORS = ['#fff', '#FFD25E', '#2B1A12', '#FF8A5B', '#9BE3A0'];
 
 /** One-time greeting shown right after signing in (flag set by the login screen). */
 export function Welcome() {
-  const color = useDB().settings.brandColor;
+  const color = useConfig().settings.brandColor;
   const [name, setName] = useState<string | null>(null);
   useEffect(() => {
     try { const n = sessionStorage.getItem('mrp.welcome'); if (n) { sessionStorage.removeItem('mrp.welcome'); setName(n); setTimeout(() => setName(null), 2500); } } catch { /* */ }

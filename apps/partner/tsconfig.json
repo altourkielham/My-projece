@@ -10,9 +10,6 @@
   },
   "include": [
     "src",
-    "../customer/src",
-    "../restaurant/src",
-    "../admin/src",
     "../../packages/shared/src"
   ]
 }

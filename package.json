@@ -1,7 +1,7 @@
 {
   "name": "multi-restaurant-platform",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "workspaces": [
     "apps/*",
@@ -9,12 +9,15 @@
   ],
   "scripts": {
     "dev:customer": "npm run dev -w @mrp/customer",
-    "dev:restaurant": "npm run dev -w @mrp/restaurant",
+    "dev:partner": "npm run dev -w @mrp/partner",
+    "dev:driver": "npm run dev -w @mrp/driver",
     "dev:admin": "npm run dev -w @mrp/admin",
-    "typecheck": "tsc --noEmit -p apps/customer && tsc --noEmit -p apps/restaurant && tsc --noEmit -p apps/admin && tsc --noEmit -p apps/preview",
-    "build": "npm run typecheck && npm run build -w @mrp/customer -w @mrp/restaurant -w @mrp/admin",
-    "build:preview": "VITE_ROUTER=memory npm run build --workspaces --if-present",
-    "dev:preview": "npm run dev -w @mrp/preview"
+    "dev:server": "npm run dev -w @mrp/server",
+    "typecheck": "tsc --noEmit -p apps/customer && tsc --noEmit -p apps/partner && tsc --noEmit -p apps/driver && tsc --noEmit -p apps/admin && tsc --noEmit -p apps/server",
+    "build": "npm run build -w @mrp/customer && npm run build -w @mrp/partner && npm run build -w @mrp/driver && npm run build -w @mrp/admin",
+    "start": "npm run start -w @mrp/server",
+    "test": "npm test -w @mrp/server",
+    "admin:create": "npm run admin:create -w @mrp/server --"
   },
   "dependencies": {
     "lucide-react": "0.469.0",

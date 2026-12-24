@@ -2,9 +2,10 @@ import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Modal } from './ui';
 import type { Product } from '../types';
+import { img } from '../client';
 
 export type Pic = { src: string; label: string };
-export const picsOf = (p: Product): Pic[] => [...(p.image ? [{ src: p.image, label: '' }] : []), ...(p.gallery || []).filter((g) => g.src).map((g) => ({ src: g.src, label: g.label }))];
+export const picsOf = (p: Product): Pic[] => [...(p.image ? [{ src: img(p.image), label: '' }] : []), ...(p.gallery || []).filter((g) => g.src).map((g) => ({ src: img(g.src), label: g.label }))];
 
 /** Swipeable photo gallery (RTL-aware) with dots, caption label and full-screen view. */
 export function Gallery({ pics, height = 230 }: { pics: Pic[]; height?: number }) {

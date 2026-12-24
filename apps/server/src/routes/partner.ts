@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { needAuth } from '../app.ts';
 import { audit } from '../audit.ts';
 import { actorOf } from '../auth.ts';
-import { all, get, run } from '../db.ts';
+import { all, get, run, tx } from '../db.ts';
 import { emit } from '../realtime.ts';
 import { partnerMenu, serializePartner } from '../lib/catalog.ts';
 import * as M from '../lib/manage.ts';
@@ -51,6 +51,7 @@ export function registerPartner(app: FastifyInstance) {
   app.delete(`${base}/products/:id`, guard('products'), async (req) => { M.deleteProduct(act(req), (req.params as any).id, pid(req)); return { ok: true }; });
   app.post(`${base}/products/:id/clone`, guard('products'), async (req) => ({ ok: true, product: M.cloneProduct(act(req), (req.params as any).id, pid(req)) }));
   app.post(`${base}/products/bulk-price`, guard('products'), async (req) => ({ ok: true, ...M.bulkPrice(act(req), req.body, pid(req)) }));
+  app.post(`${base}/products/reorder`, guard('products'), async (req) => { const b = z.object({ ids: z.array(z.string()).max(5000) }).parse(req.body); const p = pid(req); tx(() => b.ids.forEach((x, i) => run('UPDATE products SET sort_order = ? WHERE id = ? AND partner_id = ?', i, x, p))); audit(act(req), { action: 'product.reorder', entity: 'product', partnerId: p, after: { count: b.ids.length } }); M.catalogChanged(p, 'order'); return { ok: true }; });
   mountOffers(app, base, guard('offers'), (req) => pid(req));
 
   // ----- orders -----

@@ -1,40 +1,32 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
-import { ToastProvider } from '@shared/components/ui';
+import { ConnectionBar, ErrorBoundary, ToastProvider } from '@shared/components/ui';
 import { Splash } from '@shared/components/Splash';
 import Login from '@shared/Login';
 import { useAppBoot } from '@shared/theme';
 import CustomerLayout from './pages/CustomerLayout';
 import Home from './pages/Home';
-import { Restaurants, Favorites, Offers, SearchPage } from './pages/Lists';
-import RestaurantPage from './pages/RestaurantPage';
+import { Favorites, Offers, PartnersPage, SearchPage, SectionPage } from './pages/Lists';
+import PartnerPage from './pages/PartnerPage';
 import CartPage from './pages/CartPage';
-import { OrdersPage, OrderDetail } from './pages/Orders';
+import { OrderDetail, OrdersPage } from './pages/Orders';
 import { NotificationsPage, ProfilePage, SupportPage } from './pages/Account';
+import { OutboxRunner } from './components/Outbox';
 
-/** Customer app: browse restaurants, order, track orders. */
+/** Customer app: browse, order and track. */
 export default function App() {
   const t = useAppBoot();
   return (
-    <ToastProvider>
-      <Splash tagline="اطلب من أفضل المطاعم" />
+    <ErrorBoundary><ToastProvider>
+      <ConnectionBar /><Splash tagline="اطلب أي شيء" /><OutboxRunner />
       <Routes>
-        <Route path="login" element={<Login role="customer" register guest />} />
+        <Route path="login" element={<Login app="customer" subtitle="سجّل دخولك لإتمام الطلبات ومتابعتها" />} />
         <Route element={<CustomerLayout theme={t} />}>
-          <Route index element={<Home />} />
-          <Route path="restaurants" element={<Restaurants />} />
-          <Route path="search" element={<SearchPage />} />
-          <Route path="favorites" element={<Favorites />} />
-          <Route path="offers" element={<Offers />} />
-          <Route path="r/:id" element={<RestaurantPage />} />
-          <Route path="cart" element={<CartPage />} />
-          <Route path="orders" element={<OrdersPage />} />
-          <Route path="orders/:id" element={<OrderDetail />} />
-          <Route path="notifications" element={<NotificationsPage />} />
-          <Route path="profile" element={<ProfilePage theme={t} />} />
-          <Route path="support" element={<SupportPage />} />
+          <Route index element={<Home />} /><Route path="restaurants" element={<PartnersPage />} /><Route path="section/:id" element={<SectionPage />} /><Route path="search" element={<SearchPage />} /><Route path="favorites" element={<Favorites />} /><Route path="offers" element={<Offers />} />
+          <Route path="r/:id" element={<PartnerPage />} /><Route path="cart" element={<CartPage />} /><Route path="orders" element={<OrdersPage />} /><Route path="orders/:id" element={<OrderDetail />} />
+          <Route path="notifications" element={<NotificationsPage />} /><Route path="profile" element={<ProfilePage theme={t} />} /><Route path="support" element={<SupportPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
-    </ToastProvider>
+    </ToastProvider></ErrorBoundary>
   );
 }

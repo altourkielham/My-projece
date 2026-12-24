@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BrowserRouter, MemoryRouter } from 'react-router-dom';
-import { useDB } from './store';
+import { BrowserRouter } from 'react-router-dom';
+import { useConfig, useConfigSync } from './client';
 
 export function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -22,15 +22,13 @@ export function inkFor(hex: string) {
 }
 export const brandStyle = (color: string, dark?: string) => ({ ['--brand' as string]: color, ['--brand-ink' as string]: inkFor(color), ...(dark ? { ['--dark' as string]: dark } : {}) }) as React.CSSProperties;
 
-/** MemoryRouter for sandboxed previews (VITE_ROUTER=memory), BrowserRouter otherwise. */
-export function AppRouter({ children }: { children: ReactNode }) {
-  return import.meta.env.VITE_ROUTER === 'memory' ? <MemoryRouter>{children}</MemoryRouter> : <BrowserRouter>{children}</BrowserRouter>;
-}
+export function AppRouter({ children }: { children: ReactNode }) { return <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>{children}</BrowserRouter>; }
 
 /** Applies RTL, platform brand colour, document title and light/dark theme. */
 export function useAppBoot(titleSuffix = '') {
   const { theme, toggle } = useTheme();
-  const s = useDB().settings;
+  useConfigSync();
+  const s = useConfig().settings;
   useEffect(() => { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }, []);
   useEffect(() => {
     const r = document.documentElement.style;

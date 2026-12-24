@@ -1,19 +1,19 @@
 import { useMemo, useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import { A, lineUnit, useDB } from '../store';
-import { KIND_TEXT, flyToCart, kindOf, sizePrice } from '../utils';
-import type { CartLine, Product } from '../types';
+import { img } from '../client';
+import { KIND_TEXT, flyToCart, lineUnit, sizePrice } from '../utils';
+import type { CartLine, Product, VendorKind } from '../types';
 import { Modal, useMoney, useToast } from './ui';
 import { Gallery, picsOf } from './Gallery';
 
 export function ProductImage({ p, className = 'img' }: { p: Product; className?: string }) {
-  return p.image ? <img className={className} src={p.image} alt={p.name} loading="lazy" /> : <div className={`${className} ph`}><span style={{ fontSize: '1.6rem' }}>🍽️</span></div>;
+  return p.image ? <img className={className} src={img(p.image)} alt={p.name} loading="lazy" /> : <div className={`${className} ph`}><span style={{ fontSize: '1.6rem' }}>🍽️</span></div>;
 }
 
-export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClose: () => void; edit?: CartLine; disabled?: boolean }) {
+export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: Product; kind: VendorKind; onAdd: (l: Omit<CartLine, 'key'>) => boolean; onClose: () => void; edit?: CartLine; disabled?: boolean }) {
   const money = useMoney();
   const toast = useToast();
-  const kt = KIND_TEXT[kindOf(useDB().restaurants.find((x) => x.id === p.restaurantId) || ({} as never))];
+  const kt = KIND_TEXT[kind];
   const [sizeId, setSizeId] = useState<string | null>(edit ? edit.sizeId : p.sizes[0]?.id ?? null);
   const [optionIds, setOptionIds] = useState<string[]>(edit?.optionIds || []);
   const [qty, setQty] = useState(edit?.qty || 1);
@@ -31,13 +31,7 @@ export function ProductModal({ p, onClose, edit, disabled }: { p: Product; onClo
   };
   const add = (btn?: Element | null) => {
     for (const g of p.optionGroups) if (g.required && !g.options.some((o) => optionIds.includes(o.id))) return toast(`اختر من «${g.name}»`, 'bad');
-    if (edit) A.setLineQty(edit.key, 0);
-    const line = { productId: p.id, sizeId, optionIds, qty, note: note.trim() };
-    const r = A.addToCart(p.restaurantId, line);
-    if (!r.ok) {
-      if (!window.confirm('سلتك تحتوي على طلبات من جهة أخرى. هل تريد إفراغها والبدء بطلب جديد؟')) return;
-      A.clearCartAndAdd(p.restaurantId, line);
-    }
+    if (!onAdd({ productId: p.id, sizeId, optionIds, qty, note: note.trim(), snapshot: p })) return;
     toast(edit ? 'تم تحديث المنتج' : 'أضيف إلى السلة', 'ok');
     if (!edit) flyToCart(btn ?? null);
     onClose();

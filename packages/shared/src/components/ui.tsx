@@ -1,7 +1,7 @@
-import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Camera, Star, X } from 'lucide-react';
+import { Component, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Camera, ChevronDown, ChevronUp, GripVertical, Star, WifiOff, X } from 'lucide-react';
 import { fileToDataUrl, STATUS_LABEL, STATUS_TONE } from '../utils';
-import { useDB } from '../store';
+import { img, uploadImage, useConfig, useConnection } from '../client';
 import { EnhanceModal } from './Enhancer';
 
 // ---- toast ----
@@ -23,7 +23,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 }
 
 export function useMoney() {
-  const s = useDB().settings;
+  const s = useConfig().settings;
   return (n: number) => `${Math.round(n).toLocaleString('en-US')} ${s.currencySymbol}`;
 }
 
@@ -56,19 +56,23 @@ export function ImageUpload({ value, onChange, label = 'ارفع صورة', rati
   const ref = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const [fixing, setFixing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  /** Shrinks in the browser, then stores the file on the server; the form keeps only its address. */
+  const send = async (dataUrl: string) => { setBusy(true); try { onChange(await uploadImage(dataUrl)); } catch (e) { toast((e as Error).message || 'تعذّر رفع الصورة', 'bad'); } setBusy(false); };
   return (
     <>
     <div className="upload" style={{ aspectRatio: value ? undefined : ratio }} onClick={() => ref.current?.click()}>
-      {value ? <img src={value} alt="" /> : <div><Camera size={28} /><div className="small">{label}</div></div>}
+      {value ? <img src={img(value)} alt="" /> : <div><Camera size={28} /><div className="small">{label}</div></div>}
+      {busy && <div className="up-busy">جارٍ الرفع…</div>}
       <input ref={ref} type="file" accept="image/*" hidden onChange={async (e) => {
         const f = e.target.files?.[0]; if (!f) return;
-        try { onChange(await fileToDataUrl(f, max)); } catch { toast('تعذّر قراءة الصورة', 'bad'); }
+        try { await send(await fileToDataUrl(f, max)); } catch { toast('تعذّر قراءة الصورة', 'bad'); }
         e.target.value = '';
       }} />
       {value && <button type="button" className="btn sm danger" style={{ position: 'absolute', top: 8, insetInlineStart: 8 }} onClick={(e) => { e.stopPropagation(); onChange(''); }}>إزالة</button>}
       {value && enhance && <button type="button" className="btn sm" style={{ position: 'absolute', top: 8, insetInlineEnd: 8 }} onClick={(e) => { e.stopPropagation(); setFixing(true); }}>✨ تحسين</button>}
     </div>
-    {fixing && <EnhanceModal src={value} onApply={onChange} onClose={() => setFixing(false)} />}
+    {fixing && <EnhanceModal src={img(value)} onApply={send} onClose={() => setFixing(false)} />}
     </>
   );
 }
@@ -93,13 +97,56 @@ export function Bars({ data }: { data: { label: string; value: number }[] }) {
 }
 
 export function Logo({ src, name, size, color }: { src: string; name: string; size?: 'lg'; color?: string }) {
-  return <div className={`logo ${size || ''}`} style={color ? { background: color } : undefined}>{src ? <img src={src} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : name.trim().charAt(0)}</div>;
+  return <div className={`logo ${size || ''}`} style={color ? { background: color } : undefined}>{src ? <img src={img(src)} alt={name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} /> : name.trim().charAt(0)}</div>;
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; n?: number }[]; value: T; onChange: (v: T) => void }) {
   return <div className="tabs">{tabs.map((t) => <button key={t.id} className={`tab ${value === t.id ? 'on' : ''}`} onClick={() => onChange(t.id)}>{t.label}{t.n ? <span className="n">{t.n}</span> : null}</button>)}</div>;
 }
 
-export function ConfirmButton({ children, onConfirm, message = 'هل أنت متأكد؟', className = 'btn sm danger' }: { children: ReactNode; onConfirm: () => void; message?: string; className?: string }) {
-  return <button className={className} onClick={() => window.confirm(message) && onConfirm()}>{children}</button>;
+export function ConfirmButton({ children, onConfirm, message = 'هل أنت متأكد؟', className = 'btn sm danger', label }: { children: ReactNode; onConfirm: () => void; message?: string; className?: string; label?: string }) {
+  return <button type="button" aria-label={label} className={className} onClick={() => window.confirm(message) && onConfirm()}>{children}</button>;
+}
+
+/** Always-visible connection state: nothing is shown while everything works. */
+export function ConnectionBar() {
+  const c = useConnection(); const [show, setShow] = useState(false); const was = useRef(c); const [back, setBack] = useState(false);
+  useEffect(() => { if (c === 'online') { setShow(false); if (was.current !== 'online' && show) { setBack(true); const t = setTimeout(() => setBack(false), 2000); was.current = c; return () => clearTimeout(t); } was.current = c; return; } was.current = c; const t = setTimeout(() => setShow(true), 1200); return () => clearTimeout(t); }, [c]); // eslint-disable-line
+  if (back) return <div className="conn ok" role="status">عاد الاتصال ✓</div>;
+  if (!show) return null;
+  return <div className="conn" role="status"><WifiOff size={15} />{c === 'offline' ? 'لا يوجد إنترنت — تُعرض آخر بيانات محفوظة' : 'الاتصال ضعيف، نعيد المحاولة…'}</div>;
+}
+/** Never a white screen: a crash shows a readable message and a way back. */
+export class ErrorBoundary extends Component<{ children: ReactNode }, { err: Error | null }> {
+  state = { err: null as Error | null };
+  static getDerivedStateFromError(err: Error) { return { err }; }
+  render() { return this.state.err ? <div className="login-wrap"><div className="card center"><h3>حدث خطأ غير متوقع</h3><p className="muted small" dir="ltr">{this.state.err.message}</p><button className="btn" onClick={() => location.reload()}>إعادة فتح التطبيق</button></div></div> : this.props.children; }
+}
+/** Loading / error / empty states for a server query. */
+export function QueryState({ q, skeleton = 3 }: { q: { data: unknown; error: { message: string } | null; loading: boolean; refetch: () => void }; skeleton?: number }) {
+  if (q.data) return null;
+  if (q.error) return <Empty icon={<WifiOff size={34} />} text={q.error.message}><button className="btn sm" onClick={q.refetch}>إعادة المحاولة</button></Empty>;
+  return <div className="col" aria-busy="true">{Array.from({ length: skeleton }).map((_, i) => <div key={i} className="skel" />)}</div>;
+}
+/** Runs a server action once at a time and reports the result. */
+export function useAction() {
+  const toast = useToast(); const [busy, setBusy] = useState(false); const lock = useRef(false);
+  const run = async <T,>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> => { if (lock.current) return undefined; lock.current = true; setBusy(true); try { const r = await fn(); if (ok) toast(ok, 'ok'); return r; } catch (e) { toast((e as Error).message || 'حدث خطأ', 'bad'); return undefined; } finally { lock.current = false; setBusy(false); } };
+  return { run, busy };
+}
+/** Drag-and-drop list for touch and mouse, with arrow buttons for keyboards. */
+export function SortableList<T extends { id: string }>({ items, onChange, render }: { items: T[]; onChange: (next: T[]) => void; render: (item: T) => ReactNode }) {
+  const [drag, setDrag] = useState<{ id: string; order: T[] } | null>(null); const box = useRef<HTMLDivElement>(null); const list = drag?.order ?? items;
+  const move = (i: number, d: number) => { const n = [...items]; const [x] = n.splice(i, 1); n.splice(i + d, 0, x); onChange(n); };
+  const onMove = (e: React.PointerEvent) => { if (!drag) return; const rows = [...box.current!.children] as HTMLElement[]; const from = drag.order.findIndex((x) => x.id === drag.id); let to = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; }); if (to < 0) to = rows.length; if (to > from) to--; if (to !== from) { const n = [...drag.order]; const [x] = n.splice(from, 1); n.splice(to, 0, x); setDrag({ ...drag, order: n }); } };
+  const end = () => { if (drag) { if (drag.order.some((x, i) => x.id !== items[i]?.id)) onChange(drag.order); setDrag(null); } };
+  return <div className="col sortable" ref={box}>{list.map((it, i) => <div key={it.id} className={`card flat row sort-row ${drag?.id === it.id ? 'dragging' : ''}`} data-sort={it.id}>
+    <button type="button" className="grip" aria-label="اسحب للترتيب" onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDrag({ id: it.id, order: items }); }} onPointerMove={onMove} onPointerUp={end} onPointerCancel={() => setDrag(null)}><GripVertical size={18} /></button>
+    <div className="grow">{render(it)}</div>
+    <div className="col" style={{ gap: 2 }}><button type="button" className="mini" disabled={i === 0} onClick={() => move(i, -1)} aria-label="أعلى"><ChevronUp size={14} /></button><button type="button" className="mini" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label="أسفل"><ChevronDown size={14} /></button></div>
+  </div>)}</div>;
+}
+export function Pager({ total, limit, offset, onChange }: { total: number; limit: number; offset: number; onChange: (o: number) => void }) {
+  if (total <= limit) return null;
+  return <div className="row" style={{ justifyContent: 'center', marginTop: 12 }}><button className="btn sm ghost" disabled={offset === 0} onClick={() => onChange(Math.max(0, offset - limit))}>السابق</button><span className="small muted">{offset + 1}–{Math.min(total, offset + limit)} من {total}</span><button className="btn sm ghost" disabled={offset + limit >= total} onClick={() => onChange(offset + limit)}>التالي</button></div>;
 }

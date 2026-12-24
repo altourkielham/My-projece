@@ -76,10 +76,16 @@ export function recordFail(key: string) {
 export const clearFails = (key: string) => run('DELETE FROM login_attempts WHERE key = ?', key);
 
 // ---------- outbox providers (dev) ----------
-/** SMS / e-mail transport. The default provider only writes to the dev outbox: NO real message is sent. A real gateway plugs in here. */
+/** SMS / e-mail transport: a gateway webhook when configured, or the local test outbox. With neither, the feature reports "not configured" instead of pretending. */
+async function deliver(kind: 'sms' | 'email', url: string, to: string, payload: Record<string, string>) {
+  if (url) { const r = await fetch(url, { method: 'POST', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json', authorization: `Bearer ${config.webhookToken}` }, body: JSON.stringify({ to, ...payload }) }).catch(() => null); if (!r?.ok) throw new HttpError(502, 'MESSAGE_FAILED', 'تعذّر إرسال الرسالة، حاول لاحقاً'); return; }
+  if (config.devOutbox) { run('INSERT INTO dev_outbox (kind, to_addr, body, created_at) VALUES (?,?,?,?)', kind, to, [payload.subject, payload.text].filter(Boolean).join('\n'), now()); return; }
+  throw new HttpError(501, kind === 'sms' ? 'SMS_NOT_CONFIGURED' : 'EMAIL_NOT_CONFIGURED', kind === 'sms' ? 'خدمة الرسائل القصيرة غير مفعّلة بعد' : 'خدمة البريد غير مفعّلة بعد');
+}
 export const messenger = {
-  async sendSms(phone: string, text: string) { run("INSERT INTO dev_outbox (kind, to_addr, body, created_at) VALUES ('sms',?,?,?)", phone, text, now()); },
-  async sendEmail(email: string, subject: string, text: string) { run("INSERT INTO dev_outbox (kind, to_addr, body, created_at) VALUES ('email',?,?,?)", email, `${subject}\n${text}`, now()); },
+  sendSms: (phone: string, text: string) => deliver('sms', config.smsWebhook, phone, { text }),
+  sendEmail: (email: string, subject: string, text: string) => deliver('email', config.emailWebhook, email, { subject, text }),
+  available: () => ({ sms: !!config.smsWebhook || config.devOutbox, email: !!config.emailWebhook || config.devOutbox, test: config.devOutbox, google: config.googleClientId }),
 };
 
 // ---------- OTP ----------

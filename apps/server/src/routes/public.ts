@@ -1,6 +1,7 @@
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { all, get } from '../db.ts';
+import { messenger } from '../auth.ts';
 import { openState } from '../lib/hours.ts';
 import { getSettings } from '../lib/settings.ts';
 import { draftConfig, previewTokenValid, publishedConfig, publishedMeta } from '../lib/homeConfig.ts';
@@ -8,7 +9,7 @@ import { partnerMenu, serializePartner, serializeProduct, basePrice, KINDS } fro
 import { json, notFound, now } from '../util.ts';
 import { onlineCounts } from '../realtime.ts';
 
-export const publicSettings = () => { const s = getSettings(); return { platformName: s.platformName, platformLogo: s.platformLogo, tagline: s.tagline, brandColor: s.brandColor, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, supportPhone: s.supportPhone, supportEmail: s.supportEmail, ordersPaused: s.ordersPaused, pauseMessage: s.pauseMessage, cancelWindowMinutes: s.cancelWindowMinutes, editWindowMinutes: s.editWindowMinutes, cancelAfterAccept: s.cancelAfterAccept }; };
+export const publicSettings = () => { const s = getSettings(); return { platformName: s.platformName, platformLogo: s.platformLogo, tagline: s.tagline, brandColor: s.brandColor, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, supportPhone: s.supportPhone, supportEmail: s.supportEmail, ordersPaused: s.ordersPaused, pauseMessage: s.pauseMessage, cancelWindowMinutes: s.cancelWindowMinutes, editWindowMinutes: s.editWindowMinutes, cancelAfterAccept: s.cancelAfterAccept, auth: messenger.available() }; };
 
 export function registerPublic(app: FastifyInstance) {
   app.get('/api/health', async () => ({ ok: true, time: now() }));
@@ -35,6 +36,14 @@ export function registerPublic(app: FastifyInstance) {
     let list = rows.map((r) => serializePartner(r));
     if (q.open === '1') list = list.filter((x) => x.isOpen);
     return { ok: true, total: list.length, partners: list.slice(q.offset, q.offset + q.limit) };
+  });
+
+  /** Hand-picked stores and products for the home screen, in the order chosen by the admin. */
+  app.get('/api/featured', async (req) => {
+    const pv = String((req.query as any)?.preview || ''); const cfg = pv && previewTokenValid(pv) ? draftConfig().config : publishedConfig();
+    const partners = cfg.featuredPartnerIds.map((x) => get<any>("SELECT * FROM partners WHERE id = ? AND status = 'active'", x)).filter(Boolean).map((r) => serializePartner(r));
+    const products = cfg.featuredProductIds.map((x) => get<any>("SELECT p.*, pa.name AS partner_name FROM products p JOIN partners pa ON pa.id = p.partner_id WHERE p.id = ? AND p.hidden = 0 AND p.available = 1 AND pa.status = 'active'", x)).filter(Boolean).map((r: any) => ({ ...serializeProduct(r), partnerName: r.partner_name }));
+    return { ok: true, partners, products };
   });
 
   app.get('/api/partners/:id', async (req) => {

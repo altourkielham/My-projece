@@ -1,75 +1,42 @@
 import { Heart, Search, Store, Tag } from 'lucide-react';
-import { useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { RestCard } from '../components/RestCard';
+import { useEffect, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
+import { img, useConfig, useQuery, useUser } from '@shared/client';
 import { ProductImage } from '@shared/components/ProductModal';
-import { Empty, Tabs, useMoney } from '@shared/components/ui';
-import { useDB, useSessionUser } from '@shared/store';
-import type { Offer, VendorKind } from '@shared/types';
-import { KINDS, basePrice, isOpenNow, kindOf } from '@shared/utils';
+import { Empty, QueryState, Tabs, useMoney } from '@shared/components/ui';
+import type { Offer, Partner, Product, VendorKind } from '@shared/types';
+import { KINDS, basePrice } from '@shared/utils';
+import { RestCard } from '../components/RestCard';
+import { Services } from '../components/Services';
+import { useFavorites } from '../data';
 
 export function OfferCard({ o }: { o: Offer }) {
-  const db = useDB();
-  const r = db.restaurants.find((x) => x.id === o.restaurantId);
-  const inner = (
-    <div className="card" style={{ padding: 0, overflow: 'hidden', height: '100%' }}>
-      {o.image ? <img src={o.image} alt="" style={{ height: 120, width: '100%', objectFit: 'cover' }} /> : <div className="ph" style={{ height: 120 }}><Tag size={34} /></div>}
-      <div style={{ padding: 12 }}><b>{o.title}</b><div className="muted small">{o.description}</div>{r && <span className="badge" style={{ marginTop: 6 }}>{r.name}</span>}{o.endsAt && <div className="hint">ينتهي {o.endsAt}</div>}</div>
-    </div>
-  );
-  return r ? <Link to={`/r/${r.id}`}>{inner}</Link> : inner;
+  const inner = <div className="card" style={{ padding: 0, overflow: 'hidden', height: '100%' }}>{o.image ? <img src={img(o.image)} alt="" style={{ height: 120, width: '100%', objectFit: 'cover' }} /> : <div className="ph" style={{ height: 120 }}><Tag size={34} /></div>}<div style={{ padding: 12 }}><b>{o.title}</b><div className="muted small">{o.description}</div>{o.partnerName && <span className="badge" style={{ marginTop: 6 }}>{o.partnerName}</span>}{o.endsAt && <div className="hint">ينتهي {o.endsAt}</div>}</div></div>;
+  return o.partnerId ? <Link to={`/r/${o.partnerId}`}>{inner}</Link> : inner;
 }
+const Cards = ({ list }: { list: Partner[] }) => <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div>;
 
-export function Restaurants() {
-  const db = useDB();
-  const [sp, setSp] = useSearchParams();
-  const kind = (sp.get('kind') || 'all') as VendorKind | 'all';
-  const [f, setF] = useState<'all' | 'open' | 'closed'>('all');
-  const [q, setQ] = useState('');
-  const list = db.restaurants.filter((r) => r.active && (kind === 'all' || kindOf(r) === kind) && (f === 'all' || (f === 'open') === isOpenNow(r)) && r.name.includes(q));
-  const title = kind === 'all' ? 'تصفّح' : KINDS[kind].many;
-  return (
-    <>
-      <h2 style={{ marginBottom: 12 }}>{title}</h2>
-      <div className="chips">
-        <button className={`chip ${kind === 'all' ? 'on' : ''}`} onClick={() => setSp({}, { replace: true })}>الكل</button>
-        {db.settings.services.filter((t) => t.active).map((t) => <button key={t.id} className={`chip ${kind === t.kind ? 'on' : ''}`} onClick={() => setSp({ kind: t.kind }, { replace: true })}>{t.name}</button>)}
-      </div>
-      <div className="search card flat" style={{ margin: '4px 0 10px' }}><Search size={18} color="var(--muted)" /><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="ابحث بالاسم" aria-label="بحث" /></div>
-      <Tabs value={f} onChange={setF} tabs={[{ id: 'all', label: 'الكل' }, { id: 'open', label: 'مفتوح' }, { id: 'closed', label: 'مغلق' }]} />
-      {list.length ? <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty icon={<Store size={36} />} text={kind === 'all' ? 'لا توجد نتائج' : `لا توجد ${KINDS[kind].many} حالياً — ستُضاف قريباً`} />}
-    </>
-  );
+function PartnerList({ kind, title }: { kind: string; title?: React.ReactNode }) {
+  const [f, setF] = useState<'all' | 'open' | 'closed'>('all'); const [text, setText] = useState(''); const [q, setQ] = useState(''); const [n, setN] = useState(30);
+  useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(t); }, [text]); useEffect(() => setN(30), [kind, q]);
+  const pq = useQuery<{ partners: Partner[]; total: number }>(`/api/partners?limit=100${kind ? `&kind=${kind}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`, { on: ['public.'] }); const list = (pq.data?.partners ?? []).filter((r) => f === 'all' || (f === 'open') === r.isOpen);
+  return <>{title}<div className="search-bar"><Search size={18} color="var(--muted)" /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="ابحث بالاسم" aria-label="بحث بالاسم" /></div><Tabs value={f} onChange={setF} tabs={[{ id: 'all', label: 'الكل' }, { id: 'open', label: 'مفتوح' }, { id: 'closed', label: 'مغلق' }]} /><QueryState q={pq} />{pq.data && (list.length ? <Cards list={list.slice(0, n)} /> : <Empty icon={<Store size={36} />} text="لا توجد نتائج" />)}{list.length > n && <button className="btn ghost block" style={{ marginTop: 12 }} onClick={() => setN(n + 30)}>عرض المزيد</button>}</>;
 }
-
+export function PartnersPage() {
+  const [sp, setSp] = useSearchParams(); const kind = sp.get('kind') || ''; const secs = [...new Map(useConfig().config.sections.filter((s) => !s.parentId && !s.comingSoon).map((s) => [s.link.kind || s.kind, s.name])).entries()];
+  return <PartnerList kind={kind} title={<><h2 style={{ marginBottom: 12 }}>{kind ? secs.find(([k]) => k === kind)?.[1] ?? KINDS[kind as VendorKind]?.many ?? 'تصفّح' : 'تصفّح'}</h2><div className="chips"><button className={`chip ${!kind ? 'on' : ''}`} onClick={() => setSp({}, { replace: true })}>الكل</button>{secs.map(([k, n]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setSp({ kind: k }, { replace: true })}>{n}</button>)}</div></>} />;
+}
+export function SectionPage() { const { id } = useParams(); const s = useConfig().config.sections.find((x) => x.id === id); if (!s) return <Empty text="القسم غير موجود"><Link className="btn" to="/">الرئيسية</Link></Empty>; return <><h2 style={{ marginBottom: 12 }}>{s.name}</h2><Services parentId={s.id} /><div style={{ height: 18 }} /><PartnerList kind={s.link.kind || s.kind} /></>; }
 export function Favorites() {
-  const db = useDB(); const u = useSessionUser();
-  if (!u) return <Empty icon={<Heart size={36} />} text="سجّل الدخول لعرض مفضلتك"><Link className="btn" to="/login">دخول</Link></Empty>;
-  const list = db.restaurants.filter((r) => r.active && u.favorites.includes(r.id));
-  return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2>{list.length ? <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div> : <Empty icon={<Heart size={36} />} text="لم تضف أي مطعم للمفضلة بعد" />}</>;
+  const u = useUser(); const { ids } = useFavorites(); const pq = useQuery<{ partners: Partner[] }>(u ? '/api/partners?limit=100' : null, { on: ['public.'] }); if (!u) return <Empty icon={<Heart size={36} />} text="سجّل الدخول لعرض مفضلتك"><Link className="btn" to="/login?next=/favorites">دخول</Link></Empty>;
+  const list = (pq.data?.partners ?? []).filter((r) => ids.includes(r.id)); return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2><QueryState q={pq} />{pq.data && (list.length ? <Cards list={list} /> : <Empty icon={<Heart size={36} />} text="لم تضف أي متجر للمفضلة بعد" />)}</>;
 }
-
-export function Offers() {
-  const db = useDB();
-  const offers = db.offers.filter((o) => o.active);
-  return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2>{offers.length ? <div className="grid g2">{offers.map((o) => <OfferCard key={o.id} o={o} />)}</div> : <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />}</>;
-}
-
+export function Offers() { const q = useQuery<{ offers: Offer[] }>('/api/offers', { on: ['public.catalog'] }); return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2><QueryState q={q} />{q.data && (q.data.offers.length ? <div className="grid g2">{q.data.offers.map((o) => <OfferCard key={o.id} o={o} />)}</div> : <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />)}</>; }
 export function SearchPage() {
-  const db = useDB(); const money = useMoney();
-  const [sp, setSp] = useSearchParams();
-  const q = sp.get('q') || '';
-  const rs = q ? db.restaurants.filter((r) => r.active && (r.name.includes(q) || r.description.includes(q))) : [];
-  const ps = q ? db.products.filter((p) => !p.hidden && (p.name.includes(q) || p.description.includes(q) || p.ingredients.includes(q)) && db.restaurants.find((r) => r.id === p.restaurantId)?.active) : [];
-  return (
-    <>
-      <div className="search card flat"><Search size={18} color="var(--muted)" /><input autoFocus value={q} onChange={(e) => setSp({ q: e.target.value }, { replace: true })} placeholder="ابحث عن أي شيء…" aria-label="بحث" /></div>
-      {!q && <Empty icon={<Search size={36} />} text="اكتب اسم مطعم أو وجبة" />}
-      {q && !rs.length && !ps.length && <Empty text="لا توجد نتائج مطابقة" />}
-      {rs.length > 0 && <><div className="section-title"><h2>المطاعم</h2></div><div className="grid list">{rs.map((r) => <RestCard key={r.id} r={r} />)}</div></>}
-      {ps.length > 0 && <><div className="section-title"><h2>الوجبات</h2></div><div className="grid g2">{ps.map((p) => { const r = db.restaurants.find((x) => x.id === p.restaurantId)!; return (
-        <Link key={p.id} to={`/r/${r.id}?p=${p.id}`} className="prod"><ProductImage p={p} /><div className="grow"><b>{p.name}</b><div className="muted small">{r.name}</div><div className="price">{money(basePrice(p))}</div></div></Link>
-      ); })}</div></>}
-    </>
-  );
+  const money = useMoney(); const [sp, setSp] = useSearchParams(); const [text, setText] = useState(sp.get('q') || ''); const q = sp.get('q') || '';
+  useEffect(() => { const t = setTimeout(() => { if (text.trim() !== q) setSp(text.trim() ? { q: text.trim() } : {}, { replace: true }); }, 350); return () => clearTimeout(t); }, [text]); // eslint-disable-line
+  const r = useQuery<{ partners: Partner[]; products: (Product & { from: number })[] }>(q ? `/api/search?q=${encodeURIComponent(q)}` : null);
+  return <><div className="search-bar"><Search size={18} color="var(--muted)" /><input autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="ابحث عن أي شيء…" aria-label="بحث" /></div>{!q ? <Empty icon={<Search size={36} />} text="اكتب اسم متجر أو منتج" /> : <QueryState q={r} />}
+    {q && r.data && !r.data.partners.length && !r.data.products.length && <Empty text="لا توجد نتائج مطابقة" />}{q && !!r.data?.partners.length && <><div className="section-title"><h2>المتاجر</h2></div><Cards list={r.data.partners} /></>}
+    {q && !!r.data?.products.length && <><div className="section-title"><h2>المنتجات</h2></div><div className="grid g2">{r.data.products.map((p) => <Link key={p.id} to={`/r/${p.partnerId}?p=${p.id}`} className="prod"><ProductImage p={p} /><div className="grow"><b>{p.name}</b><div className="muted small">{p.partnerName}</div><div className="price">{money(basePrice(p))}</div></div></Link>)}</div></>}</>;
 }

@@ -2,17 +2,17 @@ import { Camera, Download, ImagePlus, Sparkles, Trash2 } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { EnhanceModal } from '@shared/components/Enhancer';
 import { Empty, useToast } from '@shared/components/ui';
-import { DEFAULT_ENHANCE, enhanceImage, fileToUrl } from '@shared/imageEnhance';
-import { A, useDB } from '@shared/store';
-import { uid } from '@shared/utils';
-import { useOwnerRestaurant } from './OwnerLayout';
+import { DEFAULT_ENHANCE, enhanceImage } from '@shared/imageEnhance';
+import { api, errText, uploadImage } from '@shared/client';
+import { fileToDataUrl, uid } from '@shared/utils';
+import { useMe } from '../ctx';
 
 interface Item { id: string; original: string; result: string; busy: boolean; productId: string; as: 'main' | 'extra'; label: string }
 
 /** Photo studio: take or pick many photos, clean them automatically (white background, sharper, higher resolution) and attach them to products. */
 export default function Studio() {
-  const db = useDB(); const r = useOwnerRestaurant()!; const toast = useToast();
-  const products = db.products.filter((p) => p.restaurantId === r.id);
+  const { me, q: mq } = useMe(); const toast = useToast(); const [saving, setSaving] = useState('');
+  const products = me.products;
   const [items, setItems] = useState<Item[]>([]);
   const [fix, setFix] = useState<string | null>(null);
   const q = useRef(Promise.resolve());
@@ -21,18 +21,17 @@ export default function Studio() {
   const add = async (files: FileList | null) => {
     if (!files?.length) return;
     for (const f of [...files]) {
-      const id = uid('st'); const original = await fileToUrl(f);
+      const id = uid('st'); const original = await fileToDataUrl(f, 1600, .9);
       setItems((a) => [{ id, original, result: '', busy: true, productId: '', as: 'main', label: '' }, ...a]);
       // process one at a time so the phone stays responsive
       q.current = q.current.then(() => enhanceImage(original, DEFAULT_ENHANCE).then((result) => patch(id, { result, busy: false })).catch(() => { patch(id, { busy: false }); toast('تعذّرت معالجة صورة', 'bad'); }));
     }
   };
-  const save = (it: Item) => {
+  const save = async (it: Item) => {
     const p = products.find((x) => x.id === it.productId); if (!p) return toast('اختر المنتج أولاً', 'bad');
-    const src = it.result || it.original;
-    A.upsert('products', it.as === 'main' ? { ...p, image: src } : { ...p, gallery: [...(p.gallery || []), { id: uid('img'), src, label: it.label.trim() }] }, 'صورة منتج');
-    toast(it.as === 'main' ? 'عُيّنت كصورة رئيسية' : 'أُضيفت للمنتج', 'ok');
-    setItems((a) => a.filter((x) => x.id !== it.id));
+    setSaving(it.id);
+    try { const src = await uploadImage(it.result || it.original); await api('PUT', `/api/partner/products/${p.id}`, it.as === 'main' ? { image: src } : { gallery: [...p.gallery, { id: uid('img'), src, label: it.label.trim() }] }); await mq.refetch(); toast(it.as === 'main' ? 'عُيّنت كصورة رئيسية' : 'أُضيفت للمنتج', 'ok'); setItems((a) => a.filter((x) => x.id !== it.id)); } catch (e) { toast(errText(e), 'bad'); }
+    setSaving('');
   };
   const fixing = items.find((x) => x.id === fix);
   return (
@@ -54,7 +53,7 @@ export default function Studio() {
           <div className="row"><label className="row small"><input type="radio" checked={it.as === 'main'} onChange={() => patch(it.id, { as: 'main' })} />صورة رئيسية</label><label className="row small"><input type="radio" checked={it.as === 'extra'} onChange={() => patch(it.id, { as: 'extra' })} />صورة إضافية</label></div>
           {it.as === 'extra' && <input className="input" list="st-labels" placeholder="وصف الصورة (مثال: الواجهة العربية)" value={it.label} onChange={(e) => patch(it.id, { label: e.target.value })} />}
           <div className="row wrap">
-            <button className="btn grow" disabled={it.busy} onClick={() => save(it)}>حفظ في المنتج</button>
+            <button className="btn grow" disabled={it.busy || !!saving} onClick={() => save(it)}>{saving === it.id ? 'جارٍ الرفع…' : 'حفظ في المنتج'}</button>
             <button className="btn ghost sm" onClick={() => setFix(it.id)}><Sparkles size={14} />خيارات</button>
             {it.result && <a className="btn ghost sm" href={it.result} download="photo.jpg"><Download size={14} /></a>}
             <button className="icon-btn" onClick={() => setItems((a) => a.filter((x) => x.id !== it.id))} aria-label="حذف"><Trash2 size={16} /></button>

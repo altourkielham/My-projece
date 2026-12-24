@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import compress from '@fastify/compress';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
@@ -21,6 +22,7 @@ declare module 'fastify' { interface FastifyRequest { user: AuthUser | null } }
 export async function buildApp() {
   const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024, trustProxy: true, disableRequestLogging: true });
   await app.register(cors, { origin: config.corsOrigins.includes('*') ? true : config.corsOrigins, allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-preview-token', 'x-app'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] });
+  await app.register(compress, { encodings: ['gzip'], threshold: 1024, zlibOptions: { level: 5 } }); // matters on 2G/3G
   await app.register(fastifyStatic, { root: config.uploadsDir, prefix: '/uploads/', decorateReply: false, maxAge: '7d', immutable: true });
 
   app.decorateRequest('user', null);
@@ -52,7 +54,7 @@ async function hostApps(app: any) {
   const pages: [string, string][] = [];
   for (const name of ['partner', 'driver', 'admin', 'customer']) {
     const root = join(config.appsDir, name, 'dist'); if (!existsSync(join(root, 'index.html'))) continue; const prefix = name === 'customer' ? '/' : `/${name}/`;
-    await app.register(fastifyStatic, { root, prefix, decorateReply: false, index: false, wildcard: false, setHeaders: (res: any, path: string) => { res.setHeader('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
+    await app.register(fastifyStatic, { root, prefix, decorateReply: false, index: false, wildcard: false, preCompressed: true, setHeaders: (reply: any, path: string) => { reply.header('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
     pages.push([prefix, readFileSync(join(root, 'index.html'), 'utf8')]);
   }
   app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {

@@ -8,7 +8,9 @@
     "dev": "tsx watch src/index.ts",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
     "seed:test": "tsx scripts/seed-test.ts",
-    "admin:create": "tsx scripts/create-admin.ts"
+    "admin:create": "tsx scripts/create-admin.ts",
+    "test:env": "tsx scripts/test-env.ts",
+    "backup:restore": "tsx scripts/restore-backup.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
@@ -16,6 +18,7 @@
     "tsx": "^4.23.16"
   },
   "dependencies": {
+    "@fastify/compress": "^9.4.3",
     "@fastify/cors": "^11.4.3",
     "@fastify/static": "^11.0.0",
     "exceljs": "^4.4.0",

@@ -14,10 +14,13 @@
     "dev:admin": "npm run dev -w @mrp/admin",
     "dev:server": "npm run dev -w @mrp/server",
     "typecheck": "tsc --noEmit -p apps/customer && tsc --noEmit -p apps/partner && tsc --noEmit -p apps/driver && tsc --noEmit -p apps/admin && tsc --noEmit -p apps/server",
-    "build": "npm run build -w @mrp/customer && npm run build -w @mrp/partner && npm run build -w @mrp/driver && npm run build -w @mrp/admin",
+    "build": "node scripts/build.mjs",
     "start": "npm run start -w @mrp/server",
     "test": "npm test -w @mrp/server",
-    "admin:create": "npm run admin:create -w @mrp/server --"
+    "admin:create": "npm run admin:create -w @mrp/server --",
+    "demo": "npm run test:env -w @mrp/server --",
+    "setup": "npm install && npm run build",
+    "backup:restore": "npm run backup:restore -w @mrp/server --"
   },
   "dependencies": {
     "lucide-react": "0.469.0",

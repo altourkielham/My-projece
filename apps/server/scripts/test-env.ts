@@ -14,7 +14,8 @@ if (!get("SELECT 1 FROM users WHERE id = 'test_admin'")) {
   const h = { a: await hashPassword(PASS.admin), s: await hashPassword(PASS.store), d: await hashPassword(PASS.driver), c: await hashPassword(PASS.customer) };
   tx(() => {
     run("INSERT INTO users (id, role, email, password_hash, name, is_super, created_at) VALUES ('test_admin','admin','admin@buraq.test',?,'المالك',1,?)", h.a, now);
-    run("INSERT INTO users (id, role, phone, password_hash, name, partner_id, created_at) VALUES ('test_store','owner','+963933000001',?,'صاحب مايسترو','rest_maestro',?)", h.s, now); run("UPDATE partners SET owner_user_id = 'test_store' WHERE id = 'rest_maestro'");
+    run("INSERT INTO users (id, role, phone, password_hash, name, partner_id, created_at) VALUES ('test_store','owner','+963933000001',?,'صاحب مايسترو','rest_maestro',?)", h.s, now); run("UPDATE partners SET owner_user_id = 'test_store' WHERE id = 'rest_maestro'"); run("UPDATE partners SET hours = ? WHERE id = 'rest_maestro'", JSON.stringify(Array.from({ length: 7 }, () => ({ open: true, from: '00:00', to: '23:59' })))); // the test store is always open
+   
     run("INSERT INTO users (id, role, phone, password_hash, name, created_at) VALUES ('test_driver','driver','+963933000002',?,'سائق تجريبي',?)", h.d, now); run("INSERT INTO drivers (user_id, vehicle) VALUES ('test_driver','دراجة نارية')");
     run("INSERT INTO users (id, role, email, phone, password_hash, name, created_at) VALUES ('test_customer','customer','zaboun@buraq.test','+963933000003',?,'زبون تجريبي',?)", h.c, now);
   });

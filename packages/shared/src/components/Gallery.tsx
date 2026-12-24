@@ -1,4 +1,4 @@
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Package } from 'lucide-react';
 import { useRef, useState } from 'react';
 import { Modal } from './ui';
 import type { Product } from '../types';
@@ -12,7 +12,7 @@ export function Gallery({ pics, height = 230 }: { pics: Pic[]; height?: number }
   const [i, setI] = useState(0); const [drag, setDrag] = useState(0); const [full, setFull] = useState(false);
   const start = useRef<number | null>(null); const moved = useRef(false);
   const n = pics.length;
-  if (!n) return <div className="ph" style={{ height, borderRadius: 18 }}><span style={{ fontSize: '2rem' }}>🍽️</span></div>;
+  if (!n) return <div className="ph" style={{ height, borderRadius: 18 }}><Package size={34} aria-hidden /></div>;
   const go = (k: number) => setI(Math.max(0, Math.min(n - 1, k)));
   const up = () => { if (start.current == null) return; if (drag > 40) go(i + 1); else if (drag < -40) go(i - 1); start.current = null; setDrag(0); }; // RTL: next is on the left
   return (

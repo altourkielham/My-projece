@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Minus, Plus } from 'lucide-react';
+import { Minus, Plus, Package } from 'lucide-react';
 import { img } from '../client';
 import { KIND_TEXT, flyToCart, lineUnit, sizePrice } from '../utils';
 import type { CartLine, Product, VendorKind } from '../types';
@@ -7,7 +7,7 @@ import { Modal, useMoney, useToast } from './ui';
 import { Gallery, picsOf } from './Gallery';
 
 export function ProductImage({ p, className = 'img' }: { p: Product; className?: string }) {
-  return p.image ? <img className={className} src={img(p.image)} alt={p.name} loading="lazy" /> : <div className={`${className} ph`}><span style={{ fontSize: '1.6rem' }}>🍽️</span></div>;
+  return p.image ? <img className={className} src={img(p.image)} alt={p.name} loading="lazy" /> : <div className={`${className} ph`}><Package size={28} aria-hidden /></div>;
 }
 
 export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: Product; kind: VendorKind; onAdd: (l: Omit<CartLine, 'key'>) => boolean; onClose: () => void; edit?: CartLine; disabled?: boolean }) {

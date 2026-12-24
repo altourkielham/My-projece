@@ -15,11 +15,11 @@
     "dev:server": "npm run dev -w @mrp/server",
     "typecheck": "tsc --noEmit -p apps/customer && tsc --noEmit -p apps/partner && tsc --noEmit -p apps/driver && tsc --noEmit -p apps/admin && tsc --noEmit -p apps/server",
     "build": "node scripts/build.mjs",
-    "start": "npm run start -w @mrp/server",
+    "start": "node scripts/check-node.mjs && npm run start -w @mrp/server",
     "test": "npm test -w @mrp/server",
     "admin:create": "npm run admin:create -w @mrp/server --",
-    "demo": "npm run test:env -w @mrp/server --",
-    "setup": "npm install && npm run build",
+    "demo": "node scripts/check-node.mjs && npm run test:env -w @mrp/server --",
+    "setup": "node scripts/check-node.mjs && npm install && npm run build",
     "backup:restore": "npm run backup:restore -w @mrp/server --"
   },
   "dependencies": {
@@ -34,5 +34,8 @@
     "@vitejs/plugin-react": "4.3.4",
     "typescript": "5.6.3",
     "vite": "5.4.11"
+  },
+  "engines": {
+    "node": ">=22.13"
   }
 }

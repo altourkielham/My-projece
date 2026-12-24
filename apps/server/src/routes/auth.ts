@@ -9,6 +9,7 @@ import { bad, conflict, HttpError, isEmail, normalizePhone, now, sha256, uid } f
 import { randomBytes } from 'node:crypto';
 import { emit } from '../realtime.ts';
 
+const APP_NAME: Record<string, string> = { customer: 'الزبون', partner: 'المتجر', driver: 'السائق', admin: 'المدير' };
 const device = (req: FastifyRequest) => String(req.headers['user-agent'] || '').slice(0, 120);
 const appOf = (req: FastifyRequest, body?: any) => String(body?.app || req.headers['x-app'] || 'customer');
 
@@ -28,7 +29,7 @@ function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: st
   if (guestToken && u.role === 'customer') { const g = authenticateToken(guestToken); if (g?.isGuest) mergeGuest(g.id, u.id); }
   const s = createSession(u.id, app, device(req), req.ip);
   run('UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?', now(), now(), u.id);
-  audit(actorOf(u, req.ip), { action: 'auth.login', entity: 'user', entityId: u.id, detail: app });
+  audit(actorOf(u, req.ip), { action: 'auth.login', entity: 'user', entityId: u.id, detail: `تطبيق ${APP_NAME[app] ?? app}` });
   emit({ type: 'auth.login', userId: u.id, partnerId: u.partnerId, payload: { role: u.role, name: u.name, app } });
   return { ok: true, token: s.token, user: publicUser(toAuthUser(get('SELECT * FROM users WHERE id = ?', u.id))), ...extra };
 }
@@ -55,7 +56,7 @@ export function registerAuth(app: FastifyInstance) {
     const b = z.object({ identifier: z.string().min(3), password: z.string().min(1), app: z.string().optional(), totp: z.string().optional(), guestToken: z.string().optional() }).parse(req.body);
     const appName = appOf(req, b); const row = findUserByIdentifier(b.identifier.trim(), APP_ROLE[appName] ?? 'customer'); const lock = passwordLock(row, b.identifier, req.ip); lock.check();
     const ok = await verifyPassword(b.password, row?.password_hash ?? null);
-    if (!row || !ok) { lock.fail(); audit(actorOf(null, req.ip), { action: 'auth.login_failed', entity: 'user', entityId: row?.id ?? '', result: 'denied', detail: appName }); throw new HttpError(401, 'BAD_CREDENTIALS', 'بيانات الدخول غير صحيحة'); }
+    if (!row || !ok) { lock.fail(); audit(actorOf(null, req.ip), { action: 'auth.login_failed', entity: 'user', entityId: row?.id ?? '', result: 'denied', detail: `تطبيق ${APP_NAME[appName] ?? appName}: ${row ? `حساب ${row.name || 'بلا اسم'}` : 'حساب غير موجود'}` }); /* never the typed text: people sometimes type a password there */ throw new HttpError(401, 'BAD_CREDENTIALS', 'بيانات الدخول غير صحيحة'); }
     if (row.status !== 'active') throw new HttpError(403, row.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', row.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
     if (row.totp_enabled) {
       if (!b.totp) throw new HttpError(401, 'TOTP_REQUIRED', 'أدخل رمز المصادقة الثنائية');

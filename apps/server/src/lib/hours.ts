@@ -10,7 +10,7 @@ export function inSchedule(hours: DayHours[], holidays: string[], ts: number, tz
   const prevDate = localParts(ts - 86_400_000, tz).date;
   const ok = (h: DayHours | undefined, today: boolean) => {
     if (!h?.open) return false;
-    const a = toMin(h.from), b = toMin(h.to);
+    const a = toMin(h.from); let b = toMin(h.to); if (b === 1439) b = 1440; // 23:59 means until midnight
     if (a <= b) return today && minutes >= a && minutes < b;
     return today ? minutes >= a : minutes < b; // overnight: today's evening / yesterday's tail
   };

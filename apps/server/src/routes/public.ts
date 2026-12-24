@@ -55,9 +55,9 @@ export function registerPublic(app: FastifyInstance) {
   });
 
   app.get('/api/search', async (req) => {
-    const q = z.object({ q: z.string().min(1).max(60) }).parse(req.query); const like = `%${q.q}%`;
-    const partners = all<any>("SELECT * FROM partners WHERE status = 'active' AND (name LIKE ? OR description LIKE ?) LIMIT 20", like, like).map((r) => serializePartner(r));
-    const products = all<any>("SELECT p.*, pa.name AS partner_name FROM products p JOIN partners pa ON pa.id = p.partner_id WHERE pa.status = 'active' AND p.hidden = 0 AND (p.name LIKE ? OR p.description LIKE ? OR p.ingredients LIKE ?) ORDER BY p.name LIMIT 30", like, like, like).map((r) => ({ ...serializeProduct(r), partnerName: r.partner_name, from: basePrice(r) }));
+    const q = z.object({ q: z.string().min(1).max(60) }).parse(req.query); const like = `%${q.q}%`; const hidden = new Set(publishedConfig().hiddenPartnerIds);
+    const partners = all<any>("SELECT * FROM partners WHERE status = 'active' AND (name LIKE ? OR description LIKE ?) LIMIT 20", like, like).filter((r) => !hidden.has(r.id)).map((r) => serializePartner(r));
+    const products = all<any>("SELECT p.*, pa.name AS partner_name FROM products p JOIN partners pa ON pa.id = p.partner_id WHERE pa.status = 'active' AND p.hidden = 0 AND (p.name LIKE ? OR p.description LIKE ? OR p.ingredients LIKE ?) ORDER BY p.name LIMIT 30", like, like, like).filter((r) => !hidden.has(r.partner_id)).map((r) => ({ ...serializeProduct(r), partnerName: r.partner_name, from: basePrice(r) }));
     return { ok: true, partners, products };
   });
 

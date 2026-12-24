@@ -9,7 +9,7 @@ const cache = new Map<string, StatementSync>();
 
 export function openDb(path = config.dbPath) {
   db = new DatabaseSync(path);
-  db.exec('PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -64000;');
+  db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = ${process.env.BURAQ_SYNC === 'NORMAL' ? 'NORMAL' : 'FULL'}; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -64000;`); // FULL: a confirmed order survives a power cut
   db.exec(SCHEMA);
   cache.clear();
   return db;

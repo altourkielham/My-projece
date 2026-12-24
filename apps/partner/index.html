@@ -7,9 +7,11 @@
     <link rel="manifest" href="/manifest-partner.webmanifest" />
     <link rel="icon" href="/icon-192.png" /><link rel="apple-touch-icon" href="/icon-192.png" />
     <title>براق للشركاء</title>
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
     <style>body{margin:0;background:#faf6f2;font-family:Cairo,Tahoma,sans-serif}.boot{position:fixed;inset:0;display:grid;place-items:center;color:#7d6c61}@media(prefers-color-scheme:dark){body{background:#120d0a}}</style>
+    <script>
+      // weak connection or a brand-new release: if a file of the app fails to load, say so and try again instead of hanging
+      addEventListener('error', function (e) { var t = e.target; if (!t || (t.tagName !== 'SCRIPT' && t.tagName !== 'LINK')) return; var b = document.querySelector('.boot'); if (!b) return; b.textContent = 'الاتصال ضعيف، نعيد المحاولة…'; setTimeout(function () { location.reload(); }, 4000); }, true);
+    </script>
   </head>
   <body>
     <div id="root"><div class="boot">جارٍ فتح التطبيق…</div></div>

@@ -34,9 +34,12 @@ export function redact(v: unknown, depth = 0): unknown {
 }
 
 /** Local wall-clock parts in the platform time zone. */
+const fmts = new Map<string, Intl.DateTimeFormat>(); const partsMemo = new Map<string, { date: string; minutes: number; dow: number }>();
+/** Local date/minute/weekday. Building an Intl formatter is expensive, so it is kept, and results are remembered per minute. */
 export function localParts(ts: number, tz: string) {
-  const f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' });
+  const key = `${tz}|${Math.floor(ts / 60_000)}`; const hit = partsMemo.get(key); if (hit) return hit;
+  let f = fmts.get(tz); if (!f) fmts.set(tz, f = new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour12: false, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short' }));
   const p = Object.fromEntries(f.formatToParts(new Date(ts)).map((x) => [x.type, x.value]));
-  const dow = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday);
-  return { date: `${p.year}-${p.month}-${p.day}`, minutes: (Number(p.hour) % 24) * 60 + Number(p.minute), dow };
+  const r = { date: `${p.year}-${p.month}-${p.day}`, minutes: (Number(p.hour) % 24) * 60 + Number(p.minute), dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
+  if (partsMemo.size > 500) partsMemo.clear(); partsMemo.set(key, r); return r;
 }

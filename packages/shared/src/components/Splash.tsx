@@ -5,7 +5,7 @@ import { Logo } from './ui';
 import { Scooter } from './Deco';
 
 const FLAG = 'mrp.splash';
-const seen = () => { try { return sessionStorage.getItem(FLAG) === '1'; } catch { return false; } };
+const seen = () => { try { return new URLSearchParams(location.search).has('preview') || sessionStorage.getItem(FLAG) === '1'; } catch { return false; } };
 
 /** Branded launch animation: ripples, logo pop, words rise, scooter drives across, then the screen lifts away. Tap to skip. */
 export function Splash({ tagline }: { tagline: string }) {

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import compress from '@fastify/compress';
 import cors from '@fastify/cors';
@@ -51,16 +51,18 @@ export async function buildApp() {
 
 /** Serves the built apps from the same port: / (customer), /partner/, /driver/, /admin/. Unknown page addresses fall back to that app's index.html. */
 async function hostApps(app: any) {
-  const pages: [string, string][] = [];
+  const pages: [string, () => string][] = [];
   for (const name of ['partner', 'driver', 'admin', 'customer']) {
     const root = join(config.appsDir, name, 'dist'); if (!existsSync(join(root, 'index.html'))) continue; const prefix = name === 'customer' ? '/' : `/${name}/`;
-    await app.register(fastifyStatic, { root, prefix, decorateReply: false, index: false, wildcard: false, preCompressed: true, setHeaders: (reply: any, path: string) => { reply.header('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
-    pages.push([prefix, readFileSync(join(root, 'index.html'), 'utf8')]);
+    await app.register(fastifyStatic, { root, prefix, decorateReply: false, index: false, preCompressed: true, setHeaders: (reply: any, path: string) => { reply.header('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
+    const file = join(root, 'index.html'); let at = 0, html = ''; // re-read after a rebuild: a new release needs no restart
+    pages.push([prefix, () => { try { const m = statSync(file).mtimeMs; if (m !== at) { html = readFileSync(file, 'utf8'); at = m; } } catch { /* mid-build: keep the last good page */ } return html; }]);
+    app.get(prefix, (_: FastifyRequest, reply: FastifyReply) => reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(pages.find(([p]) => p === prefix)![1]()));
   }
   app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
     const path = req.url.split('?')[0]; const page = req.method === 'GET' && !/^\/(api|uploads|ws)(\/|$)/.test(path) && !/\.[a-z0-9]{2,12}$/i.test(path) ? pages.find(([p]) => `${path}/`.startsWith(p)) : undefined;
     if (!page) return reply.status(404).send({ ok: false, code: 'NOT_FOUND', message: 'غير موجود' });
-    return reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(page[1]);
+    return reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(page[1]());
   });
 }
 

@@ -4,13 +4,13 @@
   "version": "0.3.0",
   "type": "module",
   "scripts": {
-    "start": "tsx src/index.ts",
+    "start": "tsx --env-file-if-exists=../../.env src/index.ts",
     "dev": "tsx watch src/index.ts",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
     "seed:test": "tsx scripts/seed-test.ts",
-    "admin:create": "tsx scripts/create-admin.ts",
+    "admin:create": "tsx --env-file-if-exists=../../.env scripts/create-admin.ts",
     "test:env": "tsx scripts/test-env.ts",
-    "backup:restore": "tsx scripts/restore-backup.ts"
+    "backup:restore": "tsx --env-file-if-exists=../../.env scripts/restore-backup.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

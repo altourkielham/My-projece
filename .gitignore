@@ -5,3 +5,4 @@ test-output/
 *.db
 *.db-wal
 *.db-shm
+.env

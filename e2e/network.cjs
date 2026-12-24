@@ -15,7 +15,7 @@ const slow = ['g2', 'weak'].includes(prof) ? 90_000 : prof === 'loss' || prof ==
   const banner = async (p) => p.locator('.conn').first().isVisible().catch(() => false);
   try {
     let t = Date.now(); await C.to('/'); await C.locator('.bottom-nav').waitFor(); const cold = secs(t); await C.getByText('الأقسام').first().waitFor(); check(`${name}: أول فتح لتطبيق الزبون`, true, `${cold}، والمحتوى ${secs(t)}، ${Math.round(L.st.bytesDown / 1024)} KB`);
-    await wait(1500); const before = L.st.bytesDown; t = Date.now(); await C.reload({ waitUntil: 'domcontentloaded' }); await C.getByText('الأقسام').first().waitFor(); check(`${name}: الفتح الثاني`, true, `${secs(t)}، ${Math.round((L.st.bytesDown - before) / 1024)} KB`);
+    await C.waitForLoadState('networkidle', { timeout: 60_000 }).catch(() => {}); await wait(1500); /* a normal second visit, after the first one finished loading */ const before = L.st.bytesDown; t = Date.now(); await C.reload({ waitUntil: 'domcontentloaded' }); await C.getByText('الأقسام').first().waitFor(); check(`${name}: الفتح الثاني`, true, `${secs(t)}، ${Math.round((L.st.bytesDown - before) / 1024)} KB`);
     t = Date.now(); await Promise.all([enter(C, cPhone, 'Zaboun-Test-1'), enter(P, phone, 'Store-Test-1'), enter(D, dPhone, 'Driver-Test-1'), enter(M, lib.ID.admin, lib.PASS.admin)]); check(`${name}: دخول التطبيقات الأربعة`, true, secs(t));
     await P.getByText('مرحباً').waitFor(); await D.getByText('أنت خارج الدوام').waitFor(); await D.getByRole('switch', { name: 'متاح' }).click(); await D.getByText('أنت متاح للتوصيل').waitFor(); await cart(); const go = C.locator('[data-confirm]'); const placed = () => /\/orders\/.+/.test(C.url());
     if (CUT) {

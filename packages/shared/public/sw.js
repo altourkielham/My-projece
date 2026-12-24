@@ -1,10 +1,27 @@
 /* App shell cache: opens instantly and never shows a white page without internet. API calls are never cached here. */
-const V = 'buraq-shell-v1'; const SCOPE = new URL(self.registration.scope).pathname;
+const V = 'buraq-shell-v2', PICS = 'buraq-pics-v2', MAX_PICS = 200; const SCOPE = new URL(self.registration.scope).pathname;
+const OFFLINE = '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body dir=rtl style="font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h2>لا يوجد اتصال</h2><p>افتح التطبيق مرة واحدة مع الإنترنت ليعمل بعدها دونه.</p><button onclick="location.reload()" style="padding:10px 24px;font-size:16px">إعادة المحاولة</button></div>';
 self.addEventListener('install', () => self.skipWaiting());
-self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('buraq-') && k !== V && !k.includes(':')).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('buraq-') && k !== V && k !== PICS).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
+/** Saves the newest page; when a new release arrives, files of the old one are dropped. */
+async function keepShell(r) {
+  const c = await caches.open(V); const old = await c.match(SCOPE); const html = await r.clone().text(); const changed = old && (await old.text()) !== html; await c.put(SCOPE, r);
+  if (changed) for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (p.startsWith(`${SCOPE}assets/`) && /\.(js|css)$/.test(p) && !html.includes(p)) await c.delete(k); }
+}
+async function page(e) {
+  const net = fetch(e.request).then((r) => { if (r.ok) e.waitUntil(keepShell(r.clone()).catch(() => {})); return r; }); const hit = await (await caches.open(V)).match(SCOPE);
+  if (!hit) return net.catch(() => new Response(OFFLINE, { headers: { 'content-type': 'text/html; charset=utf-8' } }));
+  e.waitUntil(net.catch(() => {})); // weak link: after a moment show the saved page, the fresh one is stored for next time
+  return Promise.race([net.then((r) => (r.ok ? r : hit)), new Promise((ok) => setTimeout(ok, 1200, hit))]).catch(() => hit);
+}
+async function file(e, name) {
+  const c = await caches.open(name); const hit = await c.match(e.request); if (hit) return hit; const r = await fetch(e.request);
+  if (r.status === 200) { const copy = r.clone(); e.waitUntil((async () => { await c.put(e.request, copy); if (name === PICS) { const ks = await c.keys(); for (const k of ks.slice(0, Math.max(0, ks.length - MAX_PICS))) await c.delete(k); } })().catch(() => {})); }
+  return r;
+}
 self.addEventListener('fetch', (e) => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.pathname.startsWith('/api') || u.pathname === '/ws') return;
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api') || u.pathname === '/ws' || e.request.headers.has('range')) return;
   if (SCOPE === '/' && /^\/(admin|partner|driver)(\/|$)/.test(u.pathname)) return; // the other apps have their own shell
-  if (e.request.mode === 'navigate') { e.respondWith(fetch(e.request).then((r) => { if (r.ok) caches.open(V).then((c) => c.put(SCOPE, r.clone())).catch(() => {}); return r.clone(); }).catch(() => caches.open(V).then((c) => c.match(SCOPE)).then((r) => r || new Response('<!doctype html><meta charset=utf-8><body dir=rtl style="font-family:sans-serif;padding:40px;text-align:center"><h2>لا يوجد اتصال</h2><p>افتح التطبيق مرة واحدة مع الإنترنت أولاً.</p>', { headers: { 'content-type': 'text/html' } })))); return; }
-  if (u.origin === location.origin || u.host.endsWith('gstatic.com') || u.host.endsWith('googleapis.com')) e.respondWith(caches.open(V).then(async (c) => { const hit = await c.match(e.request); if (hit) return hit; const r = await fetch(e.request); if (r.ok) c.put(e.request, r.clone()); return r; }));
+  if (e.request.mode === 'navigate') return e.respondWith(page(e));
+  e.respondWith(file(e, u.pathname.startsWith('/uploads/') || /\.(jpe?g|webp|png)$/.test(u.pathname) ? PICS : V));
 });

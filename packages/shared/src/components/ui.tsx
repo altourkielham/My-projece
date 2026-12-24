@@ -1,4 +1,4 @@
-import { Component, createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Children, cloneElement, Component, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Camera, ChevronDown, ChevronUp, GripVertical, Star, WifiOff, X } from 'lucide-react';
 import { fileToDataUrl, STATUS_LABEL, STATUS_TONE } from '../utils';
 import { img, uploadImage, useConfig, useConnection } from '../client';
@@ -45,7 +45,9 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
 }
 
 export function Field({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) {
-  return <div className="field"><label>{label}</label>{children}{hint && <span className="hint">{hint}</span>}</div>;
+  const auto = useId(); let id = ''; // the label belongs to the first real input, so tapping it focuses the field and screen readers name it
+  const kids = Children.map(children, (c) => { if (id || !isValidElement(c) || !['input', 'select', 'textarea'].includes(c.type as string)) return c; id = (c as ReactElement<any>).props.id || auto; return cloneElement(c as ReactElement<any>, { id }); });
+  return <div className="field"><label htmlFor={id || undefined}>{label}</label>{kids}{hint && <span className="hint">{hint}</span>}</div>;
 }
 
 export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {

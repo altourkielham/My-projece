@@ -8,7 +8,6 @@ async function open(browser, app, opt = {}) {
   const phone = opt.phone ?? app !== 'admin'; const ctx = await browser.newContext({ viewport: opt.viewport ?? (phone ? { width: 390, height: 844 } : { width: 1366, height: 860 }), deviceScaleFactor: opt.dpr ?? 1, locale: 'ar', isMobile: phone, hasTouch: phone, serviceWorkers: opt.sw ? 'allow' : 'block', geolocation: { latitude: 33.51, longitude: 36.28 }, permissions: ['geolocation'] });
   const p = await ctx.newPage(); p.setDefaultTimeout(12000); p.base = app === 'customer' ? URL_ : `${URL_}/${app}`; p.on('dialog', (d) => d.accept());
   p.on('pageerror', (e) => problems.push(`${app}: ${e.message}`)); p.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|WebSocket|fonts\.g|ERR_/.test(m.text())) problems.push(`${app}: ${m.text().slice(0, 300)}`); }); p.on('response', (r) => { if (r.status() >= 500 && r.url().startsWith(URL_)) problems.push(`${app}: HTTP ${r.status()} ${r.url()}`); });
-  await p.route(/fonts\.(googleapis|gstatic)\.com/, (r) => r.abort());
   p.to = (u) => p.goto(p.base + u, { waitUntil: 'domcontentloaded' }); p.shot = (n) => p.screenshot({ path: path.join(OUT, `${n}.png`) }); p.toast = (t) => p.locator('.toast', { hasText: t }).first().waitFor({ timeout: 8000 });
   if (app === 'customer' && !opt.splash) await p.addInitScript(() => { try { sessionStorage.setItem('mrp.splash', '1'); } catch {} });
   return p;

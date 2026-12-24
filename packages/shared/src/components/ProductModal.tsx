@@ -65,7 +65,7 @@ export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: P
           })}
         </div>
       ))}
-      <div className="field" style={{ marginTop: 12 }}><label>ملاحظات خاصة</label><textarea className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: بدون بصل" /></div>
+      <div className="field" style={{ marginTop: 12 }}><label htmlFor="p-note">ملاحظات خاصة</label><textarea id="p-note" className="input" value={note} onChange={(e) => setNote(e.target.value)} placeholder="مثال: بدون بصل" /></div>
       <div className="sticky-bar row">
         <div className="qty"><button onClick={() => setQty((q) => Math.max(1, q - 1))} aria-label="إنقاص"><Minus size={16} /></button><b>{qty}</b><button onClick={() => setQty((q) => Math.min(maxQty, q + 1))} aria-label="زيادة"><Plus size={16} /></button></div>
         <button className="btn grow" onClick={(e) => add(e.currentTarget)} disabled={disabled}>{disabled ? 'غير متاح الآن' : `${edit ? 'تحديث' : 'أضف'} • ${money(unit * qty)}`}</button>

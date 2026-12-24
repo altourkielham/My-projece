@@ -1,4 +1,4 @@
-import { BarChart3, Bell, Clock, FolderTree, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Package, Receipt, Settings, Shield, Sparkles, Sun, Tag, Volume2, VolumeX, Wallet } from 'lucide-react';
+import { BarChart3, Bell, Clock, FolderTree, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Package, Receipt, Settings, Shield, Sparkles, Sun, Tag, Volume2, VolumeX, Wallet, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { logout, storage, useQuery, useText } from '@shared/client';
@@ -36,7 +36,7 @@ export default function OwnerLayout({ theme }: { theme: { theme: string; toggle:
             <button className="icon-btn" onClick={theme.toggle} aria-label="تبديل الوضع">{theme.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button><button className="icon-btn" onClick={() => nav('/orders')} aria-label="الطلبات الجديدة"><Bell size={20} />{newCount > 0 && <span className="dot">{newCount}</span>}</button></div>
           <div className="pbody page">{notice && <div className="card notice">{notice}</div>}{r.status === 'suspended' && <div className="card notice">نشاطك معلّق من الإدارة ولا يظهر للزبائن.</div>}<Outlet /></div>
         </div>
-        {banner && newCount > 0 && <button className="alert-banner" onClick={() => { setBanner(false); nav('/orders'); }}><Bell size={24} />طلب جديد بانتظار قبولك ({newCount}) — اضغط للعرض</button>}
+        {banner && newCount > 0 && <div className="alert-banner" role="alert"><button className="go" onClick={() => { setBanner(false); nav('/orders'); }}><Bell size={24} />طلب جديد بانتظار قبولك ({newCount}) — اضغط للعرض</button><button className="hide" aria-label="إخفاء التنبيه" onClick={() => setBanner(false)}><X size={20} /></button></div>}
       </div>
     </MeCtx.Provider>
   );

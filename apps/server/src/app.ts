@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import cors from '@fastify/cors';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
@@ -39,10 +41,25 @@ export async function buildApp() {
     audit(actorOf(req.user, req.ip), { action: 'system.error', entity: 'route', entityId: `${req.method} ${req.url.split('?')[0]}`, result: 'error', detail: String(err?.message ?? err).slice(0, 200) });
     return reply.status(500).send({ ok: false, code: 'INTERNAL', message: 'حدث خطأ في الخادم' });
   });
-  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ ok: false, code: 'NOT_FOUND' }));
+  await hostApps(app);
 
   registerAuth(app); registerPublic(app); registerCustomer(app); registerPartner(app); registerAdmin(app); registerAdminOps(app); registerDriver(app);
   return app;
+}
+
+/** Serves the built apps from the same port: / (customer), /partner/, /driver/, /admin/. Unknown page addresses fall back to that app's index.html. */
+async function hostApps(app: any) {
+  const pages: [string, string][] = [];
+  for (const name of ['partner', 'driver', 'admin', 'customer']) {
+    const root = join(config.appsDir, name, 'dist'); if (!existsSync(join(root, 'index.html'))) continue; const prefix = name === 'customer' ? '/' : `/${name}/`;
+    await app.register(fastifyStatic, { root, prefix, decorateReply: false, index: false, wildcard: false, setHeaders: (res: any, path: string) => { res.setHeader('cache-control', /[\\/]assets[\\/]/.test(path) ? 'public, max-age=31536000, immutable' : 'no-cache'); } });
+    pages.push([prefix, readFileSync(join(root, 'index.html'), 'utf8')]);
+  }
+  app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
+    const path = req.url.split('?')[0]; const page = req.method === 'GET' && !/^\/(api|uploads|ws)(\/|$)/.test(path) && !/\.[a-z0-9]{2,12}$/i.test(path) ? pages.find(([p]) => `${path}/`.startsWith(p)) : undefined;
+    if (!page) return reply.status(404).send({ ok: false, code: 'NOT_FOUND', message: 'غير موجود' });
+    return reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(page[1]);
+  });
 }
 
 // ---- guards ----

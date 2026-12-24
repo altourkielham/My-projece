@@ -355,3 +355,10 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .preview-bar { background: #5b2d8c; color: #fff; text-align: center; font-weight: 700; font-size: .85rem; padding: 6px; } .outbox { position: fixed; z-index: 120; inset-inline: 12px; bottom: 104px; max-width: 520px; margin: auto; border-color: var(--warn); }
 .track { margin-top: 14px; position: relative; padding-top: 46px; } .track-line { height: 5px; border-radius: 9px; background: var(--surface2); overflow: hidden; } .track-line i { display: block; height: 100%; background: var(--brand); transition: width .8s; } .track-bike { position: absolute; top: 0; width: 64px; transition: inset-inline-start 1s cubic-bezier(.4,0,.2,1); transform: scaleX(-1); } .track-bike svg { width: 64px; height: auto; display: block; } .track-bike.done .wheel, .track-bike.done .rider { animation: none; } .track-lbl { margin-top: 4px; }
 .side-btn { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 0; background: none; color: #d8c6ba; font-weight: 600; font-size: .93rem; } button.alert-banner { border: 0; width: 100%; font: inherit; font-weight: 800; }
+.duty.on { border-color: var(--ok); background: color-mix(in srgb, var(--ok) 9%, var(--surface)); }
+.filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; margin-bottom: 14px; }
+.feed { max-height: 560px; overflow-y: auto; } .feed > .row { padding: 9px 0; border-bottom: 1px solid var(--border); align-items: flex-start; }
+.json { background: var(--surface2); border-radius: 12px; padding: 10px; font-size: .78rem; overflow: auto; max-height: 300px; margin: 0; direction: ltr; text-align: left; white-space: pre-wrap; word-break: break-word; }
+.phone-frame { width: 100%; max-width: 390px; height: 720px; border: 8px solid #17100c; border-radius: 34px; background: #fff; display: block; margin: 0 auto; }
+.pub-bar { position: sticky; top: 64px; z-index: 15; border-color: var(--warn); margin-bottom: 14px; }
+.sub-row { margin-inline-start: 22px; }

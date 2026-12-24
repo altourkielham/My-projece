@@ -1,7 +1,8 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const here = dirname(new URL(import.meta.url).pathname);
+const here = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(here, '..');
 
 /** All settings come from environment variables so the same code runs for production and the isolated test database. */
@@ -11,6 +12,7 @@ export const config = {
   dbPath: process.env.BURAQ_DB || resolve(ROOT, 'data/buraq.db'),
   uploadsDir: process.env.BURAQ_UPLOADS || resolve(ROOT, 'data/uploads'),
   backupsDir: process.env.BURAQ_BACKUPS || resolve(ROOT, 'data/backups'),
+  appsDir: process.env.BURAQ_APPS || resolve(ROOT, '..'),
   env: process.env.NODE_ENV || 'development',
   timezone: process.env.BURAQ_TZ || 'Asia/Damascus',
   /** Dev-only helpers (OTP/e-mail outbox readable over HTTP). NEVER enable in production. */

@@ -1,7 +1,7 @@
 import { BarChart3, Bell, Clock, FolderTree, LayoutDashboard, LogOut, Menu, MessageCircle, Moon, Package, Receipt, Settings, Shield, Sparkles, Sun, Tag, Volume2, VolumeX, Wallet } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { logout, storage, useQuery } from '@shared/client';
+import { logout, storage, useQuery, useText } from '@shared/client';
 import { Logo, QueryState } from '@shared/components/ui';
 import { brandStyle } from '@shared/theme';
 import type { Order } from '@shared/types';
@@ -9,7 +9,7 @@ import { closedText, playAlert, unlockAudio } from '@shared/utils';
 import { MeCtx, type Me } from '../ctx';
 
 export default function OwnerLayout({ theme }: { theme: { theme: string; toggle: () => void } }) {
-  const nav = useNavigate(); const [open, setOpen] = useState(false); const [sound, setSound] = useState(() => storage.get('sound', true)); const [banner, setBanner] = useState(false);
+  const nav = useNavigate(); const notice = useText()('partner.notice', ''); const [open, setOpen] = useState(false); const [sound, setSound] = useState(() => storage.get('sound', true)); const [banner, setBanner] = useState(false);
   const q = useQuery<Me>('/api/partner/me', { on: ['public.catalog'] }); const nq = useQuery<{ orders: Order[] }>('/api/partner/orders?status=new&limit=50', { on: ['order.'], poll: 30_000 });
   const newCount = nq.data?.orders.length ?? 0; const prev = useRef<number | null>(null);
   useEffect(() => { const h = () => unlockAudio(); window.addEventListener('pointerdown', h, { once: true }); return () => window.removeEventListener('pointerdown', h); }, []);
@@ -34,7 +34,7 @@ export default function OwnerLayout({ theme }: { theme: { theme: string; toggle:
           <div className="ptop"><button className="icon-btn burger" onClick={() => setOpen(true)} aria-label="القائمة"><Menu size={20} /></button><b className="grow ellipsis">{r.name}</b><span className={`badge ${r.isOpen ? 'ok' : 'bad'}`}>{r.isOpen ? 'مفتوح' : closedText(r)}</span>
             <button className="icon-btn" onClick={() => { const v = !sound; setSound(v); storage.set('sound', v); if (v) { unlockAudio(); playAlert(1); if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission(); } }} aria-label={sound ? 'كتم صوت التنبيه' : 'تشغيل صوت التنبيه'}>{sound ? <Volume2 size={20} /> : <VolumeX size={20} />}</button>
             <button className="icon-btn" onClick={theme.toggle} aria-label="تبديل الوضع">{theme.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button><button className="icon-btn" onClick={() => nav('/orders')} aria-label="الطلبات الجديدة"><Bell size={20} />{newCount > 0 && <span className="dot">{newCount}</span>}</button></div>
-          <div className="pbody page">{r.status === 'suspended' && <div className="card notice">نشاطك معلّق من الإدارة ولا يظهر للزبائن.</div>}<Outlet /></div>
+          <div className="pbody page">{notice && <div className="card notice">{notice}</div>}{r.status === 'suspended' && <div className="card notice">نشاطك معلّق من الإدارة ولا يظهر للزبائن.</div>}<Outlet /></div>
         </div>
         {banner && newCount > 0 && <button className="alert-banner" onClick={() => { setBanner(false); nav('/orders'); }}><Bell size={24} />طلب جديد بانتظار قبولك ({newCount}) — اضغط للعرض</button>}
       </div>

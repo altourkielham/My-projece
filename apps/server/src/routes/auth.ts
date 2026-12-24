@@ -143,6 +143,7 @@ export function registerAuth(app: FastifyInstance) {
 
   // --- two-factor (admins) ---
   app.post('/api/auth/2fa/setup', { preHandler: needAuth('admin') }, async (req) => {
+    if (get<any>('SELECT totp_enabled FROM users WHERE id = ?', req.user!.id)?.totp_enabled) throw bad('TOTP_ENABLED', 'المصادقة الثنائية مفعّلة. أوقفها بكلمة المرور أولاً'); // a stolen session must not switch it off
     const secret = newTotpSecret(); run('UPDATE users SET totp_secret = ?, totp_enabled = 0 WHERE id = ?', secret, req.user!.id);
     return { ok: true, secret, otpauth: `otpauth://totp/Buraq:${encodeURIComponent(req.user!.email || req.user!.id)}?secret=${secret}&issuer=Buraq` };
   });

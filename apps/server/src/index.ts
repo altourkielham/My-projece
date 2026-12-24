@@ -1,3 +1,5 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
 import { config } from './config.ts';
 import { closeDb, openDb, run } from './db.ts';
@@ -21,7 +23,7 @@ export async function start(port = config.port) {
   const stop = async () => { clearInterval(daily); clearInterval(purge); closeRealtime(); await app.close(); closeDb(); };
   return { app, stop };
 }
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()!)) {
+if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   const s = await start();
   console.log(`BURAQ server on http://localhost:${config.port} — db: ${config.dbPath}${config.devOutbox ? ' — DEV OUTBOX ON (test only)' : ''}`);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { s.stop().then(() => process.exit(0)); });

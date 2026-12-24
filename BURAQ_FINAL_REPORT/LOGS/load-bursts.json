@@ -1,0 +1,82 @@
+{
+ "part": "bursts",
+ "results": [
+  {
+   "test": "10 طلب في اللحظة نفسها",
+   "sent": 10,
+   "ok": 10,
+   "failed": 0,
+   "lost": 0,
+   "dup": 0,
+   "avgMs": 19,
+   "p95": 33.5,
+   "p99": 33.5,
+   "perSec": 286,
+   "cpuPct": 86,
+   "rssMb": 151,
+   "errors": ""
+  },
+  {
+   "test": "50 طلب في اللحظة نفسها",
+   "sent": 50,
+   "ok": 50,
+   "failed": 0,
+   "lost": 0,
+   "dup": 0,
+   "avgMs": 97,
+   "p95": 167.7,
+   "p99": 173.5,
+   "perSec": 283,
+   "cpuPct": 79,
+   "rssMb": 154,
+   "errors": ""
+  },
+  {
+   "test": "100 طلب في اللحظة نفسها",
+   "sent": 100,
+   "ok": 100,
+   "failed": 0,
+   "lost": 0,
+   "dup": 0,
+   "avgMs": 140,
+   "p95": 237.1,
+   "p99": 247.4,
+   "perSec": 386,
+   "cpuPct": 85,
+   "rssMb": 159,
+   "errors": ""
+  },
+  {
+   "test": "500 طلب في اللحظة نفسها",
+   "sent": 500,
+   "ok": 500,
+   "failed": 0,
+   "lost": 0,
+   "dup": 0,
+   "avgMs": 736,
+   "p95": 1318.5,
+   "p99": 1343.2,
+   "perSec": 358,
+   "cpuPct": 95,
+   "rssMb": 176,
+   "errors": ""
+  },
+  {
+   "test": "1000 طلب في اللحظة نفسها",
+   "sent": 1000,
+   "ok": 1000,
+   "failed": 0,
+   "lost": 0,
+   "dup": 0,
+   "avgMs": 1392,
+   "p95": 2514.7,
+   "p99": 2651.3,
+   "perSec": 357,
+   "cpuPct": 82,
+   "rssMb": 185,
+   "errors": ""
+  }
+ ],
+ "races": [],
+ "serverErrors": 0
+}

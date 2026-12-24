@@ -1,5 +1,5 @@
 import { STATUS_LABEL } from '@shared/utils';
-export const ROLE: Record<string, string> = { admin: 'مدير', owner: 'متجر', driver: 'سائق', customer: 'زبون', system: 'النظام', none: '' };
+export const ROLE: Record<string, string> = { admin: 'مدير', 'admin:super': 'المالك الرئيسي', owner: 'متجر', driver: 'سائق', customer: 'زبون', system: 'النظام', none: '' };
 export const who = (n?: string) => (!n ? '—' : n === 'anonymous' ? 'شخص غير مسجّل' : n);
 export const ACTION: Record<string, string> = {
   'order.create': 'طلب جديد', 'order.created': 'طلب جديد', 'order.status': 'تغيير حالة طلب', 'order.updated': 'تعديل طلب', 'order.edit': 'تعديل طلب', 'order.append': 'إضافة أصناف لطلب', 'order.assign': 'إسناد سائق', 'order.force_status': 'تغيير حالة بالقوة',

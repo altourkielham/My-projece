@@ -16,7 +16,7 @@ export default function Login({ app, subtitle }: LoginProps) {
   const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ id: '', pass: '', name: '', email: '', phone: '', code: '', totp: '', vehicle: '', token: '' }); const [sent, setSent] = useState(false); const [need2fa, setNeed2fa] = useState(false); const [test, setTest] = useState('');
   const on = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const guestToken = () => (currentUser()?.isGuest ? token() : undefined);
-  const enter = (r: Session) => { setSession(r.token, r.user); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = sp.get('next') || '/'; nav(next.startsWith('/') && !next.startsWith('//') ? next : '/', { replace: true }); };
+  const enter = (r: Session) => { setSession(r.token, r.user); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = sp.get('next') || '/'; nav(/^\/(?![/\\])/.test(next) ? next : '/', { replace: true }); };
   const go = (m: Mode) => { setMode(m); setSent(false); setTest(''); setNeed2fa(false); };
 
   const submit = (e: React.FormEvent) => {

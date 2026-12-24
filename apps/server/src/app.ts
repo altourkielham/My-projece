@@ -20,7 +20,7 @@ import { registerDriver } from './routes/driver.ts';
 declare module 'fastify' { interface FastifyRequest { user: AuthUser | null } }
 
 export async function buildApp() {
-  const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024, trustProxy: true, disableRequestLogging: true });
+  const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024, trustProxy: process.env.TRUST_PROXY || 'loopback' });
   await app.register(cors, { origin: config.corsOrigins.includes('*') ? true : config.corsOrigins, allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-preview-token', 'x-app'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] });
   await app.register(compress, { encodings: ['gzip'], threshold: 1024, zlibOptions: { level: 5 } }); // matters on 2G/3G
   await app.register(fastifyStatic, { root: config.uploadsDir, prefix: '/uploads/', decorateReply: false, maxAge: '7d', immutable: true });

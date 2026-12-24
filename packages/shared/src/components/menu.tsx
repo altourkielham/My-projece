@@ -1,17 +1,17 @@
 import { Copy, Eye, EyeOff, Pencil, Percent, Plus, Trash2, ArrowUp } from 'lucide-react';
 import { useState } from 'react';
-import { api, uploadImage } from '../client';
+import { api, trackUpload, uploadImage } from '../client';
 import type { Category, OptionGroup, Partner, Product, ProductImage as PImg, SizeOpt, VendorKind } from '../types';
 import { KIND_TEXT, basePrice, fileToDataUrl, uid } from '../utils';
 import { ProductImage } from './ProductModal';
-import { ConfirmButton, Empty, Field, ImageUpload, Modal, SortableList, Toggle, useAction, useMoney, useToast } from './ui';
+import { ConfirmButton, Empty, Field, ImageUpload, Modal, SaveButton, SortableList, Toggle, useAction, useMoney, useToast } from './ui';
 
 const num = (v: string) => (v === '' ? 0 : Math.max(0, Math.round(Number(v) || 0)));
 
 /** Endpoints for one partner's catalogue: the partner's own API, or the admin API for any partner. */
 export const catalogApi = (adminPartnerId?: string) => { const a = adminPartnerId; const root = a ? '/api/admin' : '/api/partner'; const under = a ? `/api/admin/partners/${a}` : '/api/partner'; return {
   create: (d: unknown) => api('POST', `${under}/products`, d), update: (id: string, d: object, v?: number) => api('PUT', `${root}/products/${id}`, { ...d, expectedUpdatedAt: v }), remove: (id: string) => api('DELETE', `${root}/products/${id}`), clone: (id: string) => api('POST', `${root}/products/${id}/clone`),
-  bulk: (d: object) => api('POST', `${root}/products/bulk-price`, a ? { ...d, partnerId: a } : d), reorder: (ids: string[]) => api('POST', `${root}/products/reorder`, { ids }), addCat: (name: string) => api('POST', `${under}/categories`, { name }), setCat: (id: string, d: object) => api('PUT', `${root}/categories/${id}`, d), delCat: (id: string) => api('DELETE', `${root}/categories/${id}`),
+  bulk: (d: object) => api('POST', `${root}/products/bulk-price`, a ? { ...d, partnerId: a } : d), reorder: (ids: string[]) => api('POST', `${root}/products/reorder`, { ids }), reorderCats: (ids: string[]) => api('POST', `${root}/categories/reorder`, { ids }), addCat: (name: string) => api('POST', `${under}/categories`, { name }), setCat: (id: string, d: object) => api('PUT', `${root}/categories/${id}`, d), delCat: (id: string) => api('DELETE', `${root}/categories/${id}`),
 }; };
 
 export function ProductEditor({ initial, partner, categories, onSave, onClose }: { initial: Product | null; partner: { id: string; kind: VendorKind }; categories: Category[]; onSave: (d: Record<string, unknown>, expectedUpdatedAt?: number) => Promise<unknown>; onClose: () => void }) {
@@ -20,6 +20,8 @@ export function ProductEditor({ initial, partner, categories, onSave, onClose }:
   const kt = KIND_TEXT[partner.kind];
   const [p, setP] = useState<Product>(initial || { id: '', partnerId: partner.id, categoryId: cats[0]?.id || null, name: '', image: '', gallery: [], description: '', ingredients: '', price: 0, discountPrice: null, sizes: [], optionGroups: [], stock: null, available: true, hidden: false, featured: false, order: 0 });
   const set = <K extends keyof Product>(k: K, v: Product[K]) => setP((x) => ({ ...x, [k]: v }));
+  const setGallery = (f: (g: PImg[]) => PImg[]) => setP((x) => ({ ...x, gallery: f(x.gallery || []) })); const [adding, setAdding] = useState('');
+  const addPhotos = (files: File[]) => trackUpload(async () => { for (const [i, f] of files.entries()) { setAdding(`جارٍ رفع ${i + 1} من ${files.length}…`); try { const src = await uploadImage(await fileToDataUrl(f)); setGallery((g) => [...g, { id: uid('img'), src, label: '' }]); } catch { toast(`تعذّر رفع «${f.name}»`, 'bad'); } } setAdding(''); });
   const setSize = (i: number, patch: Partial<SizeOpt>) => set('sizes', p.sizes.map((s, k) => (k === i ? { ...s, ...patch } : s)));
   const setGroup = (i: number, patch: Partial<OptionGroup>) => set('optionGroups', p.optionGroups.map((g, k) => (k === i ? { ...g, ...patch } : g)));
   const save = () => {
@@ -32,23 +34,26 @@ export function ProductEditor({ initial, partner, categories, onSave, onClose }:
     const price = p.sizes.length && !p.price ? Math.min(...p.sizes.map((s) => s.price)) : p.price;
     if (p.optionGroups.some((g) => !g.name.trim() || !g.options.length || g.options.some((o) => !o.name.trim()))) return toast('أكمل أسماء الإضافات وخياراتها', 'bad');
     const { id: _id, partnerId: _p, order, updatedAt, partnerName: _n, categoryName: _c, featured, ...data } = p; void _id; void _p; void _n; void _c; void order; void featured;
-    run(async () => { await onSave({ ...data, price, name: p.name.trim() }, updatedAt); onClose(); }, 'تم الحفظ');
+    // only what was really changed: a field left alone (such as the quantity, which orders lower meanwhile) must not be written back
+    const next: Record<string, unknown> = { ...data, price, name: p.name.trim() }; const patch = initial ? Object.fromEntries(Object.entries(next).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify((initial as unknown as Record<string, unknown>)[k]))) : next;
+    run(async () => { if (Object.keys(patch).length) await onSave(patch, updatedAt); onClose(); }, 'تم الحفظ');
   };
   return (
-    <Modal title={initial ? 'تعديل منتج' : 'إضافة منتج'} onClose={onClose} wide>
+    <Modal title={initial ? 'تعديل منتج' : 'إضافة منتج'} onClose={onClose} wide guard>
       <Field label="اسم المنتج"><input className="input" value={p.name} onChange={(e) => set('name', e.target.value)} placeholder="مثال: منتج جديد" /></Field>
       <Field label="صورة المنتج" hint="ارفع صورة عالية الدقة (تُضغط تلقائياً حتى 1000px)"><ImageUpload value={p.image} onChange={(v) => set('image', v)} ratio="16/9" enhance /></Field>
       <div className="card flat" style={{ marginBottom: 12 }}>
         <div className="row between"><b>صور إضافية للمنتج ({(p.gallery || []).length})</b>
-          <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Plus size={14} />إضافة صور<input type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = [...(e.target.files || [])]; e.target.value = ''; const add: PImg[] = []; for (const f of files) { try { add.push({ id: uid('img'), src: await uploadImage(await fileToDataUrl(f)), label: '' }); } catch { toast('تعذّر رفع صورة', 'bad'); } } set('gallery', [...(p.gallery || []), ...add]); }} /></label></div>
+          <label className="btn sm ghost" style={{ cursor: 'pointer' }}><Plus size={14} />إضافة صور<input type="file" accept="image/*" multiple hidden onChange={(e) => { const files = [...(e.target.files || [])]; e.target.value = ''; addPhotos(files); }} /></label></div>
+        {adding && <div className="small" role="status">{adding}</div>}
         <div className="hint">يراها العميل بالسحب داخل صفحة المنتج. مناسبة للواجهة العربية والإنكليزية للدواء، أو أكثر من زاوية للمنتج.</div>
         {(p.gallery || []).map((g, i) => (
           <div key={g.id} className="row" style={{ marginTop: 8, alignItems: 'flex-start' }}>
-            <div style={{ width: 84, flex: 'none' }}><ImageUpload value={g.src} onChange={(v) => set('gallery', (p.gallery || []).map((x, k) => (k === i ? { ...x, src: v } : x)).filter((x) => x.src))} ratio="1/1" enhance /></div>
-            <div className="grow"><input className="input" list="img-labels" placeholder="وصف الصورة (مثال: الواجهة العربية)" value={g.label} onChange={(e) => set('gallery', (p.gallery || []).map((x, k) => (k === i ? { ...x, label: e.target.value } : x)))} /></div>
+            <div style={{ width: 84, flex: 'none' }}><ImageUpload value={g.src} onChange={(v) => setGallery((a) => a.map((x) => (x.id === g.id ? { ...x, src: v } : x)).filter((x) => x.src))} ratio="1/1" enhance /></div>
+            <div className="grow"><input className="input" list="img-labels" placeholder="وصف الصورة (مثال: الواجهة العربية)" value={g.label} onChange={(e) => setGallery((a) => a.map((x) => (x.id === g.id ? { ...x, label: e.target.value } : x)))} /></div>
             <div className="col" style={{ gap: 4 }}>
-              <button className="icon-btn" aria-label="أعلى" onClick={() => { const a = [...(p.gallery || [])]; if (i > 0) { [a[i - 1], a[i]] = [a[i], a[i - 1]]; set('gallery', a); } }}><ArrowUp size={14} /></button>
-              <button className="icon-btn" aria-label="حذف" onClick={() => set('gallery', (p.gallery || []).filter((_, k) => k !== i))}><Trash2 size={14} /></button>
+              <button className="icon-btn" aria-label="أعلى" onClick={() => { if (i > 0) setGallery((g) => { const a = [...g]; [a[i - 1], a[i]] = [a[i], a[i - 1]]; return a; }); }}><ArrowUp size={14} /></button>
+              <button className="icon-btn" aria-label="حذف" onClick={() => setGallery((a) => a.filter((x) => x.id !== g.id))}><Trash2 size={14} /></button>
             </div>
           </div>))}
         <datalist id="img-labels"><option value="الواجهة العربية" /><option value="الواجهة الإنكليزية" /><option value="الخلف" /><option value="المكونات" /><option value="من الداخل" /></datalist>
@@ -66,7 +71,7 @@ export function ProductEditor({ initial, partner, categories, onSave, onClose }:
       <div className="card flat" style={{ marginBottom: 12 }}>
         <div className="row between"><b>{kt.sizes}</b><button className="btn sm ghost" onClick={() => set('sizes', [...p.sizes, { id: uid('s'), name: '', price: 0 }])}><Plus size={14} />حجم</button></div>
         {p.sizes.length === 0 && <div className="hint">بدون خيارات: يُستخدم السعر الأساسي. {kt.sizeHint}.</div>}
-        {p.sizes.map((s, i) => <div key={s.id} className="row" style={{ marginTop: 8 }}><input className="input" placeholder={`اسم ${kt.size}`} value={s.name} onChange={(e) => setSize(i, { name: e.target.value })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="السعر" value={s.price || ''} onChange={(e) => setSize(i, { price: num(e.target.value) })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="بعد الخصم" value={s.salePrice ?? ''} onChange={(e) => setSize(i, { salePrice: e.target.value === '' ? null : num(e.target.value) })} /><button className="icon-btn" onClick={() => set('sizes', p.sizes.filter((_, k) => k !== i))} aria-label="حذف"><Trash2 size={16} /></button></div>)}
+        {p.sizes.map((s, i) => <div key={s.id} className="row edit-row" style={{ marginTop: 8 }}><input className="input" placeholder={`اسم ${kt.size}`} value={s.name} onChange={(e) => setSize(i, { name: e.target.value })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="السعر" value={s.price || ''} onChange={(e) => setSize(i, { price: num(e.target.value) })} /><input className="input" style={{ maxWidth: 120 }} type="number" min={0} placeholder="بعد الخصم" value={s.salePrice ?? ''} onChange={(e) => setSize(i, { salePrice: e.target.value === '' ? null : num(e.target.value) })} /><button className="icon-btn" onClick={() => set('sizes', p.sizes.filter((_, k) => k !== i))} aria-label="حذف"><Trash2 size={16} /></button></div>)}
       </div>
 
       <div className="card flat" style={{ marginBottom: 12 }}>
@@ -79,7 +84,7 @@ export function ProductEditor({ initial, partner, categories, onSave, onClose }:
               <label className="row"><input type="checkbox" checked={g.required} onChange={(e) => setGroup(gi, { required: e.target.checked })} />إلزامي</label>
               <label className="row"><input type="checkbox" checked={g.multiple} onChange={(e) => setGroup(gi, { multiple: e.target.checked })} />اختيار متعدد</label>
             </div>
-            {g.options.map((o, oi) => <div key={o.id} className="row" style={{ marginBottom: 6 }}>
+            {g.options.map((o, oi) => <div key={o.id} className="row edit-row" style={{ marginBottom: 6 }}>
               <input className="input" placeholder="اسم الخيار" value={o.name} onChange={(e) => setGroup(gi, { options: g.options.map((x, k) => (k === oi ? { ...x, name: e.target.value } : x)) })} />
               <input className="input" style={{ maxWidth: 130 }} type="number" min={0} placeholder="0 = مجاني" value={o.price || ''} onChange={(e) => setGroup(gi, { options: g.options.map((x, k) => (k === oi ? { ...x, price: num(e.target.value) } : x)) })} />
               <button className="icon-btn" onClick={() => setGroup(gi, { options: g.options.filter((_, k) => k !== oi) })} aria-label="حذف الخيار"><Trash2 size={14} /></button></div>)}
@@ -90,7 +95,7 @@ export function ProductEditor({ initial, partner, categories, onSave, onClose }:
 
       <div className="row between" style={{ marginBottom: 8 }}><span>متوفرة للطلب</span><Toggle on={p.available} onChange={(v) => set('available', v)} label="متوفرة" /></div>
       <div className="row between" style={{ marginBottom: 14 }}><span>إخفاء مؤقت عن العملاء</span><Toggle on={p.hidden} onChange={(v) => set('hidden', v)} label="مخفية" /></div>
-      <button className="btn block" disabled={busy} onClick={save}>{busy ? 'جارٍ الحفظ…' : 'حفظ المنتج'}</button>
+      <SaveButton busy={busy} onClick={save}>حفظ المنتج</SaveButton>
     </Modal>
   );
 }
@@ -107,24 +112,25 @@ export function BulkPrice({ apply, categories, onClose }: { apply: (d: object) =
 }
 
 /** Products of one partner: add, edit, copy, hide, move, reorder, bulk prices, delete. */
-export function ProductsManager({ partner, menu, adminId, refresh, canDelete = true }: { partner: Partner; menu: { categories: Category[]; products: Product[] }; adminId?: string; refresh: () => void; canDelete?: boolean }) {
-  const c = catalogApi(adminId); const money = useMoney(); const { run } = useAction(); const [edit, setEdit] = useState<Product | 'new' | null>(null); const [cat, setCat] = useState('all'); const [q, setQ] = useState(''); const [bulk, setBulk] = useState(false);
+export function ProductsManager({ partner, menu, adminId, refresh, canDelete = true }: { partner: Partner; menu: { categories: Category[]; products: Product[] }; adminId?: string; refresh: () => unknown; canDelete?: boolean }) {
+  const c = catalogApi(adminId); const money = useMoney(); const { run, queue } = useAction(); const [edit, setEdit] = useState<Product | 'new' | null>(null); const [cat, setCat] = useState('all'); const [q, setQ] = useState(''); const [bulk, setBulk] = useState(false);
   const cats = menu.categories; const all = menu.products; const list = all.filter((p) => (cat === 'all' || (cat === 'none' ? !p.categoryId : p.categoryId === cat)) && (!q || p.name.includes(q)));
   const act = (fn: () => Promise<unknown>, ok?: string) => run(async () => { await fn(); refresh(); }, ok);
+  const flip = (fn: () => Promise<unknown>) => queue(async () => { await fn(); await refresh(); }); // switches and ordering: quick taps are all carried out
   return (
     <>
       <div className="row between wrap" style={{ marginBottom: 12 }}><h2>المنتجات ({all.length})</h2><div className="row wrap"><button className="btn ghost" onClick={() => setBulk(true)} disabled={!all.length}><Percent size={16} />أسعار جماعية</button><button className="btn" onClick={() => setEdit('new')}><Plus size={18} />إضافة منتج</button></div></div>
       <input className="input" style={{ marginBottom: 8 }} placeholder="ابحث في منتجاتك" aria-label="بحث في المنتجات" value={q} onChange={(e) => setQ(e.target.value)} />
       <div className="chips"><button className={`chip ${cat === 'all' ? 'on' : ''}`} onClick={() => setCat('all')}>الكل</button>{cats.map((x) => <button key={x.id} className={`chip ${cat === x.id ? 'on' : ''}`} onClick={() => setCat(x.id)}>{x.name}</button>)}{all.some((p) => !p.categoryId) && <button className={`chip ${cat === 'none' ? 'on' : ''}`} onClick={() => setCat('none')}>بلا قسم</button>}</div>
       {!list.length ? <Empty text={all.length ? 'لا نتائج' : 'لم تُضف منتجات بعد.'}><button className="btn" onClick={() => setEdit('new')}>إضافة منتج</button></Empty> :
-        <SortableList items={list} onChange={(n) => { const ids = new Set(n.map((x) => x.id)); let i = 0; act(() => c.reorder(all.map((x) => (ids.has(x.id) ? n[i++].id : x.id)))); }} render={(p) => (
+        <SortableList items={list} onChange={(n) => { const ids = new Set(n.map((x) => x.id)); let i = 0; return flip(() => c.reorder(all.map((x) => (ids.has(x.id) ? n[i++].id : x.id)))); }} render={(p) => (
           <div className="row wrap prod-row" style={{ opacity: p.hidden ? .6 : 1 }} data-product={p.id}>
             <ProductImage p={p} className="thumb" />
             <div className="grow" style={{ minWidth: 130 }}><b>{p.name}</b> {p.hidden && <span className="badge">مخفي</span>} {!p.available && <span className="badge bad">غير متوفر</span>} {p.gallery.length > 0 && <span className="badge info">{1 + p.gallery.length} صور</span>}
               <div className="muted small">{cats.find((x) => x.id === p.categoryId)?.name ?? 'بلا قسم'} • {p.sizes.length ? `${p.sizes.length} خيارات • ` : ''}{p.stock != null ? `الكمية ${p.stock}` : 'كمية مفتوحة'}</div><div className="price">{money(basePrice(p))}</div></div>
             <div className="row wrap" style={{ gap: 6 }}>
-              <Toggle on={p.available} onChange={(v) => act(() => c.update(p.id, { available: v }))} label={`توفر ${p.name}`} />
-              <button className="icon-btn" onClick={() => act(() => c.update(p.id, { hidden: !p.hidden }))} aria-label={p.hidden ? 'إظهار' : 'إخفاء'}>{p.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+              <Toggle on={p.available} onChange={(v) => flip(() => c.update(p.id, { available: v }))} label={`توفر ${p.name}`} />
+              <button className="icon-btn" onClick={() => flip(() => c.update(p.id, { hidden: !p.hidden }))} aria-label={p.hidden ? 'إظهار' : 'إخفاء'}>{p.hidden ? <EyeOff size={16} /> : <Eye size={16} />}</button>
               <button className="icon-btn" onClick={() => act(() => c.clone(p.id), 'نُسخ المنتج (مخفي)')} aria-label="نسخ"><Copy size={16} /></button>
               <button className="icon-btn" onClick={() => setEdit(p)} aria-label="تعديل"><Pencil size={16} /></button>
               {canDelete && <ConfirmButton className="icon-btn" label="حذف" message={`حذف «${p.name}»؟`} onConfirm={() => act(() => c.remove(p.id), 'حُذف المنتج')}><Trash2 size={16} /></ConfirmButton>}
@@ -136,16 +142,17 @@ export function ProductsManager({ partner, menu, adminId, refresh, canDelete = t
   );
 }
 
-export function CategoriesManager({ menu, adminId, refresh, canDelete = true }: { menu: { categories: Category[]; products: Product[] }; adminId?: string; refresh: () => void; canDelete?: boolean }) {
-  const c = catalogApi(adminId); const { run, busy } = useAction(); const [name, setName] = useState(''); const [ed, setEd] = useState<{ id: string; name: string } | null>(null);
+export function CategoriesManager({ menu, adminId, refresh, canDelete = true }: { menu: { categories: Category[]; products: Product[] }; adminId?: string; refresh: () => unknown; canDelete?: boolean }) {
+  const c = catalogApi(adminId); const { run, queue, busy } = useAction(); const [name, setName] = useState(''); const [ed, setEd] = useState<{ id: string; name: string } | null>(null);
   const act = (fn: () => Promise<unknown>, ok?: string) => run(async () => { await fn(); refresh(); }, ok);
+  const flip = (fn: () => Promise<unknown>) => queue(async () => { await fn(); await refresh(); });
   return (
     <>
       <form className="row" style={{ marginBottom: 14 }} onSubmit={(e) => { e.preventDefault(); if (name.trim()) act(() => c.addCat(name.trim()), 'أُضيف القسم').then(() => setName('')); }}><input id="new-cat" className="input" placeholder="اسم قسم جديد" value={name} onChange={(e) => setName(e.target.value)} /><button className="btn" disabled={busy}><Plus size={18} />إضافة</button></form>
       {!menu.categories.length && <Empty text="لا توجد أقسام" />}
-      <SortableList items={menu.categories} onChange={(n) => act(async () => { for (const [i, x] of n.entries()) if (menu.categories[i]?.id !== x.id) await c.setCat(x.id, { order: i }); })} render={(x) => (
+      <SortableList items={menu.categories} onChange={(n) => flip(() => c.reorderCats(n.map((x) => x.id)))} render={(x) => (
         <div className="row">{ed?.id === x.id ? <form className="grow" onSubmit={(e) => { e.preventDefault(); if (ed.name.trim()) act(() => c.setCat(x.id, { name: ed.name.trim() })).then(() => setEd(null)); }}><input className="input" autoFocus value={ed.name} onChange={(e) => setEd({ ...ed, name: e.target.value })} aria-label="اسم القسم" /></form> : <b className="grow">{x.name} <span className="muted small" style={{ whiteSpace: 'nowrap' }}>({menu.products.filter((p) => p.categoryId === x.id).length} منتج)</span></b>}
-          <Toggle on={x.visible} onChange={(v) => act(() => c.setCat(x.id, { visible: v }))} label={`إظهار ${x.name}`} /><button className="icon-btn" onClick={() => setEd({ id: x.id, name: x.name })} aria-label="تعديل"><Pencil size={16} /></button>
+          <Toggle on={x.visible} onChange={(v) => flip(() => c.setCat(x.id, { visible: v }))} label={`إظهار ${x.name}`} /><button className="icon-btn" onClick={() => setEd({ id: x.id, name: x.name })} aria-label="تعديل"><Pencil size={16} /></button>
           {canDelete && <ConfirmButton className="icon-btn" label="حذف" message="حذف القسم؟ تبقى منتجاته «بلا قسم» حتى تنقلها." onConfirm={() => act(() => c.delCat(x.id), 'حُذف القسم')}><Trash2 size={16} /></ConfirmButton>}</div>)} />
     </>
   );

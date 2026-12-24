@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { BrowserRouter } from 'react-router-dom';
 import { useConfig, useConfigSync } from './client';
+import { latin } from './utils';
 
 export function useTheme() {
   const [theme, setTheme] = useState<'light' | 'dark'>(() => {
@@ -30,6 +31,10 @@ export function useAppBoot(titleSuffix = '') {
   useConfigSync();
   const s = useConfig().settings;
   useEffect(() => { document.documentElement.lang = 'ar'; document.documentElement.dir = 'rtl'; }, []);
+  useEffect(() => { // an Arabic keyboard types ٥٠٠; number, phone and code fields need 500, and browsers silently refuse the former
+    const h = (e: InputEvent) => { const t = e.target as HTMLInputElement; if (!e.data || !/[٠-٩۰-۹٫]/.test(e.data) || t.tagName !== 'INPUT' || !(t.type === 'number' || t.type === 'tel' || /numeric|decimal/.test(t.inputMode)) || !e.cancelable) return; e.preventDefault(); document.execCommand('insertText', false, latin(e.data)); };
+    document.addEventListener('beforeinput', h); return () => document.removeEventListener('beforeinput', h);
+  }, []);
   useEffect(() => {
     const r = document.documentElement.style;
     r.setProperty('--brand', s.brandColor); r.setProperty('--brand-ink', inkFor(s.brandColor));

@@ -137,3 +137,14 @@ export function lineUnit(p: Product, l: { sizeId: string | null; optionIds: stri
   return { unit, sizeName: size?.name || '', opts };
 }
 export const mapsUrl = (lat: number | null | undefined, lng: number | null | undefined, text = '') => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lat != null && lng != null ? `${lat},${lng}` : text)}`;
+
+/** ٠-٩ and ۰-۹ to 0-9, the Arabic decimal sign and a comma to a point. */
+export const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٫,،]/g, '.');
+/** System notification. Android only allows it through the service worker, and a refusal must never break the screen. */
+export async function notify(title: string, body: string) {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const reg = await navigator.serviceWorker?.getRegistration(); if (reg?.active) return void (await reg.showNotification(title, { body, tag: 'buraq', dir: 'rtl', lang: 'ar' }));
+    new Notification(title, { body, dir: 'rtl', lang: 'ar' });
+  } catch { /* the sound and the on-screen banner still work */ }
+}

@@ -20,15 +20,28 @@ const session = store<{ token: string; user: User | null }>({ token: '', user: n
 export const useUser = () => useSyncExternalStore(session.sub, () => session.get().user);
 export const currentUser = () => session.get().user;
 export const token = () => session.get().token;
-export function setSession(tok: string, user: User | null) { if (user?.id !== session.get().user?.id) { cache.clear(); clearPersisted(); } session.set({ token: tok, user }); if (tok) storage.set('session', { token: tok, user }); else storage.del('session'); live.restart(); }
+export function setSession(tok: string, user: User | null) { const before = session.get().user; if (user?.id !== before?.id) { cache.clear(); clearPersisted(); sessionWatchers.forEach((f) => f(before, user)); } session.set({ token: tok, user }); if (tok) storage.set('session', { token: tok, user }); else storage.del('session'); live.restart(); }
 export const patchUser = (user: User) => { session.set({ ...session.get(), user }); storage.set('session', session.get()); };
-export async function logout(all = false) { try { await api('POST', all ? '/api/auth/logout-all' : '/api/auth/logout'); } catch { /* local sign-out still happens */ } setSession('', null); }
+const sessionWatchers = new Set<(before: User | null, after: User | null) => void>();
+/** Called when the signed-in person changes, here or in another tab. */
+export const onSession = (f: (before: User | null, after: User | null) => void) => { sessionWatchers.add(f); };
+/** Another tab changed something this tab keeps in memory. */
+export const onStorage = (key: string, f: () => void) => window.addEventListener('storage', (e) => { if (e.key === k(key)) f(); });
+/** Takes over the session another tab stored, instead of overwriting or deleting it. */
+function adopt() { const s = storage.get<{ token: string; user: User | null }>('session', { token: '', user: null }); const was = session.get(); if (s.token === was.token) { if (s.user) session.set(s); return; } if (s.user?.id !== was.user?.id) { cache.clear(); sessionWatchers.forEach((f) => f(was.user, s.user)); } session.set(s); live.restart(); }
+/** The server refused `tok`. Only that session ends: a newer one stored by another tab stays. */
+function refused(tok: string) { if (tok !== token()) return; const s = storage.get<{ token: string }>('session', { token: '' }); if (s.token && s.token !== tok) adopt(); else setSession('', null); }
+/** A guest who signed in: their orders moved to the account, so an unconfirmed order may follow them there. */
+export const markMerged = (guestId: string, userId: string) => storage.set('merged', { from: guestId, to: userId });
+export const mergedInto = (guestId: string) => { const m = storage.get<{ from: string; to: string } | null>('merged', null); return m?.from === guestId ? m.to : null; };
+export async function logout(all = false) { try { await api('POST', all ? '/api/auth/logout-all' : '/api/auth/logout', undefined, { timeout: 6000 }); } catch { /* local sign-out still happens */ } setSession('', null); }
 
 export function configureApp(app: 'customer' | 'partner' | 'driver' | 'admin') {
   APP = app;
   const s = storage.get<{ token: string; user: User | null }>('session', { token: '', user: null }); session.set(s);
   if (s.token) api<{ user: User }>('GET', '/api/auth/me').then((r) => patchUser(r.user)).catch(() => { /* 401 handled in api() */ });
   if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register(`${import.meta.env.BASE_URL}sw.js`, { scope: import.meta.env.BASE_URL }).catch(() => { /* needs https or localhost */ });
+  onStorage('session', adopt);
   live.start();
 }
 
@@ -47,7 +60,7 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
       const text = await r.text(); let d: any; try { d = JSON.parse(text); } catch { throw new ApiError(r.status >= 500 || r.ok ? 502 : r.status, 'BAD_RESPONSE', 'رد غير مفهوم من الخادم'); }
       if (net.get() === 'offline') net.set('online');
       if (r.ok) return d as T;
-      if (r.status === 401 && d.code === 'UNAUTHORIZED' && tok && tok === token()) setSession('', null);
+      if (r.status === 401 && d.code === 'UNAUTHORIZED' && tok) refused(tok);
       throw new ApiError(r.status, d.code ?? 'ERROR', d.message ?? 'حدث خطأ', d);
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError(0, 'NETWORK', 'لا يوجد اتصال بالخادم، تحقق من الإنترنت');
@@ -57,6 +70,10 @@ export async function api<T = any>(method: string, path: string, body?: unknown,
   }
 }
 export const errText = (e: unknown) => (e instanceof Error ? e.message : 'حدث خطأ');
+const uploads = store(0);
+/** True while any photo is being read or sent, so a form is never saved without it. */
+export const useUploading = () => useSyncExternalStore(uploads.sub, uploads.get) > 0;
+export async function trackUpload<T>(work: () => Promise<T>): Promise<T> { uploads.set(uploads.get() + 1); try { return await work(); } finally { uploads.set(uploads.get() - 1); } }
 export async function uploadImage(dataUrl: string): Promise<string> { if (!dataUrl.startsWith('data:')) return dataUrl; return (await api<{ url: string }>('POST', '/api/uploads', { dataUrl }, { timeout: 90_000 })).url; }
 /** Server uploads, bundled pictures and absolute links all resolve here. */
 export const img = (src: string) => (!src || /^(data:|blob:|https?:)/.test(src) ? src : src.startsWith('/uploads/') ? BASE + src : import.meta.env.BASE_URL + src.replace(/^\.?\//, ''));
@@ -74,7 +91,7 @@ const live = {
     const tok = token(); if (!tok) return; // signed-out visitors refresh with normal requests
     const u = new URL(BASE || location.origin); const ws = new WebSocket(`${u.protocol === 'https:' ? 'wss' : 'ws'}://${u.host}/ws?token=${encodeURIComponent(tok)}`); live.ws = ws; live.heard = Date.now();
     ws.onmessage = (m) => { live.heard = Date.now(); const d = JSON.parse(m.data); if (d.kind === 'hello') { const missed = live.last && d.lastEventId !== live.last; const since = live.last; live.last = d.lastEventId; live.tries = 0; net.set('online'); if (missed) live.catchUp(since); } else if (d.kind === 'event') { live.last = Math.max(live.last, d.event.id); handlers.forEach((h) => h(d.event)); } };
-    ws.onclose = (e) => { if (live.ws !== ws) return; live.ws = null; clearInterval(live.beat); if (e.code === 4401) { setSession('', null); return; } net.set(navigator.onLine ? 'reconnecting' : 'offline'); live.timer = setTimeout(live.connect, Math.min(15_000, 500 * 2 ** live.tries++) + Math.random() * 500); };
+    ws.onclose = (e) => { if (live.ws !== ws) return; live.ws = null; clearInterval(live.beat); if (e.code === 4401) { refused(tok); return; } net.set(navigator.onLine ? 'reconnecting' : 'offline'); live.timer = setTimeout(live.connect, Math.min(15_000, 500 * 2 ** live.tries++) + Math.random() * 500); };
     clearInterval(live.beat); live.beat = setInterval(() => { if (Date.now() - live.heard > 45_000) { ws.close(); live.ws = null; live.restart(); net.set('reconnecting'); } else if (ws.readyState === 1) ws.send('ping'); }, 20_000);
   },
   /** After a gap: replay what we missed, then refresh every open screen. */
@@ -96,7 +113,7 @@ export function useQuery<T = any>(path: string | null, o: { on?: string[]; poll?
   const refetch = useCallback(async () => {
     if (!path) return; const id = ++seq.current;
     try { const d = await api<T>('GET', path); cache.set(path, { data: d, at: Date.now() }); if (cache.size > 120) cache.delete(cache.keys().next().value!); if (PERSIST.test(path)) storage.set(`q:${path}`, d); if (alive.current && id === seq.current) set({ path, data: d, error: null, loading: false, stale: false }); }
-    catch (e) { if (alive.current && id === seq.current) set((s) => ({ ...s, path, error: e as ApiError, loading: false, stale: !!s.data })); }
+    catch (e) { const gone = [403, 404, 410].includes((e as ApiError).status); if (gone) { cache.delete(path); storage.del(`q:${path}`); } /* removed or no longer allowed: the old copy must not stay on screen */ if (alive.current && id === seq.current) set((s) => ({ ...s, path, data: gone ? null : s.data, error: e as ApiError, loading: false, stale: !gone && !!s.data })); }
   }, [path]);
   useEffect(() => { alive.current = true; if (st.path !== path) set(init(path)); refetch(); resync.add(refetch); return () => { alive.current = false; resync.delete(refetch); }; }, [path]); // eslint-disable-line
   const t = useRef<any>(0); const on = o.on;

@@ -4,7 +4,7 @@ import { config } from './config.ts';
 import { all, changes, get, run, tx } from './db.ts';
 import { audit, type Actor } from './audit.ts';
 import { cleanPerms } from './perms.ts';
-import { HttpError, bad, conflict, forbidden, isEmail, json, normalizePhone, now, sha256, uid } from './util.ts';
+import { HttpError, bad, cleanCode, conflict, forbidden, isEmail, json, normalizePhone, now, sha256, uid } from './util.ts';
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: { N: number }) => Promise<Buffer>;
 
@@ -121,7 +121,7 @@ export function verifyOtp(phoneRaw: string, code: string, ip: string): string {
   const key = `otp:${phone}|${ip}`; checkLocked(key);
   const live = all<any>('SELECT * FROM otp_codes WHERE phone = ? AND used_at IS NULL AND expires_at > ? AND attempts < 15 ORDER BY created_at DESC', phone, now());
   if (!live.length) throw bad('OTP_EXPIRED', 'انتهت صلاحية الرمز، اطلب رمزاً جديداً');
-  const h = sha256(`${phone}:${String(code).trim()}`);
+  const h = sha256(`${phone}:${cleanCode(code)}`);
   if (!live.some((r) => r.code_hash === h)) {
     recordFail(key); run('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ? AND used_at IS NULL', phone);
     throw bad('OTP_WRONG', 'الرمز غير صحيح');
@@ -159,7 +159,7 @@ export function totpCode(secret: string, atMs = now()) {
   const h = createHmac('sha1', b32decode(secret)).update(counter).digest(); const o = h[h.length - 1] & 15;
   return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, '0');
 }
-export const verifyTotp = (secret: string, code: string) => [-1, 0, 1].some((w) => totpCode(secret, now() + w * 30_000) === String(code).trim());
+export const verifyTotp = (secret: string, code: string) => [-1, 0, 1].some((w) => totpCode(secret, now() + w * 30_000) === cleanCode(code));
 
 // ---------- user helpers ----------
 /** The account of this app when there is one; otherwise the same person's account elsewhere, so the answer can be "wrong app" rather than "wrong password". */

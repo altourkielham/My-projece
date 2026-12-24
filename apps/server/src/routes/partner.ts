@@ -44,6 +44,7 @@ export function registerPartner(app: FastifyInstance) {
   });
 
   app.post(`${base}/categories`, guard('products'), async (req) => ({ ok: true, category: M.createCategory(act(req), pid(req), req.body) }));
+  app.post(`${base}/categories/reorder`, guard('products'), async (req) => { M.reorderCategories(act(req), z.object({ ids: z.array(z.string()).max(500) }).parse(req.body).ids, pid(req)); return { ok: true }; });
   app.put(`${base}/categories/:id`, guard('products'), async (req) => ({ ok: true, category: M.updateCategory(act(req), (req.params as any).id, req.body, pid(req)) }));
   app.delete(`${base}/categories/:id`, guard('products'), async (req) => { M.deleteCategory(act(req), (req.params as any).id, pid(req)); return { ok: true }; });
   app.post(`${base}/products`, guard('products'), async (req) => ({ ok: true, product: M.createProduct(act(req), pid(req), req.body) }));

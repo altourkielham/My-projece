@@ -48,6 +48,8 @@ export function draftConfig(): { config: HomeConfig; id: number | null; dirty: b
   const d = get<any>("SELECT id, data FROM config_versions WHERE state = 'draft' ORDER BY id DESC LIMIT 1");
   return d ? { config: safeLinks(homeConfigSchema.parse(json(d.data, DEFAULT_HOME))), id: d.id, dirty: true } : { config: publishedConfig(), id: null, dirty: false };
 }
+/** Names for the picked products, including ones not published yet. */
+export const productNames = (ids: string[]): Record<string, string> => ids.length ? Object.fromEntries(all<any>(`SELECT p.id, p.name, r.name AS partner FROM products p JOIN partners r ON r.id = p.partner_id WHERE p.id IN (${ids.map(() => '?').join(',')})`, ...ids).map((x) => [x.id, `${x.name} — ${x.partner}`])) : {};
 export function saveDraft(data: unknown, by: string | null, note = '') {
   const cfg = safeLinks(homeConfigSchema.parse(data), true);
   return tx(() => {

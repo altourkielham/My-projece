@@ -47,7 +47,7 @@ export default function CustomerLayout({ theme }: { theme: { theme: string; togg
         {item('/restaurants', <NavIcon n="browse" />, 'تصفّح')}
         {item('/cart', <NavIcon n="cart" />, 'السلة', false, cnt)}
         {item('/orders', <NavIcon n="orders" />, 'طلباتي')}
-        {item(user && !user.isGuest ? '/profile' : '/login', <NavIcon n="profile" />, user && !user.isGuest ? 'حسابي' : 'دخول')}
+        {item(user ? '/profile' : '/login', <NavIcon n="profile" />, user ? 'حسابي' : 'دخول')}
       </nav>
       <BoltSweep />
       <Welcome />

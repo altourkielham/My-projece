@@ -62,7 +62,7 @@ export function priceLines(partnerId: string, lines: CartLineIn[]) {
     if (!p || p.partner_id !== partnerId) throw bad('PRODUCT_NOT_FOUND', 'منتج غير موجود في هذا المتجر');
     if (!p.available || p.hidden) throw conflict('UNAVAILABLE', `«${p.name}» غير متوفر حالياً`, { productId: p.id });
     const price = unitPrice(p, l.sizeId ?? null, l.optionIds ?? []);
-    if (price.error !== undefined) throw bad(price.error as string, price.error === 'SIZE_REQUIRED' ? `اختر الحجم لـ «${p.name}»` : `اختر من «${(price as any).group ?? ''}»`);
+    if (price.error !== undefined) throw bad(price.error as string, price.error === 'SIZE_REQUIRED' ? `اختر الحجم لـ «${p.name}»` : (price as any).group ? `اختر من «${(price as any).group}»` : `تغيّرت خيارات «${p.name}»، عدّله في السلة ثم أكّد`);
     items.push({ productId: p.id, name: p.name, sizeName: price.sizeName, options: price.options, qty, unitPrice: price.unit, note: String(l.note ?? '').slice(0, 200) });
     qtyBy.set(p.id, (qtyBy.get(p.id) ?? 0) + qty);
   }

@@ -1,7 +1,7 @@
 import { Children, cloneElement, Component, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Camera, ChevronDown, ChevronUp, GripVertical, Star, WifiOff, X } from 'lucide-react';
 import { fileToDataUrl, STATUS_LABEL, STATUS_TONE } from '../utils';
-import { img, uploadImage, useConfig, useConnection } from '../client';
+import { img, trackUpload, uploadImage, useConfig, useConnection, useUploading } from '../client';
 import { EnhanceModal } from './Enhancer';
 
 // ---- toast ----
@@ -17,7 +17,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastCtx.Provider value={push}>
       {children}
-      <div className="toast-wrap">{items.map((i) => <div key={i.id} className={`toast ${i.tone || ''}`}>{i.msg}</div>)}</div>
+      <div className="toast-wrap" role="status" aria-live="polite">{items.map((i) => <div key={i.id} className={`toast ${i.tone || ''}`}>{i.msg}</div>)}</div>
     </ToastCtx.Provider>
   );
 }
@@ -27,17 +27,21 @@ export function useMoney() {
   return (n: number) => `${Math.round(n).toLocaleString('en-US')} ${s.currencySymbol}`;
 }
 
-export function Modal({ title, onClose, children, wide }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean }) {
+const open: object[] = []; // open windows, the last one is on top
+/** `guard`: a form. Once something was typed, closing it without saving asks first. */
+export function Modal({ title, onClose, children, wide, guard }: { title: string; onClose: () => void; children: ReactNode; wide?: boolean; guard?: boolean }) {
+  const typed = useRef(false); const close = useRef(() => {}); close.current = () => { if (!guard || !typed.current || window.confirm('إغلاق النافذة دون حفظ ما كتبته؟')) onClose(); };
   useEffect(() => {
-    const k = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
+    const me = {}; open.push(me);
+    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && open[open.length - 1] === me) close.current(); };
     window.addEventListener('keydown', k);
     document.body.style.overflow = 'hidden';
-    return () => { window.removeEventListener('keydown', k); document.body.style.overflow = ''; };
-  }, [onClose]);
+    return () => { window.removeEventListener('keydown', k); open.splice(open.indexOf(me), 1); if (!open.length) document.body.style.overflow = ''; };
+  }, []);
   return (
-    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
-        <div className="modal-head"><h3>{title}</h3><button className="icon-btn" onClick={onClose} aria-label="إغلاق"><X size={20} /></button></div>
+    <div className="modal-bg" onMouseDown={(e) => e.target === e.currentTarget && close.current()}>
+      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-modal="true" aria-label={title} onInput={() => { typed.current = true; }}>
+        <div className="modal-head"><h3>{title}</h3><button type="button" className="icon-btn" onClick={() => close.current()} aria-label="إغلاق"><X size={20} /></button></div>
         {children}
       </div>
     </div>
@@ -50,9 +54,18 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   return <div className="field"><label htmlFor={id || undefined}>{label}</label>{kids}{hint && <span className="hint">{hint}</span>}</div>;
 }
 
-export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => void; label?: string }) {
-  return <button type="button" className={`toggle ${on ? 'on' : ''}`} role="switch" aria-checked={on} aria-label={label} onClick={() => onChange(!on)} />;
+/** Shows the new position at once; when `onChange` returns a promise, the real value takes over as soon as it settles. */
+export function Toggle({ on, onChange, label }: { on: boolean; onChange: (v: boolean) => unknown; label?: string }) {
+  const [want, setWant] = useState<boolean | null>(null); const n = useRef(0); const shown = want ?? on;
+  const tap = () => { const v = !shown; const r = onChange(v); if (r instanceof Promise) { const id = ++n.current; setWant(v); r.catch(() => {}).then(() => { if (id === n.current) setWant(null); }); } };
+  return <button type="button" className={`toggle ${shown ? 'on' : ''}`} role="switch" aria-checked={shown} aria-label={label} onClick={tap} />;
 }
+/** Form button that waits for photos still being sent. */
+export function SaveButton({ busy, children, onClick, className = 'btn block' }: { busy: boolean; children: ReactNode; onClick?: () => void; className?: string }) {
+  const up = useUploading(); return <button type={onClick ? 'button' : 'submit'} className={className} disabled={busy || up} onClick={onClick}>{up ? 'ننتظر رفع الصورة…' : busy ? 'جارٍ الحفظ…' : children}</button>;
+}
+/** Start of the current day; moves on by itself after midnight while the page stays open. */
+export function useToday() { const now = () => new Date().setHours(0, 0, 0, 0); const [d, set] = useState(now); useEffect(() => { const t = setInterval(() => set(now()), 20_000); return () => clearInterval(t); }, []); return d; }
 
 export function ImageUpload({ value, onChange, label = 'ارفع صورة', ratio = 'auto', max = 1000, enhance = false }: { value: string; onChange: (v: string) => void; label?: string; ratio?: string; max?: number; enhance?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
@@ -60,21 +73,19 @@ export function ImageUpload({ value, onChange, label = 'ارفع صورة', rati
   const [fixing, setFixing] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Shrinks in the browser, then stores the file on the server; the form keeps only its address. */
-  const send = async (dataUrl: string) => { setBusy(true); try { onChange(await uploadImage(dataUrl)); } catch (e) { toast((e as Error).message || 'تعذّر رفع الصورة', 'bad'); } setBusy(false); };
+  const send = (read: () => Promise<string>) => trackUpload(async () => { setBusy(true); try { const data = await read().catch(() => { throw new Error('تعذّر قراءة الصورة'); }); onChange(await uploadImage(data)); } catch (e) { toast((e as Error).message || 'تعذّر رفع الصورة', 'bad'); } setBusy(false); });
   return (
     <>
     <div className="upload" style={{ aspectRatio: value ? undefined : ratio }} onClick={() => ref.current?.click()}>
       {value ? <img src={img(value)} alt="" /> : <div><Camera size={28} /><div className="small">{label}</div></div>}
       {busy && <div className="up-busy">جارٍ الرفع…</div>}
       <input ref={ref} type="file" accept="image/*" hidden onChange={async (e) => {
-        const f = e.target.files?.[0]; if (!f) return;
-        try { await send(await fileToDataUrl(f, max)); } catch { toast('تعذّر قراءة الصورة', 'bad'); }
-        e.target.value = '';
+        const f = e.target.files?.[0]; e.target.value = ''; if (f) await send(() => fileToDataUrl(f, max));
       }} />
       {value && <button type="button" className="btn sm danger" style={{ position: 'absolute', top: 8, insetInlineStart: 8 }} onClick={(e) => { e.stopPropagation(); onChange(''); }}>إزالة</button>}
       {value && enhance && <button type="button" className="btn sm" style={{ position: 'absolute', top: 8, insetInlineEnd: 8 }} onClick={(e) => { e.stopPropagation(); setFixing(true); }}>✨ تحسين</button>}
     </div>
-    {fixing && <EnhanceModal src={img(value)} onApply={send} onClose={() => setFixing(false)} />}
+    {fixing && <EnhanceModal src={img(value)} onApply={(d) => send(async () => d)} onClose={() => setFixing(false)} />}
     </>
   );
 }
@@ -130,20 +141,32 @@ export function QueryState({ q, skeleton = 3 }: { q: { data: unknown; error: { m
   if (q.error) return <Empty icon={<WifiOff size={34} />} text={q.error.message}><button className="btn sm" onClick={q.refetch}>إعادة المحاولة</button></Empty>;
   return <div className="col" aria-busy="true">{Array.from({ length: skeleton }).map((_, i) => <div key={i} className="skel" />)}</div>;
 }
-/** Runs a server action once at a time and reports the result. */
+/** `run`: one action at a time (saving a form). `queue`: quick taps on switches and lists, all carried out in order. */
 export function useAction() {
-  const toast = useToast(); const [busy, setBusy] = useState(false); const lock = useRef(false);
-  const run = async <T,>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> => { if (lock.current) return undefined; lock.current = true; setBusy(true); try { const r = await fn(); if (ok) toast(ok, 'ok'); return r; } catch (e) { toast((e as Error).message || 'حدث خطأ', 'bad'); return undefined; } finally { lock.current = false; setBusy(false); } };
-  return { run, busy };
+  const toast = useToast(); const [busy, setBusy] = useState(false); const lock = useRef(false); const waiting = useRef(0); const tail = useRef<Promise<unknown>>(Promise.resolve());
+  const exec = async <T,>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> => { try { const r = await fn(); if (ok) toast(ok, 'ok'); return r; } catch (e) { toast((e as Error).message || 'حدث خطأ', 'bad'); return undefined; } };
+  const run = async <T,>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> => { if (lock.current) { toast('لحظة، ننهي العملية السابقة'); return undefined; } lock.current = true; setBusy(true); try { await tail.current; return await exec(fn, ok); } finally { lock.current = false; setBusy(waiting.current > 0); } };
+  const queue = <T,>(fn: () => Promise<T>, ok?: string): Promise<T | undefined> => { waiting.current++; setBusy(true); const p = tail.current.then(() => exec(fn, ok)); tail.current = p.then(() => { waiting.current--; if (!waiting.current && !lock.current) setBusy(false); }); return p; };
+  return { run, queue, busy };
 }
-/** Drag-and-drop list for touch and mouse, with arrow buttons for keyboards. */
-export function SortableList<T extends { id: string }>({ items, onChange, render }: { items: T[]; onChange: (next: T[]) => void; render: (item: T) => ReactNode }) {
-  const [drag, setDrag] = useState<{ id: string; order: T[] } | null>(null); const box = useRef<HTMLDivElement>(null); const list = drag?.order ?? items;
-  const move = (i: number, d: number) => { const n = [...items]; const [x] = n.splice(i, 1); n.splice(i + d, 0, x); onChange(n); };
-  const onMove = (e: React.PointerEvent) => { if (!drag) return; const rows = [...box.current!.children] as HTMLElement[]; const from = drag.order.findIndex((x) => x.id === drag.id); let to = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; }); if (to < 0) to = rows.length; if (to > from) to--; if (to !== from) { const n = [...drag.order]; const [x] = n.splice(from, 1); n.splice(to, 0, x); setDrag({ ...drag, order: n }); } };
-  const end = () => { if (drag) { if (drag.order.some((x, i) => x.id !== items[i]?.id)) onChange(drag.order); setDrag(null); } };
-  return <div className="col sortable" ref={box}>{list.map((it, i) => <div key={it.id} className={`card flat row sort-row ${drag?.id === it.id ? 'dragging' : ''}`} data-sort={it.id}>
-    <button type="button" className="grip" aria-label="اسحب للترتيب" onPointerDown={(e) => { e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); setDrag({ id: it.id, order: items }); }} onPointerMove={onMove} onPointerUp={end} onPointerCancel={() => setDrag(null)}><GripVertical size={18} /></button>
+/** Drag-and-drop list for touch and mouse, with arrow buttons for keyboards. The new order stays on screen until `onChange` finishes. */
+export function SortableList<T extends { id: string }>({ items, onChange, render }: { items: T[]; onChange: (next: T[]) => unknown; render: (item: T) => ReactNode }) {
+  const [order, setOrder] = useState<string[] | null>(null); const [drag, setDrag] = useState(''); const box = useRef<HTMLDivElement>(null); const n = useRef(0);
+  const at = order && new Map(order.map((id, i) => [id, i])); const list = at ? [...items].sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9)) : items; // only the order is held, so live changes to the rows stay visible
+  const commit = (next: T[]) => { const id = ++n.current; setOrder(next.map((x) => x.id)); Promise.resolve(onChange(next)).catch(() => {}).then(() => { if (id === n.current && !cur.current.drag) setOrder(null); }); };
+  const cur = useRef({ drag, list, items, commit }); cur.current = { drag, list, items, commit };
+  const move = (i: number, d: number) => { const x = [...list]; const [m] = x.splice(i, 1); x.splice(i + d, 0, m); commit(x); };
+  // listening on the window: the dragged row moves inside the page, and the browser then stops sending its events to the handle
+  useEffect(() => {
+    if (!drag) return;
+    const onMove = (e: PointerEvent) => { if (!box.current) return; const ids = cur.current.list.map((x) => x.id); const rows = [...box.current.children]; const from = ids.indexOf(drag); let to = rows.findIndex((r) => { const b = r.getBoundingClientRect(); return e.clientY < b.top + b.height / 2; }); if (to < 0) to = rows.length; if (to > from) to--; if (from >= 0 && to !== from) { ids.splice(from, 1); ids.splice(to, 0, drag); setOrder(ids); } };
+    const end = (save: boolean) => { const c = cur.current; c.drag = ''; setDrag(''); if (save && c.list.some((x, i) => x.id !== c.items[i]?.id)) c.commit(c.list); else setOrder(null); };
+    const up = () => end(true); const cancel = () => end(false);
+    window.addEventListener('pointermove', onMove); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', cancel);
+    return () => { window.removeEventListener('pointermove', onMove); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel); };
+  }, [drag]);
+  return <div className="col sortable" ref={box}>{list.map((it, i) => <div key={it.id} className={`card flat row sort-row ${drag === it.id ? 'dragging' : ''}`} data-sort={it.id}>
+    <button type="button" className="grip" aria-label="اسحب للترتيب" onPointerDown={(e) => { e.preventDefault(); setDrag(it.id); }}><GripVertical size={18} /></button>
     <div className="grow">{render(it)}</div>
     <div className="col" style={{ gap: 2 }}><button type="button" className="mini" disabled={i === 0} onClick={() => move(i, -1)} aria-label="أعلى"><ChevronUp size={14} /></button><button type="button" className="mini" disabled={i === list.length - 1} onClick={() => move(i, 1)} aria-label="أسفل"><ChevronDown size={14} /></button></div>
   </div>)}</div>;

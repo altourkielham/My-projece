@@ -15,9 +15,12 @@ export const notFound = (what = 'NOT_FOUND') => new HttpError(404, what);
 export const conflict = (code: string, msg?: string, extra?: Record<string, unknown>) => new HttpError(409, code, msg, extra);
 
 /** Normalises Syrian numbers to E.164 (+9639XXXXXXXX). Accepts 09…, 9…, +963…, 00963… */
+/** ٠-٩ and ۰-۹ (Arabic keyboards) to 0-9. */
+export const latinDigits = (s: string) => s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d)));
+/** A typed code: any digits, spaces ignored. */
+export const cleanCode = (s: unknown) => latinDigits(String(s ?? '')).replace(/[\s\u200e\u200f-]/g, '');
 export function normalizePhone(input: string): string | null {
-  let s = String(input || '').replace(/[\s\-()]/g, '');
-  s = s.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d)));
+  let s = latinDigits(String(input || '')).replace(/[\s\-()\u200e\u200f]/g, '');
   if (s.startsWith('+963')) s = s.slice(4); else if (s.startsWith('00963')) s = s.slice(5); else if (s.startsWith('963')) s = s.slice(3); else if (s.startsWith('0')) s = s.slice(1);
   return /^9\d{8}$/.test(s) ? `+963${s}` : null;
 }

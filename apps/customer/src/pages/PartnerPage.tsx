@@ -21,7 +21,12 @@ export default function PartnerPage() {
   if (!q.data) return q.error?.status === 404 ? <Empty text="هذا المتجر غير متاح حالياً"><Link className="btn" to="/restaurants">تصفّح غيره</Link></Empty> : <QueryState q={q} skeleton={5} />;
   const { partner: r, categories: cats, products, offers, reviews, branches } = q.data; const open = r.isOpen; const fav = has(r.id); const today = r.hours[new Date().getDay()];
   const inCart = cart.partnerId === r.id ? cart.lines.reduce((s, l) => s + l.qty, 0) : 0; const sum = cart.lines.reduce((s, l) => s + lineUnit(l.snapshot, l).unit * l.qty, 0);
-  const add = (l: Parameters<typeof C.add>[1]) => { if (C.add(r.id, l) === 'ok') return true; if (!window.confirm('سلتك تحتوي على منتجات من متجر آخر. هل تريد إفراغها والبدء بطلب جديد؟')) return false; C.clear(); return C.add(r.id, l) === 'ok'; };
+  const add = (l: Parameters<typeof C.add>[1]) => {
+    for (let i = 0; i < 3 && C.add(r.id, l) !== 'ok'; i++) { // at most two questions: end "add to order", then replace the normal cart
+      if (i === 2 || !window.confirm(C.adding() ? 'أنت تضيف أصنافاً إلى طلب من متجر آخر. إلغاء الإضافة؟' : 'سلتك تحتوي على منتجات من متجر آخر. هل تريد إفراغها والبدء بطلب جديد؟')) return false; C.clear();
+    }
+    return true;
+  };
   const goCat = (cid: string) => { setCat(cid); document.getElementById(`cat-${cid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   return (
@@ -84,7 +89,7 @@ export default function PartnerPage() {
         {reviews.length ? <div className="col">{reviews.map((v) => <div key={v.at} className="card flat"><div className="row between"><b>{v.customerName}</b><span className="stars">{Array.from({ length: v.stars }).map((_, i) => <Star key={i} size={14} fill="currentColor" />)}</span></div><div>{v.text}</div><div className="hint">{timeAgo(v.at)}</div></div>)}</div> : <div className="muted small">لا توجد تقييمات بعد.</div>}
       </div>
 
-      {inCart > 0 && <div className="cartbar"><Link to="/cart" className="btn block" style={{ justifyContent: 'space-between' }}><span>عرض السلة ({inCart})</span><span>{money(sum)}</span></Link></div>}
+      {inCart > 0 && <div className="cartbar"><Link to="/cart" className="btn block" style={{ justifyContent: 'space-between' }}><span>{cart.appendTo ? 'إضافة إلى طلبك' : 'عرض السلة'} ({inCart})</span><span>{money(sum)}</span></Link></div>}
       {sel && <ProductModal p={sel} kind={r.kind} onAdd={add} disabled={!open || !sel.available || (sel.stock != null && sel.stock <= 0)} onClose={() => { setSel(null); if (sp.get('p')) setSp({}, { replace: true }); }} />}
     </div>
   );

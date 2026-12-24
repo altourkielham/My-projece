@@ -14,8 +14,8 @@ export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: P
   const money = useMoney();
   const toast = useToast();
   const kt = KIND_TEXT[kind];
-  const [sizeId, setSizeId] = useState<string | null>(edit ? edit.sizeId : p.sizes[0]?.id ?? null);
-  const [optionIds, setOptionIds] = useState<string[]>(edit?.optionIds || []);
+  const [sizeId, setSizeId] = useState<string | null>(edit && (!p.sizes.length || p.sizes.some((s) => s.id === edit.sizeId)) ? (p.sizes.length ? edit.sizeId : null) : p.sizes[0]?.id ?? null);
+  const [optionIds, setOptionIds] = useState<string[]>(() => (edit?.optionIds || []).filter((id) => p.optionGroups.some((g) => g.options.some((o) => o.id === id)))); // the store may have removed some since
   const [qty, setQty] = useState(edit?.qty || 1);
   const [note, setNote] = useState(edit?.note || '');
   const maxQty = p.stock ?? 99;
@@ -45,9 +45,9 @@ export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: P
         <>
           <h4 style={{ margin: '10px 0' }}>{kt.size} <span className="badge warn">مطلوب</span></h4>
           {p.sizes.map((s) => (
-            <div key={s.id} className={`opt ${sizeId === s.id ? 'on' : ''}`} onClick={() => setSizeId(s.id)}>
-              <input type="radio" readOnly checked={sizeId === s.id} /><span className="grow">{s.name}</span><span>{sizePrice(p, s) < s.price && <span className="old">{money(s.price)} </span>}<b className="price">{money(sizePrice(p, s))}</b></span>
-            </div>
+            <label key={s.id} className={`opt ${sizeId === s.id ? 'on' : ''}`}>
+              <input type="radio" name="p-size" checked={sizeId === s.id} onChange={() => setSizeId(s.id)} /><span className="grow">{s.name}</span><span>{sizePrice(p, s) < s.price && <span className="old">{money(s.price)} </span>}<b className="price">{money(sizePrice(p, s))}</b></span>
+            </label>
           ))}
         </>
       )}
@@ -57,10 +57,10 @@ export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: P
           {g.options.map((o) => {
             const on = optionIds.includes(o.id);
             return (
-              <div key={o.id} className={`opt ${on ? 'on' : ''}`} onClick={() => toggleOpt(g.id, o.id, g.multiple)}>
-                <input type={g.multiple ? 'checkbox' : 'radio'} readOnly checked={on} /><span className="grow">{o.name}</span>
+              <label key={o.id} className={`opt ${on ? 'on' : ''}`}>
+                <input type={g.multiple ? 'checkbox' : 'radio'} name={`p-${g.id}`} readOnly checked={on} onClick={() => toggleOpt(g.id, o.id, g.multiple)} /><span className="grow">{o.name}</span>
                 <span className={o.price ? 'price' : 'muted small'}>{o.price ? `+${money(o.price)}` : 'مجاني'}</span>
-              </div>
+              </label>
             );
           })}
         </div>

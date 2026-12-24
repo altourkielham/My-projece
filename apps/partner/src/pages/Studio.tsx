@@ -18,10 +18,9 @@ export default function Studio() {
   const q = useRef(Promise.resolve());
   const patch = (id: string, p: Partial<Item>) => setItems((a) => a.map((x) => (x.id === id ? { ...x, ...p } : x)));
 
-  const add = async (files: FileList | null) => {
-    if (!files?.length) return;
-    for (const f of [...files]) {
-      const id = uid('st'); const original = await fileToDataUrl(f, 1600, .9);
+  const add = async (files: File[]) => {
+    for (const f of files) {
+      const id = uid('st'); let original: string; try { original = await fileToDataUrl(f, 1600, .9); } catch { toast(`تعذّر فتح «${f.name}»، تابعنا بقية الصور`, 'bad'); continue; }
       setItems((a) => [{ id, original, result: '', busy: true, productId: '', as: 'main', label: '' }, ...a]);
       // process one at a time so the phone stays responsive
       q.current = q.current.then(() => enhanceImage(original, DEFAULT_ENHANCE).then((result) => patch(id, { result, busy: false })).catch(() => { patch(id, { busy: false }); toast('تعذّرت معالجة صورة', 'bad'); }));
@@ -39,8 +38,8 @@ export default function Studio() {
       <h2 style={{ marginBottom: 4 }}>استوديو الصور</h2>
       <p className="muted small" style={{ marginTop: 0 }}>صوّر المنتجات بالجوال أو اختر صوراً، والاستوديو ينظّفها تلقائياً: خلفية بيضاء، ألوان أوضح، دقة أعلى. ثم اربطها بالمنتج، وأضف أكثر من صورة (مثل الواجهة العربية والإنكليزية للدواء).</p>
       <div className="row wrap" style={{ marginBottom: 14 }}>
-        <label className="btn" style={{ cursor: 'pointer' }}><Camera size={18} />التقاط بالكاميرا<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} /></label>
-        <label className="btn ghost" style={{ cursor: 'pointer' }}><ImagePlus size={18} />اختيار صور<input type="file" accept="image/*" multiple hidden onChange={(e) => { add(e.target.files); e.target.value = ''; }} /></label>
+        <label className="btn" style={{ cursor: 'pointer' }}><Camera size={18} />التقاط بالكاميرا<input type="file" accept="image/*" capture="environment" hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ''; }} /></label>
+        <label className="btn ghost" style={{ cursor: 'pointer' }}><ImagePlus size={18} />اختيار صور<input type="file" accept="image/*" multiple hidden onChange={(e) => { add([...(e.target.files ?? [])]); e.target.value = ''; }} /></label>
       </div>
       {items.length === 0 && <Empty icon={<Sparkles size={36} />} text="لم تُضف صوراً بعد. صوّر منتجاً على سطح سادة وبإضاءة جيدة للحصول على أفضل نتيجة." />}
       <div className="grid g2">{items.map((it) => (
@@ -56,7 +55,7 @@ export default function Studio() {
             <button className="btn grow" disabled={it.busy || !!saving} onClick={() => save(it)}>{saving === it.id ? 'جارٍ الرفع…' : 'حفظ في المنتج'}</button>
             <button className="btn ghost sm" onClick={() => setFix(it.id)}><Sparkles size={14} />خيارات</button>
             {it.result && <a className="btn ghost sm" href={it.result} download="photo.jpg"><Download size={14} /></a>}
-            <button className="icon-btn" onClick={() => setItems((a) => a.filter((x) => x.id !== it.id))} aria-label="حذف"><Trash2 size={16} /></button>
+            <button className="icon-btn" disabled={saving === it.id} onClick={() => setItems((a) => a.filter((x) => x.id !== it.id))} aria-label="حذف"><Trash2 size={16} /></button>
           </div>
         </div>))}</div>
       <datalist id="st-labels"><option value="الواجهة العربية" /><option value="الواجهة الإنكليزية" /><option value="الخلف" /><option value="المكونات" /></datalist>

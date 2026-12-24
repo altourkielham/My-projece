@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, download, useQuery, useUser } from '@shared/client';
 import { Columns, Rank } from '@shared/components/Reports';
-import { Empty, Field, Modal, Pager, QueryState, Stat, Tabs, useAction, useMoney, useToast } from '@shared/components/ui';
+import { Empty, Field, Modal, Pager, QueryState, Stat, Tabs, useAction, useMoney, useToast, useToday } from '@shared/components/ui';
 import type { LiveEvent } from '@shared/types';
 import { STATUS_LABEL, fmtDate, mapsUrl, timeAgo } from '@shared/utils';
 import { ROLE, actionLabel, who } from '../labels';
@@ -14,8 +14,8 @@ interface Health { uptimeSec: number; cpuPercent: number; rssMb: number; eventLo
 const HealthCard = ({ h }: { h: Health }) => <div className="card"><b className="row"><Server size={18} />حالة الخادم وقاعدة البيانات</b><div className="pill-row" style={{ marginTop: 10 }}><span className={`badge ${h.db.ok ? 'ok' : 'bad'}`}>قاعدة البيانات {h.db.ok ? 'تعمل' : 'متوقفة'} ({h.db.pingMs} مللي ثانية)</span><span className="badge">الحجم {h.db.sizeMb}MB</span><span className={`badge ${h.cpuPercent > 80 ? 'bad' : ''}`}>المعالج {h.cpuPercent}%</span><span className="badge">الذاكرة {h.rssMb}MB</span><span className="badge">يعمل منذ {Math.floor(h.uptimeSec / 3600)}س {Math.floor((h.uptimeSec % 3600) / 60)}د</span></div></div>;
 
 export function StatsPage() {
-  const can = useCan(); const u = useUser(); const money = useMoney(); const { run, busy } = useAction(); const [d, setD] = useState<string>('30'); const today = new Date().toLocaleDateString('en-CA'); const [r, setR] = useState({ from: today, to: today });
-  const qs = useMemo(() => { if (d === 'c') return `from=${dayStart(r.from)}&to=${dayStart(r.to) + DAY}`; return `from=${new Date().setHours(0, 0, 0, 0) - (Number(d) - 1) * DAY}`; }, [d, r]);
+  const can = useCan(); const u = useUser(); const money = useMoney(); const { run, busy } = useAction(); const [d, setD] = useState<string>('30'); const day = useToday(); const today = new Date().toLocaleDateString('en-CA'); const [r, setR] = useState({ from: today, to: today });
+  const qs = useMemo(() => { if (d === 'c') return `from=${dayStart(r.from)}&to=${dayStart(r.to) + DAY}`; return `from=${day - (Number(d) - 1) * DAY}`; }, [d, r, day]);
   const q = useQuery<any>(can('stats') ? `/api/admin/stats?${qs}` : null, { on: ['order.', 'delivery.', 'presence.', 'driver.'], poll: 30_000 });
   if (!can('stats')) return <Empty text={`أهلاً ${u?.name}. اختر من القائمة ما لديك صلاحية له.`} />; if (!q.data) return <QueryState q={q} skeleton={5} />; const s = q.data.stats; const g = s.range;
   return <>

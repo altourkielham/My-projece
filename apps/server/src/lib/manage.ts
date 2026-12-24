@@ -152,6 +152,12 @@ export function cloneProduct(actor: Actor, id: string, partnerId?: string) {
   const { id: _i, partnerId: _p, ...rest } = serializeProduct(cur) as any;
   return createProduct(actor, cur.partner_id, { ...rest, name: `${cur.name} (نسخة)`, order: undefined, hidden: true });
 }
+/** The whole order in one step; `ownPartnerId` limits a store to its own categories. */
+export function reorderCategories(actor: Actor, ids: string[], ownPartnerId?: string) {
+  const first = ids[0] ? get<any>('SELECT partner_id FROM categories WHERE id = ?', ids[0]) : null; const pid = ownPartnerId ?? first?.partner_id; if (!pid) throw notFound('CATEGORY_NOT_FOUND');
+  tx(() => ids.forEach((id, i) => run('UPDATE categories SET sort_order = ? WHERE id = ? AND partner_id = ?', i, id, pid)));
+  audit(actor, { action: 'category.reorder', entity: 'category', partnerId: pid, after: { count: ids.length } }); catalogChanged(pid, 'order');
+}
 export const bulkPriceSchema = z.object({ partnerId: z.string().optional(), categoryId: z.string().optional(), productIds: z.array(z.string()).max(5000).optional(), mode: z.enum(['percent', 'amount']), value: z.number().min(-1_000_000_000).max(1_000_000_000), round: z.number().int().min(1).max(10000).default(1) });
 export function bulkPrice(actor: Actor, data: unknown, ownPartnerId?: string) {
   const d = bulkPriceSchema.parse(data);

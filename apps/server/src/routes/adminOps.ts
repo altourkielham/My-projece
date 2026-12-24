@@ -105,7 +105,7 @@ export function registerAdminOps(app: FastifyInstance) {
 
   // =================== home layout: draft → preview → publish → restore ===================
   const layouts = needAll('layouts');
-  app.get('/api/admin/config', layouts, async () => ({ ok: true, ...H.draftConfig(), published: H.publishedMeta(), versions: H.configVersions() }));
+  app.get('/api/admin/config', layouts, async () => ({ ok: true, ...H.draftConfig(), productNames: H.productNames(H.draftConfig().config.featuredProductIds), published: H.publishedMeta(), versions: H.configVersions() }));
   app.put('/api/admin/config/draft', layouts, async (req) => { const r = H.saveDraft((req.body as any)?.config, req.user!.id); audit(act(req), { action: 'layout.draft_saved', entity: 'config', entityId: String(r.id) }); return { ok: true, ...r }; });
   app.delete('/api/admin/config/draft', layouts, async (req) => { if (changes(run("DELETE FROM config_versions WHERE state = 'draft'"))) audit(act(req), { action: 'layout.draft_discarded', entity: 'config' }); return { ok: true }; });
   app.post('/api/admin/config/publish', layouts, async (req) => { const b = z.object({ note: z.string().max(120).default('') }).parse(req.body ?? {}); const before = H.publishedConfig(); const v = H.publishDraft(req.user!.id, b.note); const after = H.publishedConfig(); const sum = (c: H.HomeConfig) => ({ sections: c.sections.map((s) => `${s.name}${s.visible ? '' : ' (مخفي)'}`), banners: c.banners.length, featuredPartners: c.featuredPartnerIds.length, texts: c.texts }); audit(act(req), { action: 'layout.publish', entity: 'config', entityId: String(v), before: sum(before), after: sum(after), detail: b.note }); emit({ type: 'public.config', payload: { version: v } }); return { ok: true, version: v }; });

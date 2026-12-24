@@ -1,12 +1,16 @@
 /* App shell cache: opens instantly and never shows a white page without internet. API calls are never cached here. */
 const V = 'buraq-shell-v2', PICS = 'buraq-pics-v2', MAX_PICS = 200; const SCOPE = new URL(self.registration.scope).pathname;
 const OFFLINE = '<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width"><body dir=rtl style="font-family:sans-serif;display:grid;place-items:center;min-height:90vh;text-align:center"><div><h2>لا يوجد اتصال</h2><p>افتح التطبيق مرة واحدة مع الإنترنت ليعمل بعدها دونه.</p><button onclick="location.reload()" style="padding:10px 24px;font-size:16px">إعادة المحاولة</button></div>';
-self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('install', (e) => { self.skipWaiting(); e.waitUntil(fetch(SCOPE).then((r) => r.ok && keepShell(r)).catch(() => {})); }); // one visit is enough to open without internet later
 self.addEventListener('activate', (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k.startsWith('buraq-') && k !== V && k !== PICS).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
-/** Saves the newest page; when a new release arrives, files of the old one are dropped. */
+/** Files a page needs before it can be shown. */
+const needs = (html) => [...html.matchAll(/(?:src|href)="([^"]+\.(?:js|css))"/g)].map((m) => new URL(m[1], self.registration.scope)).filter((u) => u.origin === location.origin);
+/** Saves the newest page, but only once all its files are here: until then the previous release stays complete and keeps opening without internet. */
 async function keepShell(r) {
-  const c = await caches.open(V); const old = await c.match(SCOPE); const html = await r.clone().text(); const changed = old && (await old.text()) !== html; await c.put(SCOPE, r);
-  if (changed) for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (p.startsWith(`${SCOPE}assets/`) && /\.(js|css)$/.test(p) && !html.includes(p)) await c.delete(k); }
+  const c = await caches.open(V); const old = await c.match(SCOPE); const html = await r.clone().text(); const files = needs(html);
+  for (const u of files) if (!(await c.match(u.href))) { const f = await fetch(u.href); if (f.status !== 200) throw new Error('incomplete release'); await c.put(u.href, f); }
+  const changed = old && (await old.text()) !== html; await c.put(SCOPE, r);
+  if (changed) { const keep = new Set(files.map((u) => u.pathname)); for (const k of await c.keys()) { const p = new URL(k.url).pathname; if (p.startsWith(`${SCOPE}assets/`) && /\.(js|css)$/.test(p) && !keep.has(p)) await c.delete(k); } }
 }
 async function page(e) {
   const net = fetch(e.request).then((r) => { if (r.ok) e.waitUntil(keepShell(r.clone()).catch(() => {})); return r; }); const hit = await (await caches.open(V)).match(SCOPE);

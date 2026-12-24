@@ -101,6 +101,7 @@ export function registerAdmin(app: FastifyInstance) {
   app.post('/api/admin/products/bulk-price', prod, async (req) => ({ ok: true, ...M.bulkPrice(act(req), req.body) }));
   app.post('/api/admin/products/reorder', prod, async (req) => { const b = z.object({ ids: z.array(z.string()).max(5000) }).parse(req.body); tx(() => b.ids.forEach((id, i) => run('UPDATE products SET sort_order = ? WHERE id = ?', i, id))); const pid = b.ids[0] ? get<any>('SELECT partner_id FROM products WHERE id = ?', b.ids[0])?.partner_id : null; audit(act(req), { action: 'product.reorder', entity: 'product', partnerId: pid, after: { count: b.ids.length } }); if (pid) M.catalogChanged(pid, 'order'); return { ok: true }; });
   app.post('/api/admin/partners/:id/categories', prod, async (req) => ({ ok: true, category: M.createCategory(act(req), (req.params as any).id, req.body) }));
+  app.post('/api/admin/categories/reorder', prod, async (req) => { M.reorderCategories(act(req), z.object({ ids: z.array(z.string()).max(500) }).parse(req.body).ids); return { ok: true }; });
   app.put('/api/admin/categories/:id', prod, async (req) => ({ ok: true, category: M.updateCategory(act(req), (req.params as any).id, req.body) }));
   app.delete('/api/admin/categories/:id', prodDel, async (req) => { M.deleteCategory(act(req), (req.params as any).id); return { ok: true }; });
   mountOffers(app, '/api/admin', needAll('offers'), (req) => z.string().max(60).optional().parse((req.query as any)?.partnerId) || null);

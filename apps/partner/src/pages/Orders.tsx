@@ -1,9 +1,9 @@
 import { Check, ChefHat, PackageCheck, Receipt, ShoppingBag, TrendingUp, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, useConfig, useQuery } from '@shared/client';
 import { Rank } from '@shared/components/Reports';
-import { Empty, Modal, QueryState, Stat, StatusBadge, Tabs, Toggle, useAction, useMoney, useToast } from '@shared/components/ui';
+import { Empty, Modal, QueryState, Stat, StatusBadge, Tabs, Toggle, useAction, useMoney, useToast, useToday } from '@shared/components/ui';
 import type { Order } from '@shared/types';
 import { timeAgo } from '@shared/utils';
 import { useMe, useSave } from '../ctx';
@@ -32,9 +32,9 @@ export function OwnerOrders() {
   return <><h2 style={{ marginBottom: 12 }}>الطلبات</h2><Tabs value={tab} onChange={(t) => { setTab(t); setN(30); }} tabs={TABS.map(([id, label]) => ({ id: id as string, label, n: id.includes('completed') || id.includes('cancelled') ? 0 : c[id] ?? 0 }))} /><QueryState q={q} />{q.data && (q.data.orders.length ? <div className="grid g2">{q.data.orders.map((o) => <OrderCard key={o.id} o={o} refresh={q.refetch} />)}</div> : <Empty text="لا توجد طلبات في هذا القسم" />)}{q.data?.orders.length === n && n < 200 && <button className="btn ghost block" style={{ marginTop: 12 }} onClick={() => setN(Math.min(200, n + 50))}>عرض المزيد</button>}<p className="hint">جميع الطلبات محفوظة في السجل المركزي ولا يمكن حذفها.</p></>;
 }
 export function OwnerDashboard() {
-  const { me } = useMe(); const save = useSave(); const { run } = useAction(); const money = useMoney(); const from = useMemo(() => new Date().setHours(0, 0, 0, 0), []); const s = useQuery<{ stats: any; topProducts: { name: string; qty: number }[] }>(`/api/partner/stats?from=${from}`, { on: ON }); const all = useQuery<{ topProducts: { name: string; qty: number }[] }>('/api/partner/stats', { on: ['order.'] }); const w = useQuery<{ orders: Order[] }>('/api/partner/orders?status=new&limit=4', { on: ON }); const r = me.partner;
+  const { me } = useMe(); const save = useSave(); const { queue } = useAction(); const money = useMoney(); const from = useToday(); const s = useQuery<{ stats: any; topProducts: { name: string; qty: number }[] }>(`/api/partner/stats?from=${from}`, { on: ON }); const all = useQuery<{ topProducts: { name: string; qty: number }[] }>('/api/partner/stats', { on: ['order.'] }); const w = useQuery<{ orders: Order[] }>('/api/partner/orders?status=new&limit=4', { on: ON }); const r = me.partner;
   return (<>
-    <div className="row between wrap" style={{ marginBottom: 14 }}><h2>مرحباً، {r.name}</h2><div className="row card flat" style={{ padding: '8px 14px' }}><b>{r.manualOpen ? 'مفتوح لاستقبال الطلبات' : 'مغلق مؤقتاً'}</b><Toggle on={r.manualOpen} onChange={(v) => run(() => save({ manualOpen: v }))} label="فتح/إغلاق" /></div></div>
+    <div className="row between wrap" style={{ marginBottom: 14 }}><h2>مرحباً، {r.name}</h2><div className="row card flat" style={{ padding: '8px 14px' }}><b>{r.manualOpen ? 'مفتوح لاستقبال الطلبات' : 'مغلق مؤقتاً'}</b><Toggle on={r.manualOpen} onChange={(v) => queue(() => save({ manualOpen: v }))} label="فتح/إغلاق" /></div></div>
     {!me.products.length && <div className="card notice"><b>ابدأ بإضافة أول منتج</b><div className="small">بعدها يظهر متجرك جاهزاً للزبائن.</div><Link className="btn sm" style={{ marginTop: 8 }} to="/products">إضافة منتج</Link></div>}
     <div className="grid g3"><Stat icon={<Receipt size={22} />} label="طلبات اليوم" value={s.data?.stats.total ?? '…'} /><Stat icon={<ShoppingBag size={22} />} label="قيد التنفيذ" value={s.data?.stats.active ?? '…'} /><Stat icon={<TrendingUp size={22} />} label="مبيعات اليوم (مكتملة)" value={s.data ? money(s.data.stats.revenue) : '…'} /><Stat icon={<Check size={22} />} label="مكتملة اليوم" value={s.data?.stats.completed ?? '…'} /></div>
     {!!w.data?.orders.length && <><div className="section-title"><h2>طلبات تنتظر قبولك</h2><Link to="/orders" className="small more">كل الطلبات</Link></div><div className="grid g2">{w.data.orders.map((o) => <OrderCard key={o.id} o={o} refresh={w.refetch} />)}</div></>}

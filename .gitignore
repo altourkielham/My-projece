@@ -1,2 +1,7 @@
 node_modules
 dist
+apps/server/data/
+test-output/
+*.db
+*.db-wal
+*.db-shm

@@ -1,0 +1,26 @@
+import { mkdirSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+
+const here = dirname(new URL(import.meta.url).pathname);
+export const ROOT = resolve(here, '..');
+
+/** All settings come from environment variables so the same code runs for production and the isolated test database. */
+export const config = {
+  port: Number(process.env.PORT || 4000),
+  host: process.env.HOST || '0.0.0.0',
+  dbPath: process.env.BURAQ_DB || resolve(ROOT, 'data/buraq.db'),
+  uploadsDir: process.env.BURAQ_UPLOADS || resolve(ROOT, 'data/uploads'),
+  backupsDir: process.env.BURAQ_BACKUPS || resolve(ROOT, 'data/backups'),
+  env: process.env.NODE_ENV || 'development',
+  timezone: process.env.BURAQ_TZ || 'Asia/Damascus',
+  /** Dev-only helpers (OTP/e-mail outbox readable over HTTP). NEVER enable in production. */
+  devOutbox: process.env.BURAQ_DEV_OUTBOX === '1',
+  googleClientId: process.env.GOOGLE_CLIENT_ID || '',
+  corsOrigins: (process.env.BURAQ_CORS || '*').split(','),
+  sessionDays: Number(process.env.BURAQ_SESSION_DAYS || 30),
+  scryptN: Number(process.env.BURAQ_SCRYPT_N || 16384),
+  rateLimit: { maxFails: 5, windowMs: 10 * 60_000, lockMs: 10 * 60_000 },
+};
+mkdirSync(dirname(config.dbPath), { recursive: true });
+mkdirSync(config.uploadsDir, { recursive: true });
+mkdirSync(config.backupsDir, { recursive: true });

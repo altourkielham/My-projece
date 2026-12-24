@@ -1,0 +1,26 @@
+{
+  "name": "@mrp/server",
+  "private": true,
+  "version": "0.3.0",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "dev": "tsx watch src/index.ts",
+    "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
+    "seed:test": "tsx scripts/seed-test.ts",
+    "admin:create": "tsx scripts/create-admin.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/ws": "^8.18.2",
+    "tsx": "^4.23.16"
+  },
+  "dependencies": {
+    "@fastify/cors": "^11.4.3",
+    "@fastify/static": "^11.0.0",
+    "exceljs": "^4.4.0",
+    "fastify": "^5.12.10",
+    "ws": "^8.23.4",
+    "zod": "^4.6.7"
+  }
+}

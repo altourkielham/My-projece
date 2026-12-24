@@ -1,0 +1,60 @@
+import cors from '@fastify/cors';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
+import { ZodError } from 'zod';
+import { config } from './config.ts';
+import { audit } from './audit.ts';
+import { actorOf, authenticateToken, type AuthUser } from './auth.ts';
+import { HttpError, forbidden } from './util.ts';
+import { registerAuth } from './routes/auth.ts';
+import { registerPublic } from './routes/public.ts';
+import { registerCustomer } from './routes/customer.ts';
+import { registerPartner } from './routes/partner.ts';
+import { registerAdmin } from './routes/admin.ts';
+import { registerAdminOps } from './routes/adminOps.ts';
+import { registerDriver } from './routes/driver.ts';
+
+declare module 'fastify' { interface FastifyRequest { user: AuthUser | null } }
+
+export async function buildApp() {
+  const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024, trustProxy: true, disableRequestLogging: true });
+  await app.register(cors, { origin: config.corsOrigins.includes('*') ? true : config.corsOrigins, allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-preview-token', 'x-app'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] });
+  await app.register(fastifyStatic, { root: config.uploadsDir, prefix: '/uploads/', decorateReply: false, maxAge: '7d', immutable: true });
+
+  app.decorateRequest('user', null);
+  app.addHook('onRequest', async (req) => {
+    const h = req.headers.authorization;
+    req.user = h?.startsWith('Bearer ') ? authenticateToken(h.slice(7)) : null;
+  });
+
+  app.setErrorHandler((err: any, req: FastifyRequest, reply: FastifyReply) => {
+    if (err instanceof HttpError) {
+      if (err.status === 403 && req.user) audit(actorOf(req.user, req.ip), { action: 'access.denied', entity: 'route', entityId: `${req.method} ${req.url.split('?')[0]}`, result: 'denied', detail: err.code });
+      return reply.status(err.status).send({ ok: false, code: err.code, message: err.message, ...(err.extra ?? {}) });
+    }
+    if (err instanceof ZodError) return reply.status(400).send({ ok: false, code: 'VALIDATION', message: 'بيانات غير صالحة', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+    if (err.statusCode === 413) return reply.status(413).send({ ok: false, code: 'TOO_LARGE', message: 'الملف كبير جداً' });
+    if (err.statusCode && err.statusCode < 500) return reply.status(err.statusCode).send({ ok: false, code: err.code || 'BAD_REQUEST', message: err.message });
+    console.error('[server error]', req.method, req.url, err);
+    audit(actorOf(req.user, req.ip), { action: 'system.error', entity: 'route', entityId: `${req.method} ${req.url.split('?')[0]}`, result: 'error', detail: String(err?.message ?? err).slice(0, 200) });
+    return reply.status(500).send({ ok: false, code: 'INTERNAL', message: 'حدث خطأ في الخادم' });
+  });
+  app.setNotFoundHandler((_req, reply) => reply.status(404).send({ ok: false, code: 'NOT_FOUND' }));
+
+  registerAuth(app); registerPublic(app); registerCustomer(app); registerPartner(app); registerAdmin(app); registerAdminOps(app); registerDriver(app);
+  return app;
+}
+
+// ---- guards ----
+export const needAuth = (...roles: AuthUser['role'][]) => async (req: FastifyRequest) => {
+  if (!req.user) throw new HttpError(401, 'UNAUTHORIZED', 'سجّل الدخول أولاً');
+  if (roles.length && !roles.includes(req.user.role)) throw forbidden('WRONG_ROLE');
+};
+/** Server-side permission gate: super admin passes; every other admin needs the explicit switch. */
+export const needPerm = (...keys: string[]) => async (req: FastifyRequest) => {
+  if (!req.user) throw new HttpError(401, 'UNAUTHORIZED', 'سجّل الدخول أولاً');
+  if (req.user.role !== 'admin') throw forbidden('WRONG_ROLE');
+  if (req.user.isSuper) return;
+  if (!keys.some((k) => req.user!.permissions[k])) throw forbidden('PERMISSION_DENIED', 'ليست لديك صلاحية لهذا الإجراء');
+};
+export const ip = (req: FastifyRequest) => req.ip;

@@ -1,0 +1,28 @@
+import { buildApp } from './app.ts';
+import { config } from './config.ts';
+import { closeDb, openDb, run } from './db.ts';
+import { attachRealtime, closeRealtime, emit, isConnected } from './realtime.ts';
+import { backupNow } from './lib/backup.ts';
+import { seedInitial } from './seed.ts';
+import { now } from './util.ts';
+
+export async function start(port = config.port) {
+  openDb(); seedInitial();
+  const app = await buildApp();
+  await app.listen({ port, host: config.host });
+  // partner/driver presence for the monitoring screen; short grace period so a flaky link doesn't spam the feed
+  const away = new Map<string, NodeJS.Timeout>();
+  attachRealtime(app.server, {
+    onConnect: (u) => { run('UPDATE users SET last_seen_at = ? WHERE id = ?', now(), u.id); const t = away.get(u.id); if (t) { clearTimeout(t); away.delete(u.id); return; } if (u.role === 'owner' || u.role === 'driver') emit({ type: 'presence.online', partnerId: u.partnerId, actorId: u.id, payload: { role: u.role, name: u.name } }); },
+    onDisconnect: (u) => { if ((u.role !== 'owner' && u.role !== 'driver') || isConnected(u.id)) return; const t = setTimeout(() => { away.delete(u.id); if (!isConnected(u.id)) emit({ type: 'presence.offline', partnerId: u.partnerId, actorId: u.id, payload: { role: u.role, name: u.name } }); }, 10_000); t.unref(); away.set(u.id, t); },
+  });
+  const daily = setInterval(() => { try { backupNow(); } catch (e) { console.error('backup failed', e); } }, 24 * 3_600_000); daily.unref();
+  const purge = setInterval(() => { const old = now() - 30 * 86_400_000; run('DELETE FROM events WHERE at < ?', old); run('DELETE FROM otp_codes WHERE created_at < ?', old); run('DELETE FROM sessions WHERE expires_at < ?', old); }, 6 * 3_600_000); purge.unref();
+  const stop = async () => { clearInterval(daily); clearInterval(purge); closeRealtime(); await app.close(); closeDb(); };
+  return { app, stop };
+}
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].split('/').pop()!)) {
+  const s = await start();
+  console.log(`BURAQ server on http://localhost:${config.port} — db: ${config.dbPath}${config.devOutbox ? ' — DEV OUTBOX ON (test only)' : ''}`);
+  for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { s.stop().then(() => process.exit(0)); });
+}

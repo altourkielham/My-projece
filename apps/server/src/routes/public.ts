@@ -1,0 +1,58 @@
+import type { FastifyInstance } from 'fastify';
+import { z } from 'zod';
+import { all, get } from '../db.ts';
+import { openState } from '../lib/hours.ts';
+import { getSettings } from '../lib/settings.ts';
+import { draftConfig, previewTokenValid, publishedConfig, publishedMeta } from '../lib/homeConfig.ts';
+import { partnerMenu, serializePartner, serializeProduct, basePrice, KINDS } from '../lib/catalog.ts';
+import { json, notFound, now } from '../util.ts';
+import { onlineCounts } from '../realtime.ts';
+
+export const publicSettings = () => { const s = getSettings(); return { platformName: s.platformName, platformLogo: s.platformLogo, tagline: s.tagline, brandColor: s.brandColor, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, supportPhone: s.supportPhone, supportEmail: s.supportEmail, ordersPaused: s.ordersPaused, pauseMessage: s.pauseMessage, cancelWindowMinutes: s.cancelWindowMinutes, editWindowMinutes: s.editWindowMinutes, cancelAfterAccept: s.cancelAfterAccept }; };
+
+export function registerPublic(app: FastifyInstance) {
+  app.get('/api/health', async () => ({ ok: true, time: now() }));
+
+  /** Everything a client needs to draw its shell: settings + published (or previewed) home layout. */
+  app.get('/api/config', async (req) => {
+    const pv = String(req.headers['x-preview-token'] || (req.query as any)?.preview || '');
+    const preview = pv && previewTokenValid(pv);
+    const cfg = preview ? draftConfig().config : publishedConfig();
+    const t = now(); const d = new Date(t).toLocaleDateString('en-CA');
+    return { ok: true, preview: !!preview, settings: publicSettings(), config: { ...cfg, banners: cfg.banners.filter((b) => b.active && (!b.startsAt || b.startsAt <= d) && (!b.endsAt || b.endsAt >= d)).sort((a, b) => a.order - b.order), sections: cfg.sections.filter((s) => s.visible).sort((a, b) => a.order - b.order) }, version: publishedMeta()?.id ?? 0, paymentMethods: all<any>('SELECT id, name, kind, details FROM payment_methods WHERE active = 1') };
+  });
+
+  app.get('/api/partners', async (req) => {
+    const q = z.object({ kind: z.string().optional(), q: z.string().max(60).optional(), featured: z.string().optional(), limit: z.coerce.number().min(1).max(100).default(50), offset: z.coerce.number().min(0).default(0), open: z.string().optional() }).parse(req.query);
+    const cfg = publishedConfig(); const hidden = new Set(cfg.hiddenPartnerIds);
+    const where = ["status = 'active'"]; const p: any[] = [];
+    if (q.kind) { where.push('kind = ?'); p.push(q.kind); }
+    if (q.q) { where.push('name LIKE ?'); p.push(`%${q.q}%`); }
+    if (q.featured === '1') { where.push('featured = 1'); }
+    const rows = all<any>(`SELECT * FROM partners WHERE ${where.join(' AND ')} ORDER BY featured DESC, sort_order, name`, ...p).filter((r) => !hidden.has(r.id));
+    const order = q.kind ? cfg.partnerOrder[q.kind] ?? [] : [];
+    if (order.length) rows.sort((a, b) => (order.indexOf(a.id) + 1 || 1e9) - (order.indexOf(b.id) + 1 || 1e9));
+    let list = rows.map((r) => serializePartner(r));
+    if (q.open === '1') list = list.filter((x) => x.isOpen);
+    return { ok: true, total: list.length, partners: list.slice(q.offset, q.offset + q.limit) };
+  });
+
+  app.get('/api/partners/:id', async (req) => {
+    const id = (req.params as any).id; const r = get<any>("SELECT * FROM partners WHERE id = ? AND status = 'active'", id); if (!r) throw notFound('PARTNER_NOT_FOUND');
+    const offers = all<any>("SELECT id, title, description, image, ends_at AS endsAt FROM offers WHERE partner_id = ? AND active = 1 AND (ends_at IS NULL OR ends_at = '' OR ends_at >= ?)", id, new Date().toLocaleDateString('en-CA'));
+    const reviews = all<any>('SELECT customer_name AS customerName, stars, text, at FROM reviews WHERE partner_id = ? ORDER BY at DESC LIMIT 10', id);
+    const branches = all<any>("SELECT id, name, address, phone FROM partners WHERE parent_id = ? AND status = 'active'", r.parent_id ?? id);
+    return { ok: true, partner: serializePartner(r), ...partnerMenu(id), offers, reviews, branches: branches.filter((b) => b.id !== id) };
+  });
+
+  app.get('/api/search', async (req) => {
+    const q = z.object({ q: z.string().min(1).max(60) }).parse(req.query); const like = `%${q.q}%`;
+    const partners = all<any>("SELECT * FROM partners WHERE status = 'active' AND (name LIKE ? OR description LIKE ?) LIMIT 20", like, like).map((r) => serializePartner(r));
+    const products = all<any>("SELECT p.*, pa.name AS partner_name FROM products p JOIN partners pa ON pa.id = p.partner_id WHERE pa.status = 'active' AND p.hidden = 0 AND (p.name LIKE ? OR p.description LIKE ? OR p.ingredients LIKE ?) ORDER BY p.name LIMIT 30", like, like, like).map((r) => ({ ...serializeProduct(r), partnerName: r.partner_name, from: basePrice(r) }));
+    return { ok: true, partners, products };
+  });
+
+  app.get('/api/offers', async () => ({ ok: true, offers: all<any>("SELECT o.id, o.partner_id AS partnerId, o.title, o.description, o.image, o.ends_at AS endsAt, p.name AS partnerName FROM offers o LEFT JOIN partners p ON p.id = o.partner_id WHERE o.active = 1 AND (o.ends_at IS NULL OR o.ends_at = '' OR o.ends_at >= ?) AND (o.partner_id IS NULL OR p.status = 'active')", new Date().toLocaleDateString('en-CA')) }));
+  app.get('/api/kinds', async () => ({ ok: true, kinds: KINDS }));
+}
+export { json, openState, onlineCounts };

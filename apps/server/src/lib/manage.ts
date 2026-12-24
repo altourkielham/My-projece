@@ -113,7 +113,7 @@ function checkProduct(partnerId: string, d: any, current?: any) {
 }
 function writeProduct(id: string, d: Record<string, any>) {
   const keys = Object.keys(d).filter((k) => d[k] !== undefined); if (!keys.length) return;
-  run(`UPDATE products SET ${keys.map((k) => `${PCOL[k] ?? k} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, ...keys.map((k) => (PJSON.has(k) ? JSON.stringify(d[k]) : typeof d[k] === 'boolean' ? (d[k] ? 1 : 0) : d[k])), now(), id);
+  run(`UPDATE products SET ${keys.map((k) => `${PCOL[k] ?? k} = ?`).join(', ')}${d.available !== undefined ? ', auto_off = 0' : ''}, updated_at = ? WHERE id = ?`, ...keys.map((k) => (PJSON.has(k) ? JSON.stringify(d[k]) : typeof d[k] === 'boolean' ? (d[k] ? 1 : 0) : d[k])), now(), id);
 }
 export function createProduct(actor: Actor, partnerId: string, data: unknown) {
   const d = productFields.parse(data); if (!d.name) throw bad('NAME_REQUIRED'); getPartnerRow(partnerId); checkProduct(partnerId, d);
@@ -152,21 +152,25 @@ export function cloneProduct(actor: Actor, id: string, partnerId?: string) {
   const { id: _i, partnerId: _p, ...rest } = serializeProduct(cur) as any;
   return createProduct(actor, cur.partner_id, { ...rest, name: `${cur.name} (نسخة)`, order: undefined, hidden: true });
 }
-export const bulkPriceSchema = z.object({ partnerId: z.string().optional(), categoryId: z.string().optional(), productIds: z.array(z.string()).max(5000).optional(), mode: z.enum(['percent', 'amount']), value: z.number().min(-90).max(1_000_000_000), round: z.number().int().min(1).max(10000).default(1) });
+export const bulkPriceSchema = z.object({ partnerId: z.string().optional(), categoryId: z.string().optional(), productIds: z.array(z.string()).max(5000).optional(), mode: z.enum(['percent', 'amount']), value: z.number().min(-1_000_000_000).max(1_000_000_000), round: z.number().int().min(1).max(10000).default(1) });
 export function bulkPrice(actor: Actor, data: unknown, ownPartnerId?: string) {
   const d = bulkPriceSchema.parse(data);
-  if (d.mode === 'percent' && d.value > 1000) throw bad('BAD_VALUE');
+  if (d.mode === 'percent' && (d.value > 1000 || d.value < -90)) throw bad('BAD_VALUE', 'النسبة بين ‎-90 و ‎1000');
   const where: string[] = []; const p: any[] = [];
   if (ownPartnerId) { where.push('partner_id = ?'); p.push(ownPartnerId); } else if (d.partnerId) { where.push('partner_id = ?'); p.push(d.partnerId); }
   if (d.categoryId) { where.push('category_id = ?'); p.push(d.categoryId); }
   if (d.productIds?.length) { where.push(`id IN (${d.productIds.map(() => '?').join(',')})`); p.push(...d.productIds); }
   if (!where.length) throw bad('SCOPE_REQUIRED', 'حدّد متجراً أو قسماً أو منتجات');
-  const f = (n: number) => Math.max(0, Math.round((d.mode === 'percent' ? n * (1 + d.value / 100) : n + d.value) / d.round) * d.round);
+  const exact = (n: number) => Math.round(d.mode === 'percent' ? n * (1 + d.value / 100) : n + d.value);
+  /** Rounding may never make something free: below half a step the exact price stays. A change that reaches zero is refused for the whole batch. */
+  const f = (n: number, name: string) => { if (!n) return 0; const x = exact(n); if (x <= 0) throw bad('PRICE_TOO_LOW', `سعر «${name}» سيصبح صفراً أو أقل. لم يتغيّر شيء`); if (x > 1_000_000_000) throw bad('PRICE_TOO_HIGH', `سعر «${name}» سيتجاوز الحد المسموح`); return Math.round(x / d.round) * d.round || x; };
+  /** Price and sale price together: rounding both to the same number would silently end the discount. */
+  const pair = (price: number, sale: number | null | undefined, name: string): [number, number | null] => { const p = f(price, name); if (sale == null) return [p, null]; const s = f(sale, name); return s < p ? [p, s] : [exact(price), exact(sale) < exact(price) ? exact(sale) : null]; };
   return tx(() => {
     const rows = all<any>(`SELECT * FROM products WHERE ${where.join(' AND ')}`, ...p);
     for (const r of rows) {
-      const sizes = json<any[]>(r.sizes, []).map((s) => ({ ...s, price: f(s.price), salePrice: s.salePrice != null ? f(s.salePrice) : s.salePrice }));
-      run('UPDATE products SET price = ?, discount_price = ?, sizes = ?, updated_at = ? WHERE id = ?', f(r.price), r.discount_price != null ? f(r.discount_price) : null, JSON.stringify(sizes), now(), r.id);
+      const sizes = json<any[]>(r.sizes, []).map((s) => { const [price, salePrice] = pair(s.price, s.salePrice, `${r.name} ${s.name}`); return { ...s, price, salePrice }; }); const [price, sale] = pair(r.price, r.discount_price, r.name);
+      run('UPDATE products SET price = ?, discount_price = ?, sizes = ?, updated_at = ? WHERE id = ?', price, sale, JSON.stringify(sizes), now(), r.id);
     }
     audit(actor, { action: 'product.bulk_price', entity: 'product', partnerId: ownPartnerId ?? d.partnerId ?? null, after: { count: rows.length, mode: d.mode, value: d.value, categoryId: d.categoryId }, before: { sample: rows.slice(0, 20).map((r) => ({ name: r.name, price: r.price })) } });
     for (const pid of new Set(rows.map((r) => r.partner_id))) catalogChanged(pid, 'price');

@@ -1,7 +1,7 @@
 /** Shapes returned by the BURAQ server (see apps/server/src/lib). */
 export type Role = 'customer' | 'owner' | 'driver' | 'admin';
 export type VendorKind = 'restaurant' | 'store' | 'grocery' | 'pharmacy' | 'beauty' | 'clothes';
-export interface User { id: string; role: Role; name: string; email: string | null; phone: string | null; status: string; isSuper: boolean; isGuest: boolean; permissions: Record<string, boolean>; partnerId: string | null; totpEnabled: boolean }
+export interface User { id: string; role: Role; name: string; email: string | null; phone: string | null; status: string; isSuper: boolean; isGuest: boolean; permissions: Record<string, boolean>; partnerId: string | null; totpEnabled: boolean; phoneVerified: boolean; hasPassword: boolean }
 export interface PublicSettings { platformName: string; platformLogo: string; tagline: string; brandColor: string; currencyCode: string; currencySymbol: string; supportPhone: string; supportEmail: string; ordersPaused: boolean; pauseMessage: string; cancelWindowMinutes: number; editWindowMinutes: number; cancelAfterAccept: boolean; auth: { sms: boolean; email: boolean; test: boolean; google: string } }
 export interface Settings extends PublicSettings { defaultCommission: number; autoSendOrders: boolean; defaultDeliveryFee: number; dispatchMode: 'broadcast' | 'manual' }
 export interface Section { id: string; name: string; kind: string; icon: string; image: string; visible: boolean; comingSoon: boolean; order: number; parentId: string | null; link: { type: 'none' | 'kind' | 'partner' | 'url'; kind?: string; partnerId?: string; url?: string } }
@@ -29,7 +29,7 @@ export type OrderStatus = 'pending_admin' | 'new' | 'accepted' | 'preparing' | '
 export interface OrderItem { productId: string; name: string; sizeName: string; options: { name: string; price: number }[]; qty: number; unitPrice: number; note: string }
 export interface Order {
   id: string; number: string; customerId: string; customerName: string; customerPhone: string; partnerId: string; partnerName: string; status: OrderStatus; items: OrderItem[]; subtotal: number; discount: number; couponCode: string; deliveryFee: number; total: number;
-  commissionRate: number; commissionAmount: number; partnerNet: number; paymentMethodId: string; paymentStatus: string; address: string; addressLat: number | null; addressLng: number | null; zone: string; note: string; prepMinutes: number | null; rejectReason: string; cancelReason: string; rated: boolean;
+  commissionRate?: number; commissionAmount?: number; partnerNet?: number; paymentMethodId: string; paymentStatus: string; address: string; addressLat: number | null; addressLng: number | null; zone: string; note: string; prepMinutes: number | null; rejectReason: string; cancelReason: string; rated: boolean;
   createdAt: number; updatedAt: number; acceptedAt: number | null; readyAt: number | null; pickedAt: number | null; deliveredAt: number | null; driverId?: string | null; driverName?: string | null; driverPhone?: string | null; deliveryStatus?: string | null;
   timeline?: { status: string; byName: string; note: string; at: number }[]; partnerAddress?: string; partnerPhone?: string; partnerLat?: number | null; partnerLng?: number | null;
 }

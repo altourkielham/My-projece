@@ -37,6 +37,10 @@ export async function buildApp() {
       return reply.status(err.status).send({ ok: false, code: err.code, message: err.message, ...(err.extra ?? {}) });
     }
     if (err instanceof ZodError) return reply.status(400).send({ ok: false, code: 'VALIDATION', message: 'بيانات غير صالحة', issues: err.issues.map((i) => ({ path: i.path.join('.'), message: i.message })) });
+    if (/UNIQUE constraint failed/.test(err?.message ?? '')) { // two identical requests at the same instant: the second gets a clear answer, not a server error
+      const [code, message] = /users\.email/.test(err.message) ? ['EMAIL_EXISTS', 'البريد مسجل مسبقاً'] : /users\.phone/.test(err.message) ? ['PHONE_EXISTS', 'الرقم مسجل مسبقاً'] : ['ALREADY_EXISTS', 'مسجل مسبقاً'];
+      return reply.status(409).send({ ok: false, code, message });
+    }
     if (err.statusCode === 413) return reply.status(413).send({ ok: false, code: 'TOO_LARGE', message: 'الملف كبير جداً' });
     if (err.statusCode && err.statusCode < 500) return reply.status(err.statusCode).send({ ok: false, code: err.code || 'BAD_REQUEST', message: err.message });
     console.error('[server error]', req.method, req.url, err);

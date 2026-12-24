@@ -5,7 +5,7 @@ import { existsSync, rmSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'); const dir = process.env.BURAQ_TEST_DIR || join(root, 'data', 'test'); const port = Number(process.env.PORT || 4000);
-if (process.argv.includes('--reset') && existsSync(join(dir, 'test.db'))) for (const f of ['test.db', 'test.db-wal', 'test.db-shm']) rmSync(join(dir, f), { force: true });
+if (process.argv.includes('--reset') && existsSync(join(dir, 'test.db'))) for (const f of ['test.db', 'test.db-wal', 'test.db-shm', 'test.db.audit-anchors']) rmSync(join(dir, f), { force: true });
 Object.assign(process.env, { BURAQ_DB: join(dir, 'test.db'), BURAQ_UPLOADS: join(dir, 'uploads'), BURAQ_BACKUPS: join(dir, 'backups'), BURAQ_DEV_OUTBOX: '1', NODE_ENV: 'test' });
 const { start } = await import('../src/index.ts'); const { get, run, tx } = await import('../src/db.ts'); const { hashPassword } = await import('../src/auth.ts');
 const s = await start(port); const now = Date.now();

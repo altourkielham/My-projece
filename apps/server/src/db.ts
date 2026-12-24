@@ -1,4 +1,5 @@
 import { DatabaseSync, type StatementSync } from 'node:sqlite';
+import { join } from 'node:path';
 import { config } from './config.ts';
 import { SCHEMA } from './schema.ts';
 
@@ -10,9 +11,30 @@ const cache = new Map<string, StatementSync>();
 export function openDb(path = config.dbPath) {
   db = new DatabaseSync(path);
   db.exec(`PRAGMA journal_mode = WAL; PRAGMA synchronous = ${process.env.BURAQ_SYNC === 'NORMAL' ? 'NORMAL' : 'FULL'}; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000; PRAGMA temp_store = MEMORY; PRAGMA cache_size = -64000;`); // FULL: a confirmed order survives a power cut
-  db.exec(SCHEMA);
+  db.exec(SCHEMA); migrate();
   cache.clear();
   return db;
+}
+/** Columns added after the first version: an existing database gains them in place and keeps all its data. */
+function migrate() {
+  const add = (table: string, col: string, def: string, fill = '') => {
+    if ((db.prepare(`PRAGMA table_info(${table})`).all() as any[]).some((c) => c.name === col)) return;
+    db.exec('BEGIN IMMEDIATE'); try { db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${def}`); if (fill) db.exec(fill); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; }
+  };
+  const users = (db.prepare("SELECT sql FROM sqlite_master WHERE name = 'users'").get() as any).sql as string; const oldUnique = /phone TEXT UNIQUE/.test(users);
+  if (oldUnique && db.prepare('SELECT 1 FROM users LIMIT 1').get()) { const f = join(config.backupsDir, `buraq-${new Date().toISOString().replace(/[:.]/g, '-')}-beforeupgrade.db`); db.exec(`VACUUM INTO '${f.replace(/'/g, "''")}'`); }
+  add('users', 'phone_verified', 'INTEGER NOT NULL DEFAULT 0', "UPDATE users SET phone_verified = 1 WHERE phone IS NOT NULL AND (role IN ('owner','admin') OR (role = 'driver' AND status NOT IN ('pending','rejected')) OR (role = 'customer' AND is_guest = 0 AND password_hash IS NULL AND google_sub IS NULL))"); // staff were vetted by a manager; password-less customers came in through a phone code
+  add('users', 'email_verified', 'INTEGER NOT NULL DEFAULT 0', "UPDATE users SET email_verified = 1 WHERE email IS NOT NULL AND (role != 'customer' OR google_sub IS NOT NULL)");
+  add('otp_codes', 'ip', "TEXT NOT NULL DEFAULT ''");
+  add('products', 'auto_off', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE products SET auto_off = 1 WHERE stock <= 0 AND available = 0');
+  add('orders', 'stock_held', 'INTEGER NOT NULL DEFAULT 1', "UPDATE orders SET stock_held = 0 WHERE status IN ('cancelled','rejected')");
+  add('notifications', 'topic', 'TEXT', "UPDATE notifications SET topic = CASE WHEN title LIKE 'طلب جديد%' THEN 'orders' ELSE 'customers' END WHERE role = 'admin'");
+  if (oldUnique) { // SQLite cannot drop a UNIQUE from a column, so the table is rebuilt (the documented procedure), all rows kept
+    const cols = (db.prepare('PRAGMA table_info(users)').all() as any[]).map((c) => c.name).join(', ');
+    db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
+    try { db.exec(`${/CREATE TABLE IF NOT EXISTS users \([\s\S]*?\n\);/.exec(SCHEMA)![0].replace('IF NOT EXISTS users', 'users_new')} INSERT INTO users_new (${cols}) SELECT ${cols} FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users;`); if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('foreign keys'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } finally { db.exec('PRAGMA foreign_keys = ON'); }
+    db.exec(SCHEMA);
+  }
 }
 export function closeDb() { try { db?.close(); } catch { /* */ } }
 

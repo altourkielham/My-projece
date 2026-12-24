@@ -37,14 +37,19 @@ export const DEFAULT_HOME: HomeConfig = homeConfigSchema.parse({
 export function ensureConfig() {
   if (!get("SELECT 1 FROM config_versions WHERE state = 'published'")) run("INSERT INTO config_versions (state, data, note, created_at, published_at) VALUES ('published', ?, 'النسخة الأولى', ?, ?)", JSON.stringify(DEFAULT_HOME), now(), now());
 }
-export const publishedConfig = (): HomeConfig => homeConfigSchema.parse(json(get<any>("SELECT data FROM config_versions WHERE state = 'published' ORDER BY id DESC LIMIT 1")?.data, DEFAULT_HOME));
+/** Web addresses only: a `javascript:` link would run inside every customer's app. "shop.com" gains https://; anything else is refused on save and blanked on read. */
+function safeLinks(c: HomeConfig, strict = false): HomeConfig {
+  const fix = (u: string | undefined, where: string) => { const v = (u ?? '').trim(); if (!v || /^(https?:\/\/|\/(?![/\\]))/i.test(v)) return v; if (/^[\w-]+(\.[\w-]+)+([/?#]|$)/.test(v)) return `https://${v}`; if (strict) throw bad('BAD_LINK', `رابط غير صالح في «${where}»: يجب أن يبدأ بـ https://`); return ''; };
+  for (const s of c.sections) if (s.link.url) s.link.url = fix(s.link.url, s.name); for (const b of c.banners) if (b.link.url) b.link.url = fix(b.link.url, b.title || 'بانر'); return c;
+}
+export const publishedConfig = (): HomeConfig => safeLinks(homeConfigSchema.parse(json(get<any>("SELECT data FROM config_versions WHERE state = 'published' ORDER BY id DESC LIMIT 1")?.data, DEFAULT_HOME)));
 export const publishedMeta = () => get<any>("SELECT id, note, created_at, published_at FROM config_versions WHERE state = 'published' ORDER BY id DESC LIMIT 1");
 export function draftConfig(): { config: HomeConfig; id: number | null; dirty: boolean } {
   const d = get<any>("SELECT id, data FROM config_versions WHERE state = 'draft' ORDER BY id DESC LIMIT 1");
-  return d ? { config: homeConfigSchema.parse(json(d.data, DEFAULT_HOME)), id: d.id, dirty: true } : { config: publishedConfig(), id: null, dirty: false };
+  return d ? { config: safeLinks(homeConfigSchema.parse(json(d.data, DEFAULT_HOME))), id: d.id, dirty: true } : { config: publishedConfig(), id: null, dirty: false };
 }
 export function saveDraft(data: unknown, by: string | null, note = '') {
-  const cfg = homeConfigSchema.parse(data);
+  const cfg = safeLinks(homeConfigSchema.parse(data), true);
   return tx(() => {
     run("DELETE FROM config_versions WHERE state = 'draft'");
     const r = run("INSERT INTO config_versions (state, data, note, created_by, created_at) VALUES ('draft', ?, ?, ?, ?)", JSON.stringify(cfg), note, by, now());

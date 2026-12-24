@@ -5,30 +5,32 @@ import type { User } from './types';
 import { Field, Logo, useAction, useToast } from './components/ui';
 
 type Mode = 'login' | 'register' | 'otp' | 'forgot' | 'reset' | 'apply';
-interface Session { token: string; user: User }
+interface Session { token: string; user: User; notice?: string }
 export interface LoginProps { app: 'customer' | 'partner' | 'driver' | 'admin'; subtitle: string }
 
 /** Test installations only: shows the code that a real SMS/e-mail gateway would have delivered. */
-async function testCode(to: string, re: RegExp) { try { const r = await api('GET', `/api/dev/outbox?to=${encodeURIComponent(to)}`); return re.exec(r.items[0]?.body ?? '')?.[1] ?? ''; } catch { return ''; } }
+export async function testCode(to: string, re: RegExp) { try { const r = await api('GET', `/api/dev/outbox?to=${encodeURIComponent(to)}`); return re.exec(r.items[0]?.body ?? '')?.[1] ?? ''; } catch { return ''; } }
 
 export default function Login({ app, subtitle }: LoginProps) {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const { settings: s } = useConfig(); const { run, busy } = useAction(); const customer = app === 'customer';
   const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ id: '', pass: '', name: '', email: '', phone: '', code: '', totp: '', vehicle: '', token: '' }); const [sent, setSent] = useState(false); const [need2fa, setNeed2fa] = useState(false); const [test, setTest] = useState('');
   const on = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const guestToken = () => (currentUser()?.isGuest ? token() : undefined);
-  const enter = (r: Session) => { setSession(r.token, r.user); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = sp.get('next') || '/'; nav(/^\/(?![/\\])/.test(next) ? next : '/', { replace: true }); };
+  const enter = (r: Session) => { setSession(r.token, r.user); if (r.notice) toast(r.notice); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = sp.get('next') || '/'; nav(/^\/(?![/\\])/.test(next) ? next : '/', { replace: true }); };
   const go = (m: Mode) => { setMode(m); setSent(false); setTest(''); setNeed2fa(false); };
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
+    const sendCode = async () => { const r = await api('POST', '/api/auth/otp/request', { phone: f.phone }); setSent(true); if (r.delivery === 'dev-outbox') setTest(await testCode(r.phone, /(\d{6})/)); };
     run(async () => {
       if (mode === 'login') { try { enter(await api<Session>('POST', '/api/auth/login', { identifier: f.id.trim(), password: f.pass, app, totp: f.totp || undefined, guestToken: guestToken() })); } catch (x: any) { if (x.code === 'TOTP_REQUIRED') { setNeed2fa(true); return; } throw x; } }
       if (mode === 'register') { if (f.pass.length < 8) throw new Error('كلمة المرور 8 أحرف على الأقل'); enter(await api<Session>('POST', '/api/auth/register', { email: f.email, password: f.pass, name: f.name, phone: f.phone || undefined, guestToken: guestToken() })); }
-      if (mode === 'otp' && !sent) { const r = await api('POST', '/api/auth/otp/request', { phone: f.phone }); setSent(true); if (r.delivery === 'dev-outbox') setTest(await testCode(r.phone, /(\d{6})/)); return; }
+      if (mode === 'otp' && !sent) return sendCode();
       if (mode === 'otp') enter(await api<Session>('POST', '/api/auth/otp/verify', { phone: f.phone, code: f.code, name: f.name || undefined, app, guestToken: guestToken() }));
-      if (mode === 'forgot') { await api('POST', '/api/auth/forgot', { email: f.email }); go('reset'); if (s.auth.test) setTest(await testCode(f.email.trim().toLowerCase(), /: (\S+)$/)); toast('إن كان البريد مسجلاً فقد أُرسل إليه رمز', 'ok'); }
+      if (mode === 'forgot') { await api('POST', '/api/auth/forgot', { email: f.email, app }); go('reset'); if (s.auth.test) setTest(await testCode(f.email.trim().toLowerCase(), /: (\S+)$/)); toast('إن كان البريد مسجلاً فقد أُرسل إليه رمز', 'ok'); }
       if (mode === 'reset') { await api('POST', '/api/auth/reset', { token: f.token.trim(), password: f.pass }); toast('تغيّرت كلمة المرور، سجّل الدخول', 'ok'); go('login'); }
-      if (mode === 'apply') { await api('POST', '/api/driver/apply', { name: f.name, phone: f.phone, password: f.pass, vehicle: f.vehicle }); toast('وصل طلبك، ننتظر موافقة الإدارة', 'ok'); go('login'); }
+      if (mode === 'apply' && s.auth.sms && !sent) return sendCode();
+      if (mode === 'apply') { await api('POST', '/api/driver/apply', { name: f.name, phone: f.phone, password: f.pass, vehicle: f.vehicle, code: f.code || undefined }); toast('وصل طلبك، ننتظر موافقة الإدارة', 'ok'); go('login'); }
     });
   };
   const phone = <Field label="رقم الهاتف" hint="سوري: 09xxxxxxxx أو ‎+9639xxxxxxxx"><input id="phone" className="input" type="tel" autoComplete="tel" dir="ltr" value={f.phone} onChange={on('phone')} placeholder="09xxxxxxxx" required={mode !== 'register'} /></Field>;
@@ -44,9 +46,9 @@ export default function Login({ app, subtitle }: LoginProps) {
         {mode === 'otp' && <>{phone}{sent && <><Field label="رمز التحقق"><input id="code" className="input" dir="ltr" inputMode="numeric" autoComplete="one-time-code" autoFocus value={f.code} onChange={on('code')} required /></Field><Field label="الاسم (للحساب الجديد)"><input id="name" className="input" value={f.name} onChange={on('name')} /></Field></>}</>}
         {mode === 'forgot' && email}
         {mode === 'reset' && <><Field label="الرمز المرسل إلى بريدك"><input id="reset" className="input" dir="ltr" value={f.token} onChange={on('token')} required /></Field>{pass('كلمة المرور الجديدة')}</>}
-        {mode === 'apply' && <><Field label="الاسم الكامل"><input id="name" className="input" value={f.name} onChange={on('name')} required /></Field>{phone}<Field label="المركبة"><input id="vehicle" className="input" value={f.vehicle} onChange={on('vehicle')} placeholder="دراجة نارية" /></Field>{pass()}</>}
+        {mode === 'apply' && <><Field label="الاسم الكامل"><input id="name" className="input" value={f.name} onChange={on('name')} required /></Field>{phone}<Field label="المركبة"><input id="vehicle" className="input" value={f.vehicle} onChange={on('vehicle')} placeholder="دراجة نارية" /></Field>{pass()}{sent && <Field label="رمز التحقق المرسل إلى هاتفك"><input id="code" className="input" dir="ltr" inputMode="numeric" autoComplete="one-time-code" autoFocus value={f.code} onChange={on('code')} required /></Field>}</>}
         {test && <div className="card flat small" style={{ marginBottom: 10, background: 'var(--surface2)' }}><b>بيئة اختبار — لم تُرسل رسالة حقيقية.</b><br />الرمز: <b dir="ltr" data-testcode>{test}</b></div>}
-        <button className="btn block" type="submit" disabled={busy}>{busy ? 'لحظة…' : { login: 'دخول', register: 'إنشاء الحساب', otp: sent ? 'تأكيد الرمز' : 'أرسل الرمز', forgot: 'أرسل رمز الاستعادة', reset: 'حفظ كلمة المرور', apply: 'إرسال طلب الانضمام' }[mode]}</button>
+        <button className="btn block" type="submit" disabled={busy}>{busy ? 'لحظة…' : { login: 'دخول', register: 'إنشاء الحساب', otp: sent ? 'تأكيد الرمز' : 'أرسل الرمز', forgot: 'أرسل رمز الاستعادة', reset: 'حفظ كلمة المرور', apply: s.auth.sms && !sent ? 'أرسل رمز التحقق' : 'إرسال طلب الانضمام' }[mode]}</button>
         {mode === 'login' && s.auth.email && app !== 'driver' && <button type="button" className="link-btn" onClick={() => go('forgot')}>نسيت كلمة المرور؟</button>}
         {mode === 'login' && app === 'driver' && <button type="button" className="btn ghost block" style={{ marginTop: 8 }} onClick={() => go('apply')}>انضم كسائق</button>}
         {['forgot', 'reset', 'apply'].includes(mode) && <button type="button" className="link-btn" onClick={() => go('login')}>العودة للدخول</button>}

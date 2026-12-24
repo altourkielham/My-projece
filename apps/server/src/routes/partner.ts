@@ -7,7 +7,7 @@ import { all, get, run, tx } from '../db.ts';
 import { emit } from '../realtime.ts';
 import { partnerMenu, serializePartner } from '../lib/catalog.ts';
 import * as M from '../lib/manage.ts';
-import { ORDER_SELECT, serializeOrder, transition, type OrderStatus } from '../lib/orders.ts';
+import { ORDER_SELECT, orderView, serializeOrder, transition, type OrderStatus } from '../lib/orders.ts';
 import { breakdowns, orderStats, statement } from '../lib/stats.ts';
 import { HttpError, bad, conflict, forbidden, notFound, now, uid } from '../util.ts';
 
@@ -33,8 +33,8 @@ export function mountOffers(app: FastifyInstance, base: string, guard: any, scop
 export function registerPartner(app: FastifyInstance) {
   const base = '/api/partner';
   const pid = (req: FastifyRequest) => { const p = req.user!.partnerId; if (!p) throw forbidden('NO_PARTNER', 'لا يوجد نشاط مرتبط بحسابك'); return p; };
-  const guard = (perm?: string) => ({ preHandler: async (req: FastifyRequest) => { await needAuth('owner')(req); if (perm && req.user!.permissions[perm] === false) throw forbidden('PERMISSION_DENIED', 'هذه الصلاحية غير مفعّلة لحسابك'); } });
-  const act = (req: FastifyRequest) => actorOf(req.user, req.ip);
+  const guard = (perm?: string) => ({ preHandler: async (req: FastifyRequest) => { await needAuth('owner')(req); if (req.method !== 'GET' && !/\/(orders\/[^/]+\/status|support)$/.test(req.url.split('?')[0]) && get<any>('SELECT status FROM partners WHERE id = ?', req.user!.partnerId)?.status === 'suspended') throw forbidden('PARTNER_SUSPENDED', 'نشاطك معلّق من الإدارة. يمكنك إنهاء الطلبات الجارية ومراسلة الإدارة فقط'); if (perm && req.user!.permissions[perm] === false) throw forbidden('PERMISSION_DENIED', 'هذه الصلاحية غير مفعّلة لحسابك'); } });
+  const act = (req: FastifyRequest) => actorOf(req.user, req.ip); const money = (req: FastifyRequest) => ({ finance: req.user!.permissions.finance !== false });
 
   app.get(`${base}/me`, guard(), async (req) => { const id = pid(req); return { ok: true, partner: serializePartner(M.getPartnerRow(id)), ...partnerMenu(id, true), permissions: req.user!.permissions }; });
   app.patch(`${base}/me`, guard(), async (req) => {
@@ -56,19 +56,19 @@ export function registerPartner(app: FastifyInstance) {
 
   // ----- orders -----
   app.get(`${base}/orders`, guard(), async (req) => {
-    const q = z.object({ status: z.string().optional(), limit: z.coerce.number().min(1).max(200).default(100), offset: z.coerce.number().min(0).default(0) }).parse(req.query);
+    const q = z.object({ status: z.string().optional(), limit: z.coerce.number().int().min(1).max(200).default(100), offset: z.coerce.number().int().min(0).max(1e9).default(0) }).parse(req.query);
     const st = (q.status ?? '').split(',').filter(Boolean); const id = pid(req);
     const rows = all<any>(`${ORDER_SELECT} WHERE o.partner_id = ? AND o.status != 'pending_admin' ${st.length ? `AND o.status IN (${st.map(() => '?').join(',')})` : ''} ORDER BY o.created_at DESC LIMIT ? OFFSET ?`, id, ...st, q.limit, q.offset);
-    return { ok: true, orders: rows.map((r) => serializeOrder(r)), counts: Object.fromEntries(all<any>("SELECT status, COUNT(*) AS c FROM orders WHERE partner_id = ? AND status != 'pending_admin' GROUP BY status", id).map((r) => [r.status, r.c])) };
+    return { ok: true, orders: rows.map((r) => serializeOrder(r, money(req))), counts: Object.fromEntries(all<any>("SELECT status, COUNT(*) AS c FROM orders WHERE partner_id = ? AND status != 'pending_admin' GROUP BY status", id).map((r) => [r.status, r.c])) };
   });
   const mine = (req: FastifyRequest) => { const r = get<any>("SELECT * FROM orders WHERE id = ? AND partner_id = ? AND status != 'pending_admin'", (req.params as any).id, pid(req)); if (!r) throw notFound('ORDER_NOT_FOUND'); return r; };
-  app.get(`${base}/orders/:id`, guard(), async (req) => { const o = mine(req); return { ok: true, order: serializeOrder(get(`${ORDER_SELECT} WHERE o.id = ?`, o.id), { timeline: true }) }; });
+  app.get(`${base}/orders/:id`, guard(), async (req) => { const o = mine(req); return { ok: true, order: orderView(o.id, money(req)) }; });
   app.post(`${base}/orders/:id/status`, guard(), async (req) => {
     const o = mine(req); const b = z.object({ to: z.enum(['accepted', 'rejected', 'preparing', 'ready', 'completed', 'cancelled']), prepMinutes: z.number().int().min(1).max(600).optional(), reason: z.string().max(200).optional() }).parse(req.body);
     if (['rejected', 'cancelled'].includes(b.to) && !b.reason?.trim()) throw bad('REASON_REQUIRED', 'اكتب السبب');
     if (b.to === 'completed') { const d = get<any>('SELECT driver_id FROM deliveries WHERE order_id = ?', o.id); if (d?.driver_id) throw conflict('DRIVER_ASSIGNED', 'السائق هو من يؤكد التسليم'); }
     if (o.status === 'out_for_delivery') throw conflict('WITH_DRIVER', 'الطلب مع السائق');
-    return { ok: true, order: transition(o.id, b.to as OrderStatus, act(req), { prepMinutes: b.prepMinutes, reason: b.reason }) };
+    transition(o.id, b.to as OrderStatus, act(req), { prepMinutes: b.prepMinutes, reason: b.reason }); return { ok: true, order: orderView(o.id, money(req)) };
   });
 
   // ----- numbers -----

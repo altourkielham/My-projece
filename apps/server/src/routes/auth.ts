@@ -2,9 +2,9 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { needAuth } from '../app.ts';
 import { audit } from '../audit.ts';
-import { APP_ROLE, actorOf, authenticateToken, checkLocked, checkPasswordStrength, clearFails, createCustomer, createSession, findUserByIdentifier, hashPassword, listSessions, mergeGuest, messenger, newTotpSecret, publicUser, recordFail, requestOtp, revokeAllSessions, revokeSession, toAuthUser, verifyGoogleIdToken, verifyOtp, verifyPassword, verifyTotp, dropSessionCache } from '../auth.ts';
+import { APP_ROLE, actorOf, authenticateToken, checkLocked, checkPasswordStrength, clearFails, confirmIdentity, createCustomer, createSession, findUserByIdentifier, hashPassword, listSessions, mergeGuest, messenger, newTotpSecret, passwordLock, publicUser, recordFail, requestOtp, revokeAllSessions, revokeSession, toAuthUser, verifyGoogleIdToken, verifyOtp, verifyPassword, verifyTotp, dropSessionCache, voidResets } from '../auth.ts';
 import { config } from '../config.ts';
-import { get, run, tx } from '../db.ts';
+import { changes, get, run, tx } from '../db.ts';
 import { bad, conflict, HttpError, isEmail, normalizePhone, now, sha256, uid } from '../util.ts';
 import { randomBytes } from 'node:crypto';
 import { emit } from '../realtime.ts';
@@ -12,7 +12,16 @@ import { emit } from '../realtime.ts';
 const device = (req: FastifyRequest) => String(req.headers['user-agent'] || '').slice(0, 120);
 const appOf = (req: FastifyRequest, body?: any) => String(body?.app || req.headers['x-app'] || 'customer');
 
-function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: string) {
+const guestOf = (t?: string) => { const g = t ? authenticateToken(t) : null; return g?.isGuest ? g : null; };
+const phoneHolder = (phone: string, role = 'customer') => get<any>('SELECT * FROM users WHERE phone = ? AND role = ?', phone, role);
+const emailHolder = (email: string, role = 'customer') => get<any>('SELECT * FROM users WHERE email = ? AND role = ?', email, role);
+/** The e-mail's real owner has just proved it (Google or a reset code). Whoever typed it in earlier without proof loses every other way in. */
+function claimByEmail(userId: string) {
+  const r = get<any>('SELECT email_verified, role FROM users WHERE id = ?', userId); if (!r || r.email_verified || r.role !== 'customer') return false;
+  run('UPDATE users SET email_verified = 1, password_hash = NULL, google_sub = NULL, phone = CASE WHEN phone_verified = 1 THEN NULL ELSE phone END, phone_verified = 0 WHERE id = ?', userId); revokeAllSessions(userId); return true;
+}
+
+function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: string, extra: Record<string, unknown> = {}) {
   const u = toAuthUser(row);
   if (u.status !== 'active') throw new HttpError(403, u.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', u.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
   if (APP_ROLE[app] && APP_ROLE[app] !== u.role) throw new HttpError(403, 'WRONG_APP', 'هذا الحساب غير مخصص لهذا التطبيق');
@@ -21,7 +30,7 @@ function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: st
   run('UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?', now(), now(), u.id);
   audit(actorOf(u, req.ip), { action: 'auth.login', entity: 'user', entityId: u.id, detail: app });
   emit({ type: 'auth.login', userId: u.id, partnerId: u.partnerId, payload: { role: u.role, name: u.name, app } });
-  return { ok: true, token: s.token, user: publicUser(u) };
+  return { ok: true, token: s.token, user: publicUser(toAuthUser(get('SELECT * FROM users WHERE id = ?', u.id))), ...extra };
 }
 
 export function registerAuth(app: FastifyInstance) {
@@ -31,26 +40,30 @@ export function registerAuth(app: FastifyInstance) {
     const email = b.email.trim().toLowerCase(); if (!isEmail(email)) throw bad('BAD_EMAIL', 'بريد إلكتروني غير صالح');
     checkPasswordStrength(b.password);
     const phone = b.phone ? normalizePhone(b.phone) : null; if (b.phone && !phone) throw bad('BAD_PHONE', 'رقم الهاتف غير صالح');
-    if (get('SELECT 1 FROM users WHERE email = ?', email)) throw conflict('EMAIL_EXISTS', 'البريد مسجل مسبقاً');
-    if (phone && get('SELECT 1 FROM users WHERE phone = ?', phone)) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً');
-    const id = createCustomer({ name: b.name.trim(), email, phone, passwordHash: await hashPassword(b.password) });
+    const g = guestOf(b.guestToken); const hash = await hashPassword(b.password);
+    const id = tx(() => {
+      if (emailHolder(email)) throw conflict('EMAIL_EXISTS', 'البريد مسجل مسبقاً');
+      const h = phone ? phoneHolder(phone) : undefined; if (h && h.id !== g?.id) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً');
+      if (h) run('UPDATE users SET phone = NULL, phone_verified = 0 WHERE id = ?', h.id); // this very guest gave the number at checkout: it follows them
+      return createCustomer({ name: b.name.trim(), email, phone, passwordHash: hash });
+    });
     return finishLogin(req, get('SELECT * FROM users WHERE id = ?', id), 'customer', b.guestToken);
   });
 
   // --- e-mail/phone + password for every role/app ---
   app.post('/api/auth/login', async (req) => {
     const b = z.object({ identifier: z.string().min(3), password: z.string().min(1), app: z.string().optional(), totp: z.string().optional(), guestToken: z.string().optional() }).parse(req.body);
-    const appName = appOf(req, b); const key = `pw:${b.identifier.toLowerCase()}|${req.ip}`;
-    checkLocked(key);
-    const row = findUserByIdentifier(b.identifier.trim());
+    const appName = appOf(req, b); const row = findUserByIdentifier(b.identifier.trim(), APP_ROLE[appName] ?? 'customer'); const lock = passwordLock(row, b.identifier, req.ip); lock.check();
     const ok = await verifyPassword(b.password, row?.password_hash ?? null);
-    if (!row || !ok) { recordFail(key); audit(actorOf(null, req.ip), { action: 'auth.login_failed', entity: 'user', entityId: row?.id ?? '', result: 'denied', detail: appName }); throw new HttpError(401, 'BAD_CREDENTIALS', 'بيانات الدخول غير صحيحة'); }
+    if (!row || !ok) { lock.fail(); audit(actorOf(null, req.ip), { action: 'auth.login_failed', entity: 'user', entityId: row?.id ?? '', result: 'denied', detail: appName }); throw new HttpError(401, 'BAD_CREDENTIALS', 'بيانات الدخول غير صحيحة'); }
     if (row.status !== 'active') throw new HttpError(403, row.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', row.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
     if (row.totp_enabled) {
       if (!b.totp) throw new HttpError(401, 'TOTP_REQUIRED', 'أدخل رمز المصادقة الثنائية');
+      const key = `totp:${row.id}`; checkLocked(key); // reachable only with the right password, so this cannot be used to lock a manager out
       if (!verifyTotp(row.totp_secret, b.totp)) { recordFail(key); audit(actorOf(toAuthUser(row), req.ip), { action: 'auth.totp_failed', result: 'denied' }); throw new HttpError(401, 'TOTP_WRONG', 'رمز المصادقة غير صحيح'); }
+      clearFails(key);
     }
-    clearFails(key);
+    lock.clear();
     return finishLogin(req, row, appName, b.guestToken);
   });
 
@@ -58,20 +71,36 @@ export function registerAuth(app: FastifyInstance) {
   app.post('/api/auth/otp/request', async (req) => { const b = z.object({ phone: z.string() }).parse(req.body); const r = await requestOtp(b.phone, req.ip); return { ok: true, ...r, delivery: config.devOutbox ? 'dev-outbox' : 'sms' }; });
   app.post('/api/auth/otp/verify', async (req) => {
     const b = z.object({ phone: z.string(), code: z.string(), name: z.string().max(80).optional(), app: z.string().optional(), guestToken: z.string().optional() }).parse(req.body);
-    const phone = verifyOtp(b.phone, b.code); const appName = appOf(req, b);
-    let row = get<any>('SELECT * FROM users WHERE phone = ?', phone);
-    if (!row) { if (appName !== 'customer') throw new HttpError(403, 'WRONG_APP'); row = get('SELECT * FROM users WHERE id = ?', createCustomer({ phone, name: b.name?.trim() || '' })); }
-    return finishLogin(req, row, appName, b.guestToken);
+    const phone = verifyOtp(b.phone, b.code, req.ip); const appName = appOf(req, b); const g = guestOf(b.guestToken); const name = b.name?.trim() || ''; let moved = false;
+    const row = tx(() => {
+      let r = phoneHolder(phone, APP_ROLE[appName] ?? 'customer');
+      if (r && r.id === g?.id) { run("UPDATE users SET is_guest = 0, phone_verified = 1, name = CASE WHEN ? != '' THEN ? ELSE name END WHERE id = ?", name, name, r.id); dropSessionCache(); return get<any>('SELECT * FROM users WHERE id = ?', r.id); } // the guest proved their own number: same account, now permanent
+      if (r && !r.phone_verified) { // someone typed this number in without proving it: it goes to the person who can, and the two accounts stay apart
+        run('UPDATE users SET phone = NULL WHERE id = ?', r.id); dropSessionCache(); audit(actorOf(null, req.ip), { action: 'auth.phone_moved', entity: 'user', entityId: r.id, detail: 'رقم غير مؤكد انتقل إلى صاحبه' }); moved = !r.is_guest; r = undefined;
+      }
+      if (!r) { if (appName !== 'customer') throw new HttpError(403, 'WRONG_APP', 'لا حساب بهذا الرقم في هذا التطبيق'); r = get<any>('SELECT * FROM users WHERE id = ?', createCustomer({ phone, name, phoneVerified: true })); }
+      return r;
+    });
+    if (row.role === 'admin') throw new HttpError(403, 'USE_PASSWORD', 'حسابات الإدارة تدخل بكلمة المرور');
+    return finishLogin(req, row, appName, row.id === g?.id ? undefined : b.guestToken, moved ? { notice: 'هذا الرقم كان مكتوباً في حساب آخر دون تأكيد، ففتحنا لك حساباً جديداً. إن كان ذلك الحساب لك فادخل إليه بالبريد وأكّد الرقم من «حسابي».' } : {});
+  });
+  /** Signed-in customer proves the number on the account; from then on phone codes open this account. */
+  app.post('/api/auth/phone/verify', { preHandler: needAuth('customer') }, async (req) => {
+    const u = req.user!; const b = z.object({ phone: z.string(), code: z.string(), password: z.string().optional() }).parse(req.body); const want = normalizePhone(b.phone);
+    if (u.phone && u.phone !== want) throw bad('SAVE_PHONE_FIRST', 'احفظ الرقم الجديد أولاً ثم أكّده');
+    await confirmIdentity(u, b.password); const phone = verifyOtp(b.phone, b.code, req.ip);
+    tx(() => { const h = phoneHolder(phone); if (h && h.id !== u.id) { if (h.phone_verified) throw conflict('PHONE_EXISTS', 'الرقم مؤكد في حساب آخر، ادخل إليه برمز الهاتف'); run('UPDATE users SET phone = NULL WHERE id = ?', h.id); } run('UPDATE users SET phone = ?, phone_verified = 1 WHERE id = ?', phone, u.id); audit(actorOf(u, req.ip), { action: 'auth.phone_verified', entity: 'user', entityId: u.id }); });
+    dropSessionCache(); return { ok: true, user: publicUser(toAuthUser(get('SELECT * FROM users WHERE id = ?', u.id))) };
   });
 
   // --- Google ---
   app.post('/api/auth/google', async (req) => {
     const b = z.object({ idToken: z.string().min(20), guestToken: z.string().optional() }).parse(req.body);
     const g = await verifyGoogleIdToken(b.idToken, { clientId: config.googleClientId });
-    let row = get<any>('SELECT * FROM users WHERE google_sub = ?', g.sub) ?? (g.email ? get<any>('SELECT * FROM users WHERE email = ?', g.email) : undefined);
-    if (row && !row.google_sub) run('UPDATE users SET google_sub = ? WHERE id = ?', g.sub, row.id);
-    if (!row) row = get('SELECT * FROM users WHERE id = ?', createCustomer({ name: g.name, email: g.email || null, googleSub: g.sub }));
-    return finishLogin(req, row, 'customer', b.guestToken);
+    let row = get<any>('SELECT * FROM users WHERE google_sub = ?', g.sub) ?? (g.email ? emailHolder(g.email) : undefined);
+    let cleared = false; if (row && row.google_sub !== g.sub) { cleared = !!row.password_hash; cleared = claimByEmail(row.id) && cleared; run('UPDATE users SET google_sub = ?, email_verified = 1 WHERE id = ?', g.sub, row.id); dropSessionCache(); row = get('SELECT * FROM users WHERE id = ?', row.id); }
+    if (!row) row = get('SELECT * FROM users WHERE id = ?', createCustomer({ name: g.name, email: g.email || null, googleSub: g.sub, emailVerified: !!g.email }));
+    return finishLogin(req, row, 'customer', b.guestToken, cleared ? { notice: 'رُبط حسابك بـ Google. ألغينا كلمة المرور القديمة للأمان، ويمكنك تعيين واحدة جديدة من «حسابي».' } : {});
   });
 
   // --- guest ---
@@ -85,22 +114,27 @@ export function registerAuth(app: FastifyInstance) {
     const b = z.object({ email: z.string(), password: z.string(), name: z.string().min(1).max(80), phone: z.string().optional() }).parse(req.body);
     const email = b.email.trim().toLowerCase(); if (!isEmail(email)) throw bad('BAD_EMAIL'); checkPasswordStrength(b.password);
     const phone = b.phone ? normalizePhone(b.phone) : null; if (b.phone && !phone) throw bad('BAD_PHONE');
-    if (get('SELECT 1 FROM users WHERE email = ?', email)) throw conflict('EMAIL_EXISTS');
-    if (phone && get('SELECT 1 FROM users WHERE phone = ?', phone)) throw conflict('PHONE_EXISTS');
-    run('UPDATE users SET email = ?, phone = COALESCE(?, phone), name = ?, password_hash = ?, is_guest = 0 WHERE id = ?', email, phone, b.name.trim(), await hashPassword(b.password), u.id);
+    const hash = await hashPassword(b.password);
+    tx(() => {
+      if (emailHolder(email)) throw conflict('EMAIL_EXISTS', 'البريد مسجل مسبقاً');
+      if (phone && (phoneHolder(phone)?.id ?? u.id) !== u.id) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً');
+      run('UPDATE users SET email = ?, phone = COALESCE(?, phone), name = ?, password_hash = ?, is_guest = 0 WHERE id = ?', email, phone, b.name.trim(), hash, u.id);
+      audit(actorOf(u, req.ip), { action: 'auth.guest_upgraded', entity: 'user', entityId: u.id });
+    });
     dropSessionCache();
     return { ok: true, user: publicUser(toAuthUser(get('SELECT * FROM users WHERE id = ?', u.id))) };
   });
 
   // --- password reset ---
   app.post('/api/auth/forgot', async (req) => {
-    const b = z.object({ email: z.string() }).parse(req.body); const email = b.email.trim().toLowerCase();
-    checkLockedSoft(`forgot:${email}`);
-    const row = isEmail(email) ? get<any>('SELECT * FROM users WHERE email = ?', email) : undefined;
-    if (row) {
+    const b = z.object({ email: z.string(), app: z.string().optional() }).parse(req.body); const role = APP_ROLE[appOf(req, b)] ?? 'customer'; const email = b.email.trim().toLowerCase();
+    if (!messenger.available().email) throw new HttpError(501, 'EMAIL_NOT_CONFIGURED', 'خدمة البريد غير مفعّلة بعد'); // same answer for everybody
+    checkLockedSoft(`forgot:${email}|${req.ip}`); const flooded = tooMany(`forgot:${email}`, 20); // a stranger cannot use up the owner's requests
+    const row = isEmail(email) ? emailHolder(email, role) : undefined;
+    if (row && !flooded) {
       const token = randomBytes(24).toString('base64url');
       run('INSERT INTO password_resets (id, user_id, token_hash, expires_at) VALUES (?,?,?,?)', uid('pr'), row.id, sha256(token), now() + 30 * 60_000);
-      await messenger.sendEmail(email, 'استعادة كلمة المرور — براق', `رمز الاستعادة: ${token}`);
+      messenger.sendEmail(email, 'استعادة كلمة المرور — براق', `رمز الاستعادة: ${token}`).catch((e) => audit(actorOf(null), { action: 'system.error', entity: 'email', result: 'error', detail: String(e?.code ?? e).slice(0, 80) })); // not awaited: timing and gateway errors must not reveal who is registered
       audit(actorOf(toAuthUser(row), req.ip), { action: 'auth.password_reset_requested', entity: 'user', entityId: row.id });
     }
     return { ok: true, message: 'إن كان البريد مسجلاً فقد أُرسلت إليه تعليمات الاستعادة' }; // same answer either way (no account enumeration)
@@ -109,8 +143,10 @@ export function registerAuth(app: FastifyInstance) {
     const b = z.object({ token: z.string().min(10), password: z.string() }).parse(req.body); checkPasswordStrength(b.password);
     const r = get<any>('SELECT * FROM password_resets WHERE token_hash = ? AND used_at IS NULL AND expires_at > ?', sha256(b.token), now()); if (!r) throw bad('RESET_INVALID', 'رمز الاستعادة غير صالح أو منتهٍ');
     const hash = await hashPassword(b.password);
-    tx(() => { run('UPDATE users SET password_hash = ? WHERE id = ?', hash, r.user_id); run('UPDATE password_resets SET used_at = ? WHERE id = ?', now(), r.id); });
-    revokeAllSessions(r.user_id);
+    tx(() => {
+      if (changes(run('UPDATE password_resets SET used_at = ? WHERE id = ? AND used_at IS NULL', now(), r.id)) === 0) throw bad('RESET_INVALID', 'رمز الاستعادة غير صالح أو منتهٍ'); // one use, even when sent twice at once
+      claimByEmail(r.user_id); run('UPDATE users SET password_hash = ? WHERE id = ?', hash, r.user_id); revokeAllSessions(r.user_id);
+    });
     audit({ id: r.user_id, name: '', role: 'user', ip: req.ip }, { action: 'auth.password_reset', entity: 'user', entityId: r.user_id });
     return { ok: true };
   });
@@ -122,19 +158,26 @@ export function registerAuth(app: FastifyInstance) {
   app.get('/api/auth/sessions', { preHandler: needAuth() }, async (req) => ({ ok: true, sessions: listSessions(req.user!.id).map((s) => ({ id: s.id, app: s.app, device: s.device, ip: s.ip, createdAt: s.created_at, lastSeenAt: s.last_seen_at, current: s.id === req.user!.sessionId })) }));
   app.delete('/api/auth/sessions/:id', { preHandler: needAuth() }, async (req) => { revokeSession((req.params as any).id, req.user!.id); return { ok: true }; });
   app.patch('/api/auth/profile', { preHandler: needAuth() }, async (req) => {
-    const u = req.user!; const b = z.object({ name: z.string().min(1).max(80).optional(), phone: z.string().optional(), email: z.string().optional() }).parse(req.body);
+    const u = req.user!; const b = z.object({ name: z.string().min(1).max(80).optional(), phone: z.string().optional(), email: z.string().optional(), password: z.string().optional() }).parse(req.body);
     const phone = b.phone !== undefined ? (b.phone === '' ? null : normalizePhone(b.phone)) : undefined; if (b.phone && !phone) throw bad('BAD_PHONE');
     const email = b.email ? b.email.trim().toLowerCase() : undefined; if (email && !isEmail(email)) throw bad('BAD_EMAIL');
-    if (phone && get('SELECT 1 FROM users WHERE phone = ? AND id != ?', phone, u.id)) throw conflict('PHONE_EXISTS', 'الرقم مستخدم في حساب آخر');
-    if (email && get('SELECT 1 FROM users WHERE email = ? AND id != ?', email, u.id)) throw conflict('EMAIL_EXISTS', 'البريد مستخدم في حساب آخر');
-    run('UPDATE users SET name = COALESCE(?, name), phone = CASE WHEN ? THEN ? ELSE phone END, email = COALESCE(?, email) WHERE id = ?', b.name?.trim() ?? null, phone !== undefined ? 1 : 0, phone ?? null, email ?? null, u.id);
+    if (phone && (phoneHolder(phone, u.role)?.id ?? u.id) !== u.id) throw conflict('PHONE_EXISTS', 'الرقم مستخدم في حساب آخر');
+    if (email && (emailHolder(email, u.role)?.id ?? u.id) !== u.id) throw conflict('EMAIL_EXISTS', 'البريد مستخدم في حساب آخر');
+    const cur = get<any>('SELECT * FROM users WHERE id = ?', u.id); const newPhone = phone !== undefined && phone !== cur.phone; const newEmail = !!email && email !== cur.email; const staff = cur.role !== 'customer';
+    if (newEmail && cur.is_guest) throw bad('USE_UPGRADE', 'أنشئ حساباً دائماً أولاً');
+    if (newEmail || (newPhone && (cur.phone_verified || staff))) await confirmIdentity(u, b.password); // these are ways into the account; an unproved contact number is not
+    tx(() => {
+      run('UPDATE users SET name = COALESCE(?, name), phone = ?, phone_verified = ?, email = ?, email_verified = ? WHERE id = ?', b.name?.trim() ?? null, newPhone ? phone : cur.phone, newPhone ? (staff && phone ? 1 : 0) : cur.phone_verified, newEmail ? email : cur.email, newEmail ? 0 : cur.email_verified, u.id);
+      if (newEmail) voidResets(u.id);
+      if (newEmail || newPhone || (b.name && b.name.trim() !== cur.name)) audit(actorOf(u, req.ip), { action: 'auth.profile_changed', entity: 'user', entityId: u.id, before: { name: cur.name, phone: cur.phone, email: cur.email }, after: { name: b.name?.trim() ?? cur.name, phone: newPhone ? phone : cur.phone, email: newEmail ? email : cur.email } });
+    });
     dropSessionCache();
     return { ok: true, user: publicUser(toAuthUser(get('SELECT * FROM users WHERE id = ?', u.id))) };
   });
   app.post('/api/auth/change-password', { preHandler: needAuth() }, async (req) => {
-    const b = z.object({ current: z.string(), password: z.string() }).parse(req.body); checkPasswordStrength(b.password);
-    const row = get<any>('SELECT * FROM users WHERE id = ?', req.user!.id);
-    if (!(await verifyPassword(b.current, row.password_hash))) throw new HttpError(401, 'BAD_CREDENTIALS', 'كلمة المرور الحالية غير صحيحة');
+    const b = z.object({ current: z.string().default(''), password: z.string() }).parse(req.body); checkPasswordStrength(b.password);
+    const row = get<any>('SELECT * FROM users WHERE id = ?', req.user!.id); if (row.is_guest) throw bad('USE_UPGRADE', 'أنشئ حساباً دائماً أولاً');
+    await confirmIdentity(req.user!, b.current);
     run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(b.password), row.id);
     revokeAllSessions(row.id, req.user!.sessionId);
     audit(actorOf(req.user, req.ip), { action: 'auth.password_changed', entity: 'user', entityId: row.id });
@@ -156,7 +199,7 @@ export function registerAuth(app: FastifyInstance) {
   });
   app.post('/api/auth/2fa/disable', { preHandler: needAuth('admin') }, async (req) => {
     const b = z.object({ password: z.string() }).parse(req.body); const row = get<any>('SELECT * FROM users WHERE id = ?', req.user!.id);
-    if (!(await verifyPassword(b.password, row.password_hash))) throw new HttpError(401, 'BAD_CREDENTIALS');
+    await confirmIdentity(req.user!, b.password);
     run('UPDATE users SET totp_enabled = 0, totp_secret = NULL WHERE id = ?', row.id); dropSessionCache();
     audit(actorOf(req.user, req.ip), { action: 'auth.2fa_disabled', entity: 'user', entityId: row.id });
     return { ok: true };
@@ -171,4 +214,5 @@ export function registerAuth(app: FastifyInstance) {
     });
   }
 }
-function checkLockedSoft(key: string) { checkLocked(key); recordFail(key); } // max 5 requests / window per e-mail
+function checkLockedSoft(key: string) { checkLocked(key); recordFail(key); } // max 5 requests / window per e-mail and caller
+function tooMany(key: string, max: number) { try { checkLocked(key); } catch { return true; } recordFail(key, max); return false; }

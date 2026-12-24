@@ -1,6 +1,7 @@
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
+import { anchorAudit } from './audit.ts';
 import { config } from './config.ts';
 import { closeDb, openDb, run } from './db.ts';
 import { attachRealtime, closeRealtime, emit, isConnected } from './realtime.ts';
@@ -9,7 +10,7 @@ import { seedInitial } from './seed.ts';
 import { now } from './util.ts';
 
 export async function start(port = config.port) {
-  openDb(); seedInitial();
+  openDb(); seedInitial(); anchorAudit();
   const app = await buildApp();
   await app.listen({ port, host: config.host });
   // partner/driver presence for the monitoring screen; short grace period so a flaky link doesn't spam the feed
@@ -20,7 +21,8 @@ export async function start(port = config.port) {
   });
   const daily = setInterval(() => { try { backupNow(); } catch (e) { console.error('backup failed', e); } }, 24 * 3_600_000); daily.unref();
   const purge = setInterval(() => { const old = now() - 30 * 86_400_000; run('DELETE FROM events WHERE at < ?', old); run('DELETE FROM request_keys WHERE at < ?', old); run('DELETE FROM otp_codes WHERE created_at < ?', old); run('DELETE FROM sessions WHERE expires_at < ?', old); }, 6 * 3_600_000); purge.unref();
-  const stop = async () => { clearInterval(daily); clearInterval(purge); closeRealtime(); await app.close(); closeDb(); };
+  const mark = setInterval(() => anchorAudit(), 5 * 60_000); mark.unref();
+  const stop = async () => { clearInterval(daily); clearInterval(purge); clearInterval(mark); closeRealtime(); await app.close(); anchorAudit(); closeDb(); };
   return { app, stop };
 }
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {

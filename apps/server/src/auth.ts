@@ -8,12 +8,12 @@ import { HttpError, bad, conflict, forbidden, isEmail, json, normalizePhone, now
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: { N: number }) => Promise<Buffer>;
 
-export interface AuthUser { id: string; role: 'customer' | 'owner' | 'driver' | 'admin'; name: string; email: string | null; phone: string | null; status: string; isSuper: boolean; isGuest: boolean; permissions: Record<string, boolean>; partnerId: string | null; totpEnabled: boolean; sessionId?: string }
+export interface AuthUser { id: string; role: 'customer' | 'owner' | 'driver' | 'admin'; name: string; email: string | null; phone: string | null; status: string; isSuper: boolean; isGuest: boolean; permissions: Record<string, boolean>; partnerId: string | null; totpEnabled: boolean; phoneVerified: boolean; hasPassword: boolean; sessionId?: string }
 
 export const APP_ROLE: Record<string, AuthUser['role']> = { customer: 'customer', partner: 'owner', driver: 'driver', admin: 'admin' };
 
-export const toAuthUser = (r: any): AuthUser => ({ id: r.id, role: r.role, name: r.name, email: r.email, phone: r.phone, status: r.status, isSuper: !!r.is_super, isGuest: !!r.is_guest, permissions: r.is_super ? Object.fromEntries(['stores', 'products', 'drivers', 'customers', 'orders', 'layouts', 'offers', 'stats', 'add_admins', 'delete_data', 'settings', 'audit'].map((k) => [k, true])) : json(r.permissions, {}), partnerId: r.partner_id, totpEnabled: !!r.totp_enabled });
-export const publicUser = (u: AuthUser, extra: Record<string, unknown> = {}) => ({ id: u.id, role: u.role, name: u.name, email: u.email, phone: u.phone, status: u.status, isSuper: u.isSuper, isGuest: u.isGuest, permissions: u.permissions, partnerId: u.partnerId, totpEnabled: u.totpEnabled, ...extra });
+export const toAuthUser = (r: any): AuthUser => ({ id: r.id, role: r.role, name: r.name, email: r.email, phone: r.phone, status: r.status, isSuper: !!r.is_super, isGuest: !!r.is_guest, permissions: r.is_super ? Object.fromEntries(['stores', 'products', 'drivers', 'customers', 'orders', 'layouts', 'offers', 'stats', 'add_admins', 'delete_data', 'settings', 'audit'].map((k) => [k, true])) : json(r.permissions, {}), partnerId: r.partner_id, totpEnabled: !!r.totp_enabled, phoneVerified: !!r.phone_verified, hasPassword: !!r.password_hash });
+export const publicUser = (u: AuthUser, extra: Record<string, unknown> = {}) => ({ id: u.id, role: u.role, name: u.name, email: u.email, phone: u.phone, status: u.status, isSuper: u.isSuper, isGuest: u.isGuest, permissions: u.permissions, partnerId: u.partnerId, totpEnabled: u.totpEnabled, phoneVerified: u.phoneVerified, hasPassword: u.hasPassword, ...extra });
 
 // ---------- passwords ----------
 export async function hashPassword(pw: string): Promise<string> {
@@ -56,7 +56,9 @@ export function dropSessionCache() { sessionCache.clear(); }
 /** Realtime registers here so a revoked/changed account loses its live socket immediately. */
 export const kick = { user: (_id: string) => { /* set by realtime */ } };
 export function revokeSession(id: string, userId?: string) { const r = run(`UPDATE sessions SET revoked_at = ? WHERE id = ? AND revoked_at IS NULL ${userId ? 'AND user_id = ?' : ''}`, ...(userId ? [now(), id, userId] : [now(), id])); dropSessionCache(); if (changes(r) > 0) { const s = get<any>('SELECT user_id FROM sessions WHERE id = ?', id); if (s) kick.user(s.user_id); } return changes(r) > 0; }
-export function revokeAllSessions(userId: string, exceptId?: string) { run('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND id != ?', now(), userId, exceptId ?? ''); dropSessionCache(); kick.user(userId); }
+/** Also voids outstanding password-reset codes, so none outlives a password change. */
+export function revokeAllSessions(userId: string, exceptId?: string) { voidResets(userId); run('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND id != ?', now(), userId, exceptId ?? ''); dropSessionCache(); kick.user(userId); }
+export const voidResets = (userId: string) => run('UPDATE password_resets SET used_at = ? WHERE user_id = ? AND used_at IS NULL', now(), userId);
 export const listSessions = (userId: string) => all<any>('SELECT id, app, device, ip, created_at, last_seen_at, expires_at FROM sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ? ORDER BY last_seen_at DESC', userId, now());
 
 // ---------- brute-force protection ----------
@@ -64,8 +66,8 @@ export function checkLocked(key: string) {
   const r = get<any>('SELECT * FROM login_attempts WHERE key = ?', key);
   if (r && r.locked_until > now()) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'محاولات كثيرة، أعد المحاولة بعد قليل', { retryAfterSec: Math.ceil((r.locked_until - now()) / 1000) });
 }
-export function recordFail(key: string) {
-  const t = now(); const { maxFails, windowMs, lockMs } = config.rateLimit;
+export function recordFail(key: string, max?: number) {
+  const t = now(); const { windowMs, lockMs } = config.rateLimit; const maxFails = max ?? config.rateLimit.maxFails;
   tx(() => {
     const r = get<any>('SELECT * FROM login_attempts WHERE key = ?', key);
     if (!r || t - r.first_at > windowMs) { run('INSERT OR REPLACE INTO login_attempts (key, fails, first_at, locked_until) VALUES (?,?,?,0)', key, 1, t); return; }
@@ -74,6 +76,20 @@ export function recordFail(key: string) {
   });
 }
 export const clearFails = (key: string) => run('DELETE FROM login_attempts WHERE key = ?', key);
+/** One key per account however the identifier was typed (spaces, dashes, +963…), plus a wider ceiling across all addresses. */
+export const passwordLock = (row: any, identifier: string, ip: string) => {
+  const who = row?.id ?? normalizePhone(identifier) ?? identifier.trim().toLowerCase().slice(0, 120); const near = `pw:${who}|${ip}`; const far = `pw:${who}`;
+  return { check: () => { checkLocked(near); checkLocked(far); }, fail: () => { recordFail(near); recordFail(far, config.rateLimit.maxFails * 10); }, clear: () => { clearFails(near); clearFails(far); } };
+};
+/** Before changing what an account is signed in with: the password again, or (accounts without one) a sign-in from the last 15 minutes. A borrowed open session is not enough. */
+export async function confirmIdentity(u: AuthUser, password: string | undefined) {
+  const row = get<any>('SELECT password_hash, is_guest FROM users WHERE id = ?', u.id); if (row.is_guest) return;
+  if (!row.password_hash) { if (now() - (get<any>('SELECT created_at FROM sessions WHERE id = ?', u.sessionId)?.created_at ?? 0) > 15 * 60_000) throw bad('REAUTH_REQUIRED', 'للأمان: سجّل الخروج ثم ادخل من جديد، وأعد المحاولة خلال ربع ساعة'); return; }
+  if (!password) throw bad('PASSWORD_REQUIRED', 'أدخل كلمة المرور الحالية لتأكيد التغيير');
+  const key = `confirm:${u.sessionId}`; checkLocked(key);
+  if (!(await verifyPassword(password, row.password_hash))) { recordFail(key); throw new HttpError(401, 'BAD_CREDENTIALS', 'كلمة المرور الحالية غير صحيحة'); }
+  clearFails(key);
+}
 
 // ---------- outbox providers (dev) ----------
 /** SMS / e-mail transport: a gateway webhook when configured, or the local test outbox. With neither, the feature reports "not configured" instead of pretending. */
@@ -91,24 +107,26 @@ export const messenger = {
 // ---------- OTP ----------
 export async function requestOtp(phoneRaw: string, ip: string) {
   const phone = normalizePhone(phoneRaw); if (!phone) throw bad('BAD_PHONE', 'رقم الهاتف غير صالح (مثال 09xxxxxxxx أو ‎+9639xxxxxxxx)');
-  checkLocked(`otp:${phone}`);
-  const recent = get<{ c: number }>('SELECT COUNT(*) AS c FROM otp_codes WHERE phone = ? AND created_at > ?', phone, now() - 10 * 60_000)!.c;
-  if (recent >= 5) throw new HttpError(429, 'OTP_RATE', 'طلبت عدة رموز، انتظر قليلاً');
+  // limits: per caller (so a stranger cannot use up the owner's requests) and per number (so nobody can flood a phone with messages)
+  const count = (where: string, ms: number, ...p: string[]) => get<{ c: number }>(`SELECT COUNT(*) AS c FROM otp_codes WHERE ${where} AND created_at > ?`, ...p, now() - ms)!.c; const TEN = 10 * 60_000, DAY = 86_400_000;
+  if (count('phone = ? AND ip = ?', TEN, phone, ip) >= 5 || count('phone = ? AND ip = ?', DAY, phone, ip) >= 10 || count('phone = ?', TEN, phone) >= 8 || count('phone = ?', DAY, phone) >= 25) throw new HttpError(429, 'OTP_RATE', 'طلبت عدة رموز، انتظر قليلاً');
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
-  run('INSERT INTO otp_codes (id, phone, code_hash, expires_at, created_at) VALUES (?,?,?,?,?)', uid('otp'), phone, sha256(`${phone}:${code}`), now() + 5 * 60_000, now());
+  run('INSERT INTO otp_codes (id, phone, code_hash, expires_at, created_at, ip) VALUES (?,?,?,?,?,?)', uid('otp'), phone, sha256(`${phone}:${code}`), now() + 5 * 60_000, now(), ip);
   await messenger.sendSms(phone, `رمز براق: ${code}`);
   return { phone, expiresInSec: 300 };
 }
-export function verifyOtp(phoneRaw: string, code: string): string {
+/** Any code still valid is accepted, and wrong guesses lock out only the address that made them: a stranger can neither read nor block the owner's code. */
+export function verifyOtp(phoneRaw: string, code: string, ip: string): string {
   const phone = normalizePhone(phoneRaw); if (!phone) throw bad('BAD_PHONE');
-  checkLocked(`otp:${phone}`);
-  const r = get<any>('SELECT * FROM otp_codes WHERE phone = ? AND used_at IS NULL AND expires_at > ? ORDER BY created_at DESC LIMIT 1', phone, now());
-  if (!r) throw bad('OTP_EXPIRED', 'انتهت صلاحية الرمز، اطلب رمزاً جديداً');
-  if (sha256(`${phone}:${String(code).trim()}`) !== r.code_hash) {
-    recordFail(`otp:${phone}`); run('UPDATE otp_codes SET attempts = attempts + 1 WHERE id = ?', r.id);
+  const key = `otp:${phone}|${ip}`; checkLocked(key);
+  const live = all<any>('SELECT * FROM otp_codes WHERE phone = ? AND used_at IS NULL AND expires_at > ? AND attempts < 15 ORDER BY created_at DESC', phone, now());
+  if (!live.length) throw bad('OTP_EXPIRED', 'انتهت صلاحية الرمز، اطلب رمزاً جديداً');
+  const h = sha256(`${phone}:${String(code).trim()}`);
+  if (!live.some((r) => r.code_hash === h)) {
+    recordFail(key); run('UPDATE otp_codes SET attempts = attempts + 1 WHERE phone = ? AND used_at IS NULL', phone);
     throw bad('OTP_WRONG', 'الرمز غير صحيح');
   }
-  run('UPDATE otp_codes SET used_at = ? WHERE id = ?', now(), r.id); clearFails(`otp:${phone}`);
+  run('UPDATE otp_codes SET used_at = ? WHERE phone = ? AND used_at IS NULL', now(), phone); clearFails(key);
   return phone;
 }
 
@@ -123,7 +141,7 @@ export async function fetchGoogleJwks(): Promise<Jwk[]> {
 export async function verifyGoogleIdToken(idToken: string, opts: { clientId: string; jwks?: Jwk[]; nowSec?: number }) {
   if (!opts.clientId) throw new HttpError(501, 'GOOGLE_NOT_CONFIGURED', 'تسجيل Google غير مفعّل: يلزم GOOGLE_CLIENT_ID');
   const parts = String(idToken).split('.'); if (parts.length !== 3) throw bad('BAD_TOKEN');
-  const header = JSON.parse(Buffer.from(parts[0], 'base64url').toString()); const payload = JSON.parse(Buffer.from(parts[1], 'base64url').toString());
+  const part = (i: number) => { const v = json<any>(Buffer.from(parts[i], 'base64url').toString(), null); if (!v || typeof v !== 'object') throw bad('BAD_TOKEN'); return v; }; const header = part(0); const payload = part(1);
   if (header.alg !== 'RS256') throw bad('BAD_TOKEN');
   const key = (opts.jwks ?? (await fetchGoogleJwks())).find((k) => k.kid === header.kid); if (!key) throw bad('BAD_TOKEN', 'مفتاح غير معروف');
   const ok = createVerify('RSA-SHA256').update(`${parts[0]}.${parts[1]}`).verify(createPublicKey({ key: key as any, format: 'jwk' }), Buffer.from(parts[2], 'base64url'));
@@ -144,11 +162,12 @@ export function totpCode(secret: string, atMs = now()) {
 export const verifyTotp = (secret: string, code: string) => [-1, 0, 1].some((w) => totpCode(secret, now() + w * 30_000) === String(code).trim());
 
 // ---------- user helpers ----------
-export const findUserByIdentifier = (id: string) => isEmail(id) ? get<any>('SELECT * FROM users WHERE email = ?', id.toLowerCase()) : (() => { const p = normalizePhone(id); return p ? get<any>('SELECT * FROM users WHERE phone = ?', p) : undefined; })();
+/** The account of this app when there is one; otherwise the same person's account elsewhere, so the answer can be "wrong app" rather than "wrong password". */
+export const findUserByIdentifier = (id: string, role: string) => { const mail = isEmail(id); const v = mail ? id.toLowerCase() : normalizePhone(id); return v ? get<any>(`SELECT * FROM users WHERE ${mail ? 'email' : 'phone'} = ? ORDER BY role = ? DESC LIMIT 1`, v, role) : undefined; };
 
-export function createCustomer(f: { name?: string; email?: string | null; phone?: string | null; passwordHash?: string | null; googleSub?: string | null; guest?: boolean }): string {
+export function createCustomer(f: { name?: string; email?: string | null; phone?: string | null; passwordHash?: string | null; googleSub?: string | null; guest?: boolean; phoneVerified?: boolean; emailVerified?: boolean }): string {
   const id = uid('usr');
-  run("INSERT INTO users (id, role, email, phone, password_hash, name, is_guest, google_sub, created_at, last_login_at) VALUES (?, 'customer', ?, ?, ?, ?, ?, ?, ?, ?)", id, f.email ?? null, f.phone ?? null, f.passwordHash ?? null, f.name ?? '', f.guest ? 1 : 0, f.googleSub ?? null, now(), now());
+  run("INSERT INTO users (id, role, email, phone, password_hash, name, is_guest, google_sub, phone_verified, email_verified, created_at, last_login_at) VALUES (?, 'customer', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)", id, f.email ?? null, f.phone ?? null, f.passwordHash ?? null, f.name ?? '', f.guest ? 1 : 0, f.googleSub ?? null, f.phoneVerified ? 1 : 0, f.emailVerified ? 1 : 0, now(), now());
   return id;
 }
 /** Move everything a guest created into a real account (cart is kept client-side, so nothing is lost). */
@@ -156,12 +175,17 @@ export function mergeGuest(guestId: string, targetId: string) {
   if (guestId === targetId) return;
   const g = get<any>('SELECT * FROM users WHERE id = ? AND is_guest = 1', guestId); if (!g) return;
   tx(() => {
+    run('UPDATE orders SET idempotency_key = NULL WHERE customer_id = ? AND idempotency_key IN (SELECT idempotency_key FROM orders WHERE customer_id = ?)', guestId, targetId);
     run('UPDATE orders SET customer_id = ? WHERE customer_id = ?', targetId, guestId);
+    run('UPDATE complaints SET customer_id = ? WHERE customer_id = ?', targetId, guestId);
+    run('UPDATE messages SET thread = ? WHERE thread = ?', `cust:${targetId}`, `cust:${guestId}`);
+    run('UPDATE notifications SET user_id = ? WHERE user_id = ?', targetId, guestId);
     run('UPDATE addresses SET user_id = ? WHERE user_id = ?', targetId, guestId);
     run('INSERT OR IGNORE INTO favorites SELECT ?, partner_id FROM favorites WHERE user_id = ?', targetId, guestId);
     run('DELETE FROM favorites WHERE user_id = ?', guestId);
     run('UPDATE sessions SET revoked_at = ? WHERE user_id = ?', now(), guestId);
-    run('UPDATE users SET status = ? WHERE id = ?', 'suspended', guestId);
+    run('UPDATE users SET status = ?, phone = NULL, phone_verified = 0 WHERE id = ?', 'suspended', guestId); // the number is free again…
+    if (g.phone) run('UPDATE users SET phone = ? WHERE id = ? AND phone IS NULL', g.phone, targetId); // …and moves along when the account has none
   });
   dropSessionCache();
 }

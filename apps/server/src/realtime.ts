@@ -12,17 +12,18 @@ const clients = new Set<Client>();
 let wss: WebSocketServer | null = null;
 
 /** Which permissions let a sub-admin follow each family of events. */
-const neededPerms = (t: string): string[] => t.startsWith('order.') || t.startsWith('delivery.') || t === 'admin.order_pending' ? ['orders', 'stats'] : t.startsWith('driver.') || t.startsWith('presence.') ? ['drivers', 'stores'] : t.startsWith('complaint.') || t.startsWith('support.') ? ['customers', 'stores'] : t.startsWith('admin.') ? ['add_admins'] : [];
+const neededPerms = (t: string, partnerId: string | null): string[] => t.startsWith('order.') || t.startsWith('delivery.') || t === 'admin.order_pending' ? ['orders', 'stats'] : t.startsWith('driver.') || t.startsWith('presence.') ? ['drivers', 'stores'] : t.startsWith('support.') ? [partnerId ? 'stores' : 'customers'] : t.startsWith('complaint.') ? ['customers'] : t.startsWith('admin.') ? ['add_admins'] : [];
 kick.user = (id) => { for (const c of clients) if (c.user.id === id) { try { c.ws.close(4403); } catch { /* */ } } };
 
 /** Who may see an event: admins (with a relevant permission), the owning partner, the customer, the driver. */
-export function canSee(u: AuthUser, e: { type: string; partnerId: string | null; userId: string | null; driverId: string | null }): boolean {
+export function canSee(u: AuthUser, e: { type: string; partnerId: string | null; userId: string | null; driverId: string | null; payload?: any }): boolean {
+  if (e.type === 'public.notice') { const { to, partnerId } = e.payload ?? {}; return u.role === 'admin' ? u.isSuper || u.permissions.audit || u.permissions.offers : to === 'all' || (to === u.role && (!partnerId || partnerId === u.partnerId)); }
   if (e.type.startsWith('public.')) return true; // catalogue / layout changes: everybody refreshes
   switch (u.role) {
-    case 'admin': return u.isSuper || u.permissions.audit || neededPerms(e.type).some((k) => u.permissions[k]);
+    case 'admin': return u.isSuper || u.permissions.audit || neededPerms(e.type, e.partnerId).some((k) => u.permissions[k]);
     case 'owner': return !!u.partnerId && e.partnerId === u.partnerId && !e.type.startsWith('admin.');
     case 'customer': return e.userId === u.id;
-    case 'driver': return e.driverId === u.id || e.type === 'delivery.offer' || e.type === 'delivery.offer_taken';
+    case 'driver': return e.driverId === u.id || ((e.type === 'delivery.offer' || e.type === 'delivery.offer_taken') && !!get("SELECT 1 FROM drivers WHERE user_id = ? AND approval = 'approved' AND online = 1", u.id));
     default: return false;
   }
 }
@@ -40,7 +41,7 @@ export function emit(e: EventInput): EventRow {
 
 /** Missed events for a reconnecting client. */
 export function eventsSince(u: AuthUser, since: number, limit = 500): EventRow[] {
-  const rows = all<any>('SELECT * FROM events WHERE id > ? ORDER BY id LIMIT ?', since, 5000).map(toRow).filter((e) => canSee(u, e));
+  const rows = all<any>('SELECT * FROM events WHERE id > ? ORDER BY id LIMIT ?', since, 5000).map(toRow).filter((e) => !(u.role === 'driver' && e.type.startsWith('delivery.offer')) && canSee(u, e)); // old offers are never replayed: the driver app asks for the open ones
   return rows.slice(0, limit);
 }
 const toRow = (r: any): EventRow => ({ id: r.id, type: r.type, partnerId: r.partner_id, orderId: r.order_id, userId: r.user_id, driverId: r.driver_id, actorId: r.actor_id, payload: json(r.payload, {}), at: r.at });

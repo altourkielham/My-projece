@@ -22,13 +22,15 @@ export const canMove = (from: string, to: string) => !!FLOW[from]?.includes(to a
 export interface OrderItem { productId: string; name: string; sizeName: string; options: { name: string; price: number }[]; qty: number; unitPrice: number; note: string }
 export interface CartLineIn { productId: string; sizeId?: string | null; optionIds?: string[]; qty: number; note?: string }
 
-export function serializeOrder(r: any, opts: { timeline?: boolean; forRole?: string } = {}) {
+/** Commission and store net appear only when `finance` is asked for (managers, and owners allowed to see money): never to customers or drivers. */
+export function serializeOrder(r: any, opts: { timeline?: boolean; finance?: boolean } = {}) {
   const o: any = {
     id: r.id, number: r.number, customerId: r.customer_id, customerName: r.customer_name, customerPhone: r.customer_phone, partnerId: r.partner_id, status: r.status, items: json(r.items, []),
-    subtotal: r.subtotal, discount: r.discount, couponCode: r.coupon_code, deliveryFee: r.delivery_fee, total: r.total, commissionRate: r.commission_rate, commissionAmount: r.commission_amount, partnerNet: r.partner_net,
+    subtotal: r.subtotal, discount: r.discount, couponCode: r.coupon_code, deliveryFee: r.delivery_fee, total: r.total,
     paymentMethodId: r.payment_method_id, paymentStatus: r.payment_status, address: r.address, addressLat: r.address_lat, addressLng: r.address_lng, zone: r.zone, note: r.note, prepMinutes: r.prep_minutes,
     rejectReason: r.reject_reason, cancelReason: r.cancel_reason, rated: !!r.rated, createdAt: r.created_at, updatedAt: r.updated_at, acceptedAt: r.accepted_at, readyAt: r.ready_at, pickedAt: r.picked_at, deliveredAt: r.delivered_at,
   };
+  if (opts.finance) Object.assign(o, { commissionRate: r.commission_rate, commissionAmount: r.commission_amount, partnerNet: r.partner_net });
   if (r.partner_name !== undefined) o.partnerName = r.partner_name;
   if (r.driver_id !== undefined) { o.driverId = r.driver_id; o.driverName = r.driver_name ?? null; o.driverPhone = r.driver_phone ?? null; o.deliveryStatus = r.delivery_status ?? null; }
   if (opts.timeline) o.timeline = all<any>('SELECT status, by_name AS byName, note, at FROM order_events WHERE order_id = ? ORDER BY id', r.id);
@@ -37,11 +39,13 @@ export function serializeOrder(r: any, opts: { timeline?: boolean; forRole?: str
 export const ORDER_SELECT = `SELECT o.*, p.name AS partner_name, d.driver_id, du.name AS driver_name, du.phone AS driver_phone, d.status AS delivery_status
   FROM orders o JOIN partners p ON p.id = o.partner_id LEFT JOIN deliveries d ON d.order_id = o.id LEFT JOIN users du ON du.id = d.driver_id`;
 
+export const orderView = (id: string, opts: { finance?: boolean } = {}) => serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true, ...opts });
+
 function event(orderId: string, status: string, by: Actor, note = '') {
   run('INSERT INTO order_events (order_id, status, by_id, by_name, note, at) VALUES (?,?,?,?,?,?)', orderId, status, by.id, by.name, note, now());
 }
 function notify(userId: string | null, partnerId: string | null, role: string | null, title: string, body: string) {
-  run('INSERT INTO notifications (id, user_id, role, partner_id, title, body, at) VALUES (?,?,?,?,?,?,?)', uid('n'), userId, role, partnerId, title, body, now());
+  run('INSERT INTO notifications (id, user_id, role, partner_id, title, body, at, topic) VALUES (?,?,?,?,?,?,?,?)', uid('n'), userId, role, partnerId, title, body, now(), role === 'admin' ? 'orders' : null);
 }
 const touchPartner = (id: string) => run('UPDATE partners SET last_activity_at = ? WHERE id = ?', now(), id);
 
@@ -80,6 +84,14 @@ export function deliveryFeeFor(partner: any, zone: string | undefined) {
   return partner.delivery_fee || getSettings().defaultDeliveryFee || 0;
 }
 
+/** Conditional update, so stock never goes below zero. A product that sells out is switched off by the system and remembered as such (auto_off). */
+function takeStock(qtyBy: Map<string, number>, nameOf: (pid: string) => string) {
+  for (const [pid, q] of qtyBy) {
+    const r = run('UPDATE products SET stock = stock - ?, auto_off = CASE WHEN stock - ? <= 0 AND available = 1 THEN 1 ELSE auto_off END, available = CASE WHEN stock - ? <= 0 THEN 0 ELSE available END WHERE id = ? AND (stock IS NULL OR stock >= ?)', q, q, q, pid, q);
+    if (changes(r) === 0) throw conflict('OUT_OF_STOCK', `نفدت كمية «${nameOf(pid)}»`, { productId: pid });
+  }
+}
+
 export function placeOrder(customer: AuthUser, input: PlaceInput) {
   const st = getSettings();
   if (customer.role !== 'customer') throw forbidden('CUSTOMERS_ONLY');
@@ -103,10 +115,7 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     const total = subtotal - discount + fee;
     if (input.expectedTotal != null && Math.round(input.expectedTotal) !== total) throw conflict('PRICE_CHANGED', 'تغيّرت الأسعار منذ إضافة المنتجات للسلة', { total, subtotal, discount, deliveryFee: fee });
     // atomic stock reservation
-    for (const [pid, q] of qtyBy) {
-      const r = run('UPDATE products SET stock = stock - ?, available = CASE WHEN stock - ? <= 0 THEN 0 ELSE available END WHERE id = ? AND (stock IS NULL OR stock >= ?)', q, q, pid, q);
-      if (changes(r) === 0) throw conflict('OUT_OF_STOCK', `نفدت كمية «${items.find((i) => i.productId === pid)!.name}»`, { productId: pid });
-    }
+    takeStock(qtyBy, (pid) => items.find((i) => i.productId === pid)!.name);
     if (code) run('UPDATE coupons SET uses = uses + 1 WHERE code = ?', code);
     const rate = partner.commission_rate ?? st.defaultCommission;
     const commission = Math.round((subtotal - discount) * rate / 100);
@@ -138,10 +147,13 @@ export const cancelWindowLeft = (o: any) => o.created_at + getSettings().cancelW
 export function appendItems(customer: AuthUser, orderId: string, lines: CartLineIn[], key?: string) {
   return tx(() => {
     const o = get<any>('SELECT * FROM orders WHERE id = ? AND customer_id = ?', orderId, customer.id); if (!o) throw notFound('ORDER_NOT_FOUND');
-    if (key) { const r = run('INSERT OR IGNORE INTO request_keys (key, at) VALUES (?,?)', `append:${customer.id}:${key}`, now()); if (changes(r) === 0) return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true }); }
+    if (key) { const r = run('INSERT OR IGNORE INTO request_keys (key, at) VALUES (?,?)', `append:${orderId}:${key}`, now()); if (changes(r) === 0) return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true }); }
     if (!getSettings().editWindowMinutes || !['pending_admin', 'new'].includes(o.status) || editWindowLeft(o) <= 0) throw conflict('EDIT_WINDOW_CLOSED', 'انتهت مهلة إضافة الأصناف');
+    const st = getSettings(); if (st.ordersPaused) throw new HttpError(503, 'ORDERS_PAUSED', st.pauseMessage); if (o.payment_status === 'paid') throw conflict('ORDER_PAID', 'الطلب مدفوع، أنشئ طلباً جديداً');
+    const os = openState(get<any>('SELECT * FROM partners WHERE id = ?', o.partner_id), now()); if (!os.open) throw conflict('PARTNER_CLOSED', 'المتجر مغلق حالياً', { reason: os.reason });
     const { items, qtyBy, subtotal } = priceLines(o.partner_id, lines);
-    for (const [pid, q] of qtyBy) { const r = run('UPDATE products SET stock = stock - ?, available = CASE WHEN stock - ? <= 0 THEN 0 ELSE available END WHERE id = ? AND (stock IS NULL OR stock >= ?)', q, q, pid, q); if (changes(r) === 0) throw conflict('OUT_OF_STOCK', 'نفدت كمية أحد الأصناف'); }
+    if (json<OrderItem[]>(o.items, []).length + items.length > st.maxOrderItems) throw bad('TOO_MANY_ITEMS', 'عدد الأصناف كبير جداً');
+    takeStock(qtyBy, (pid) => items.find((i) => i.productId === pid)!.name);
     const merged = [...json<OrderItem[]>(o.items, []), ...items]; const sub = o.subtotal + subtotal;
     const comm = Math.round((sub - o.discount) * o.commission_rate / 100);
     run('UPDATE orders SET items = ?, subtotal = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(merged), sub, sub - o.discount + o.delivery_fee, comm, sub - o.discount - comm, now(), orderId);
@@ -153,8 +165,16 @@ export function appendItems(customer: AuthUser, orderId: string, lines: CartLine
 }
 
 // ======================= status transitions =======================
+/** Each order remembers whether it holds stock, so it is given back once and taken again if the order is reopened. Only what the system switched off is switched on again. */
 function restoreStock(o: any) {
-  for (const it of json<OrderItem[]>(o.items, [])) run('UPDATE products SET stock = stock + ?, available = CASE WHEN stock + ? > 0 THEN 1 ELSE available END WHERE id = ? AND stock IS NOT NULL', it.qty, it.qty, it.productId);
+  if (!o.stock_held) return;
+  for (const it of json<OrderItem[]>(o.items, [])) run('UPDATE products SET stock = stock + ?, available = CASE WHEN auto_off = 1 AND stock + ? > 0 THEN 1 ELSE available END, auto_off = CASE WHEN stock + ? > 0 THEN 0 ELSE auto_off END WHERE id = ? AND stock IS NOT NULL', it.qty, it.qty, it.qty, it.productId);
+  run('UPDATE orders SET stock_held = 0 WHERE id = ?', o.id);
+}
+function holdStockAgain(o: any) {
+  if (o.stock_held) return; const items = json<OrderItem[]>(o.items, []); const q = new Map<string, number>();
+  for (const i of items) if (get('SELECT 1 FROM products WHERE id = ?', i.productId)) q.set(i.productId, (q.get(i.productId) ?? 0) + i.qty); // a product deleted since has no stock to take
+  takeStock(q, (pid) => items.find((i) => i.productId === pid)!.name); run('UPDATE orders SET stock_held = 1 WHERE id = ?', o.id);
 }
 const TITLES: Record<string, string> = { accepted: 'تم قبول طلبك', preparing: 'طلبك قيد التجهيز', ready: 'طلبك جاهز', out_for_delivery: 'طلبك في الطريق', completed: 'تم تسليم طلبك', rejected: 'تعذّر تنفيذ طلبك', cancelled: 'أُلغي طلبك' };
 
@@ -172,15 +192,18 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (to === 'completed') { sets.push('delivered_at = ?', "payment_status = CASE WHEN payment_method_id = 'pm_cash' THEN 'paid' ELSE payment_status END"); vals.push(t); }
     if (to === 'rejected') { sets.push('reject_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
     if (to === 'cancelled') { sets.push('cancel_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
+    if (o.status === 'completed') { sets.push('delivered_at = NULL', "payment_status = CASE WHEN payment_method_id = 'pm_cash' THEN 'unpaid' ELSE payment_status END"); }
     run(`UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...vals, orderId);
     event(orderId, to, actor, opts.note ?? opts.reason ?? '');
-    if (to === 'rejected' || to === 'cancelled') { restoreStock(o); closeDelivery(orderId, 'failed'); }
+    if (to === 'rejected' || to === 'cancelled') { restoreStock(o); closeDelivery(orderId); } else holdStockAgain(o);
+    if (['pending_admin', 'new', 'accepted', 'preparing'].includes(to)) dropDelivery(orderId); // moved back by a manager: it will be offered again once ready
     if (to === 'ready') startDispatch(orderId, o);
-    if (to === 'completed') { run("UPDATE deliveries SET status = 'delivered', delivered_at = ? WHERE order_id = ? AND status != 'delivered'", t, orderId); freeDriver(orderId, true); }
+    if (to === 'out_for_delivery') { run("UPDATE deliveries SET status = 'picked_up', picked_at = COALESCE(picked_at, ?), delivered_at = NULL WHERE order_id = ? AND driver_id IS NOT NULL AND status != 'picked_up'", t, orderId); syncDriver(driverOf(orderId)); }
+    if (to === 'completed') { run("UPDATE deliveries SET status = 'delivered', delivered_at = ? WHERE order_id = ? AND status != 'delivered'", t, orderId); syncDriver(driverOf(orderId)); }
     touchPartner(o.partner_id);
     if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`);
     if (to === 'new') notify(null, o.partner_id, 'owner', `طلب جديد ${o.number}`, '');
-    emit({ type: 'order.status', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId: get<any>('SELECT driver_id FROM deliveries WHERE order_id = ?', orderId)?.driver_id ?? null, actorId: actor.id, payload: { number: o.number, from: o.status, to, reason: opts.reason ?? opts.note ?? '' } });
+    emit({ type: 'order.status', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId: driverOf(orderId), actorId: actor.id, payload: { number: o.number, from: o.status, to, reason: opts.reason ?? opts.note ?? '' } });
     audit(actor, { action: `order.${to}`, entity: 'order', entityId: orderId, partnerId: o.partner_id, before: { status: o.status }, after: { status: to, reason: opts.reason ?? opts.note ?? '' }, detail: opts.force ? 'force' : '' });
     return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true });
   });
@@ -189,20 +212,27 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
 // ======================= delivery & dispatch =======================
 function startDispatch(orderId: string, o: any) {
   const ex = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId);
-  if (ex && ex.status !== 'failed') return;
+  if (ex?.driver_id && ['assigned', 'picked_up'].includes(ex.status)) { run("UPDATE deliveries SET status = 'assigned', picked_at = NULL WHERE order_id = ?", orderId); return; } // moved back from "on the way": the driver keeps it
+  if (ex?.driver_id) { dropDelivery(orderId); } else if (ex?.status === 'searching') return;
   run("INSERT OR REPLACE INTO deliveries (order_id, driver_id, status, offered_at) VALUES (?, NULL, 'searching', ?)", orderId, now());
   const mode = getSettings().dispatchMode;
-  emit({ type: mode === 'broadcast' ? 'delivery.offer' : 'delivery.unassigned', partnerId: o.partner_id, orderId, userId: o.customer_id, payload: { number: o.number, address: o.address, total: o.total, partnerId: o.partner_id, mode } });
+  emit({ type: mode === 'broadcast' ? 'delivery.offer' : 'delivery.unassigned', partnerId: o.partner_id, orderId, payload: { number: o.number, mode } }); // no address or name: drivers on duty read the offer itself
 }
-function closeDelivery(orderId: string, status: 'failed') {
+const driverOf = (orderId: string): string | null => get<any>('SELECT driver_id FROM deliveries WHERE order_id = ?', orderId)?.driver_id ?? null;
+/** Counted from the deliveries themselves, so no correction or double completion can make them drift. "cancelled" = lost after pick-up. */
+export function syncDriver(id: string | null) {
+  if (id) run(`UPDATE drivers SET busy = EXISTS (SELECT 1 FROM deliveries WHERE driver_id = drivers.user_id AND status IN ('assigned','picked_up')),
+    completed = (SELECT COUNT(*) FROM deliveries WHERE driver_id = drivers.user_id AND status = 'delivered'), cancelled = (SELECT COUNT(*) FROM deliveries WHERE driver_id = drivers.user_id AND status = 'failed' AND picked_at IS NOT NULL) WHERE user_id = ?`, id);
+}
+function closeDelivery(orderId: string) {
+  const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId); if (!d || d.status === 'failed') return;
+  run("UPDATE deliveries SET status = 'failed' WHERE order_id = ?", orderId); syncDriver(d.driver_id);
+  if (d.driver_id) emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: {} }); else emit({ type: 'delivery.offer_taken', orderId, payload: { reason: 'cancelled' } });
+}
+function dropDelivery(orderId: string) {
   const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId); if (!d) return;
-  run('UPDATE deliveries SET status = ? WHERE order_id = ?', status, orderId);
-  if (d.driver_id) { run('UPDATE drivers SET busy = 0, cancelled = cancelled + 1 WHERE user_id = ?', d.driver_id); emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: {} }); }
-  else emit({ type: 'delivery.offer_taken', orderId, payload: { reason: 'cancelled' } });
-}
-function freeDriver(orderId: string, completed: boolean) {
-  const d = get<any>('SELECT driver_id FROM deliveries WHERE order_id = ?', orderId); if (!d?.driver_id) return;
-  run(`UPDATE drivers SET busy = CASE WHEN EXISTS (SELECT 1 FROM deliveries x WHERE x.driver_id = drivers.user_id AND x.status IN ('assigned','picked_up') AND x.order_id != ?) THEN 1 ELSE 0 END, completed = completed + ? WHERE user_id = ?`, orderId, completed ? 1 : 0, d.driver_id);
+  run('DELETE FROM deliveries WHERE order_id = ?', orderId); syncDriver(d.driver_id);
+  if (d.driver_id && ['assigned', 'picked_up'].includes(d.status)) emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reopened: true } });
 }
 
 /** First driver to call wins; the UPDATE is conditional so two simultaneous accepts can never both succeed. */
@@ -215,7 +245,7 @@ export function driverAccept(driver: AuthUser, orderId: string) {
     if (o.status !== 'ready') throw conflict('NOT_READY', 'الطلب غير جاهز للتسليم');
     const r = run("UPDATE deliveries SET driver_id = ?, status = 'assigned', assigned_at = ?, assigned_by = ? WHERE order_id = ? AND status = 'searching' AND driver_id IS NULL", driver.id, now(), driver.id, orderId);
     if (changes(r) === 0) throw conflict('ALREADY_TAKEN', 'سبقك سائق آخر إلى هذا الطلب');
-    run('UPDATE drivers SET busy = 1 WHERE user_id = ?', driver.id);
+    syncDriver(driver.id);
     const a: Actor = { id: driver.id, name: driver.name, role: 'driver' };
     event(orderId, 'ready', a, `قبل السائق ${driver.name} الطلب`);
     notify(o.customer_id, null, null, 'تم تعيين سائق لطلبك', o.number);
@@ -233,11 +263,11 @@ export function adminAssign(actor: Actor, orderId: string, driverId: string) {
     const dr = get<any>("SELECT d.*, u.name FROM drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ? AND d.approval = 'approved' AND u.status = 'active'", driverId); if (!dr) throw bad('DRIVER_NOT_FOUND');
     const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId);
     if (d?.status === 'delivered') throw conflict('ALREADY_DELIVERED');
-    if (d?.driver_id && d.driver_id !== driverId) { run('UPDATE drivers SET busy = CASE WHEN EXISTS (SELECT 1 FROM deliveries x WHERE x.driver_id = drivers.user_id AND x.status IN (\'assigned\',\'picked_up\') AND x.order_id != ?) THEN 1 ELSE 0 END WHERE user_id = ?', orderId, d.driver_id); emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reassigned: true } }); }
+    if (d?.driver_id && d.driver_id !== driverId && d.status !== 'failed') emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reassigned: true } });
     run(`INSERT INTO deliveries (order_id, driver_id, status, offered_at, assigned_at, assigned_by, reassigned) VALUES (?,?,?,?,?,?,0)
          ON CONFLICT(order_id) DO UPDATE SET driver_id = excluded.driver_id, status = ?, assigned_at = excluded.assigned_at, assigned_by = excluded.assigned_by, reassigned = reassigned + ?`,
       orderId, driverId, o.status === 'out_for_delivery' ? 'picked_up' : 'assigned', now(), now(), actor.id, o.status === 'out_for_delivery' ? 'picked_up' : 'assigned', d?.driver_id && d.driver_id !== driverId ? 1 : 0);
-    run('UPDATE drivers SET busy = 1 WHERE user_id = ?', driverId);
+    syncDriver(driverId); if (d?.driver_id !== driverId) syncDriver(d?.driver_id ?? null);
     event(orderId, o.status, actor, `أسند ${actor.name} الطلب إلى ${dr.name}`);
     emit({ type: 'delivery.assigned', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId, actorId: actor.id, payload: { number: o.number, driverName: dr.name, manual: true } });
     emit({ type: 'delivery.offer_taken', orderId, payload: { by: driverId } });

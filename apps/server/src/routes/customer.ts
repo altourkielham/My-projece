@@ -23,7 +23,7 @@ export function registerCustomer(app: FastifyInstance) {
     return reply.status(r.replayed ? 200 : 201).send({ ok: true, replayed: r.replayed, order: r.order });
   });
   app.get('/api/orders', auth, async (req) => {
-    const q = z.object({ active: z.string().optional(), limit: z.coerce.number().min(1).max(100).default(50), offset: z.coerce.number().min(0).default(0) }).parse(req.query);
+    const q = z.object({ active: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).max(1e9).default(0) }).parse(req.query);
     const where = q.active === '1' ? "AND o.status IN ('pending_admin','new','accepted','preparing','ready','out_for_delivery')" : q.active === '0' ? "AND o.status IN ('completed','rejected','cancelled')" : '';
     return { ok: true, orders: all<any>(`${ORDER_SELECT} WHERE o.customer_id = ? ${where} ORDER BY o.created_at DESC LIMIT ? OFFSET ?`, req.user!.id, q.limit, q.offset).map((r) => serializeOrder(r)) };
   });
@@ -74,7 +74,8 @@ export function registerCustomer(app: FastifyInstance) {
   // ----- notifications, complaints, support -----
   app.get('/api/me/notifications', { preHandler: needAuth() }, async (req) => {
     const u = req.user!;
-    const rows = all<any>('SELECT * FROM notifications WHERE user_id = ? OR (user_id IS NULL AND role = ? AND (partner_id IS NULL OR partner_id = ?)) OR (user_id IS NULL AND role IS NULL AND partner_id IS NULL) ORDER BY at DESC LIMIT 60', u.id, u.role, u.partnerId ?? '');
+    const topics = u.role !== 'admin' ? [] : ['orders', 'customers'].filter((k) => u.isSuper || u.permissions[k]); // a manager reads only the notices of their own areas
+    const rows = all<any>(`SELECT * FROM notifications WHERE (topic IS NULL OR topic IN (${topics.map(() => '?').join(',') || 'NULL'})) AND (user_id = ? OR (user_id IS NULL AND role = ? AND (partner_id IS NULL OR partner_id = ?)) OR (user_id IS NULL AND role IS NULL AND partner_id IS NULL)) ORDER BY at DESC LIMIT 60`, ...topics, u.id, u.role, u.partnerId ?? '');
     return { ok: true, notifications: rows.map((r) => ({ id: r.id, title: r.title, body: r.body, at: r.at, read: (JSON.parse(r.read_by) as string[]).includes(u.id) })) };
   });
   app.post('/api/me/notifications/read', { preHandler: needAuth() }, async (req) => {
@@ -86,7 +87,7 @@ export function registerCustomer(app: FastifyInstance) {
     const b = z.object({ subject: z.string().min(2).max(120), body: z.string().min(2).max(1000), orderNumber: z.string().max(30).optional() }).parse(req.body);
     const o = b.orderNumber ? get<any>('SELECT partner_id FROM orders WHERE number = ? AND customer_id = ?', b.orderNumber, req.user!.id) : undefined;
     const id = uid('cmp'); run('INSERT INTO complaints (id, customer_id, partner_id, order_number, subject, body, at) VALUES (?,?,?,?,?,?,?)', id, req.user!.id, o?.partner_id ?? null, b.orderNumber ?? '', b.subject, b.body, now());
-    run("INSERT INTO notifications (id, role, title, body, at) VALUES (?, 'admin', 'شكوى جديدة', ?, ?)", uid('n'), b.subject, now());
+    run("INSERT INTO notifications (id, role, topic, title, body, at) VALUES (?, 'admin', 'customers', 'شكوى جديدة', ?, ?)", uid('n'), b.subject, now());
     emit({ type: 'complaint.created', userId: req.user!.id, partnerId: o?.partner_id ?? null, payload: { subject: b.subject } });
     return { ok: true, id };
   });
@@ -101,7 +102,7 @@ export function registerCustomer(app: FastifyInstance) {
 
   // ----- missed-event replay for reconnecting clients (all roles) -----
   app.get('/api/events', { preHandler: needAuth() }, async (req) => {
-    const since = z.coerce.number().min(0).default(0).parse((req.query as any).since);
+    const since = z.coerce.number().int().min(0).default(0).parse((req.query as any).since);
     return { ok: true, lastEventId: lastEventId(), events: eventsSince(req.user!, since) };
   });
   app.get('/api/me/summary', { preHandler: needAuth() }, async (req) => ({ ok: true, user: req.user, settings: { ordersPaused: getSettings().ordersPaused } }));

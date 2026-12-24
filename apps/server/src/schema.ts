@@ -3,8 +3,10 @@ export const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
   id TEXT PRIMARY KEY,
   role TEXT NOT NULL CHECK (role IN ('customer','owner','driver','admin')),
-  email TEXT COLLATE NOCASE UNIQUE,
-  phone TEXT UNIQUE,
+  email TEXT COLLATE NOCASE,
+  phone TEXT,
+  phone_verified INTEGER NOT NULL DEFAULT 0,
+  email_verified INTEGER NOT NULL DEFAULT 0,
   password_hash TEXT,
   name TEXT NOT NULL DEFAULT '',
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended','pending','rejected')),
@@ -20,6 +22,9 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_at INTEGER,
   last_seen_at INTEGER
 );
+-- one person may be a customer, a store owner and a driver with the same number: unique inside each app, not across them
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone, role);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_email ON users(email, role);
 CREATE INDEX IF NOT EXISTS idx_users_role ON users(role, status);
 CREATE INDEX IF NOT EXISTS idx_users_partner ON users(partner_id);
 
@@ -38,7 +43,7 @@ CREATE TABLE IF NOT EXISTS sessions (
 CREATE INDEX IF NOT EXISTS idx_sessions_user ON sessions(user_id, revoked_at);
 
 CREATE TABLE IF NOT EXISTS login_attempts (key TEXT PRIMARY KEY, fails INTEGER NOT NULL, first_at INTEGER NOT NULL, locked_until INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS otp_codes (id TEXT PRIMARY KEY, phone TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used_at INTEGER, created_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS otp_codes (id TEXT PRIMARY KEY, phone TEXT NOT NULL, code_hash TEXT NOT NULL, expires_at INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0, used_at INTEGER, created_at INTEGER NOT NULL, ip TEXT NOT NULL DEFAULT '');
 CREATE INDEX IF NOT EXISTS idx_otp_phone ON otp_codes(phone, created_at);
 CREATE TABLE IF NOT EXISTS password_resets (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, expires_at INTEGER NOT NULL, used_at INTEGER);
 CREATE TABLE IF NOT EXISTS dev_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, kind TEXT NOT NULL, to_addr TEXT NOT NULL, body TEXT NOT NULL, created_at INTEGER NOT NULL);
@@ -98,6 +103,7 @@ CREATE TABLE IF NOT EXISTS products (
   option_groups TEXT NOT NULL DEFAULT '[]',
   stock INTEGER,
   available INTEGER NOT NULL DEFAULT 1,
+  auto_off INTEGER NOT NULL DEFAULT 0,
   hidden INTEGER NOT NULL DEFAULT 0,
   featured INTEGER NOT NULL DEFAULT 0,
   sort_order INTEGER NOT NULL DEFAULT 0,
@@ -140,6 +146,7 @@ CREATE TABLE IF NOT EXISTS orders (
   reject_reason TEXT NOT NULL DEFAULT '',
   cancel_reason TEXT NOT NULL DEFAULT '',
   idempotency_key TEXT,
+  stock_held INTEGER NOT NULL DEFAULT 1,
   rated INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
@@ -201,7 +208,7 @@ CREATE TABLE IF NOT EXISTS config_versions (id INTEGER PRIMARY KEY AUTOINCREMENT
 CREATE INDEX IF NOT EXISTS idx_cfg_state ON config_versions(state, id);
 CREATE TABLE IF NOT EXISTS preview_tokens (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
 
-CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, user_id TEXT, role TEXT, partner_id TEXT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, read_by TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, user_id TEXT, role TEXT, partner_id TEXT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, read_by TEXT NOT NULL DEFAULT '[]', topic TEXT);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, at);
 CREATE TABLE IF NOT EXISTS complaints (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, partner_id TEXT, order_number TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reply TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, thread TEXT NOT NULL, from_role TEXT NOT NULL, from_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at INTEGER NOT NULL);

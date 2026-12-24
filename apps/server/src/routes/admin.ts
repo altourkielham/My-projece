@@ -28,11 +28,11 @@ export const needAll = (...keys: string[]) => ({ preHandler: keys.map((k) => nee
 const ownerPerms = (p: any) => Object.fromEntries(OWNER_PERMS.map((k) => [k, p?.[k] !== false]));
 
 /** Login identity shared by the account-creating screens: e-mail and/or Syrian mobile + password. */
-export function identity(b: { email?: string; phone?: string }, exceptId = '') {
+export function identity(role: 'owner' | 'driver' | 'admin', b: { email?: string; phone?: string }, exceptId = '') {
   const email = b.email?.trim() ? b.email.trim().toLowerCase() : null; const phone = b.phone?.trim() ? normalizePhone(b.phone) : null;
   if (email && !isEmail(email)) throw bad('BAD_EMAIL', 'بريد إلكتروني غير صالح'); if (b.phone?.trim() && !phone) throw bad('BAD_PHONE', 'رقم الهاتف غير صالح');
-  if (email && get('SELECT 1 FROM users WHERE email = ? AND id != ?', email, exceptId)) throw conflict('EMAIL_EXISTS', 'البريد مستخدم مسبقاً');
-  if (phone && get('SELECT 1 FROM users WHERE phone = ? AND id != ?', phone, exceptId)) throw conflict('PHONE_EXISTS', 'الرقم مستخدم مسبقاً');
+  if (email && get('SELECT 1 FROM users WHERE email = ? AND role = ? AND id != ?', email, role, exceptId)) throw conflict('EMAIL_EXISTS', 'البريد مستخدم مسبقاً');
+  if (phone && get('SELECT 1 FROM users WHERE phone = ? AND role = ? AND id != ?', phone, role, exceptId)) throw conflict('PHONE_EXISTS', 'الرقم مستخدم مسبقاً');
   return { email, phone };
 }
 
@@ -47,24 +47,24 @@ export function registerAdmin(app: FastifyInstance) {
   });
 
   // ----- partners -----
-  const stores = needAll('stores');
+  const stores = needAll('stores'); const may = (req: FastifyRequest, ...k: string[]) => req.user!.isSuper || k.some((x) => req.user!.permissions[x]);
   const ownerOf = (id: string) => { const u = get<any>("SELECT id, name, email, phone, status, permissions, last_login_at, last_seen_at FROM users WHERE partner_id = ? AND role = 'owner' ORDER BY created_at LIMIT 1", id); return u ? { id: u.id, name: u.name, email: u.email, phone: u.phone, status: u.status, permissions: ownerPerms(json(u.permissions, {})), lastLoginAt: u.last_login_at, lastSeenAt: u.last_seen_at, connected: isConnected(u.id) } : null; };
   app.get('/api/admin/partners', { preHandler: needPerm('stores', 'products', 'orders', 'layouts', 'offers', 'stats', 'drivers') }, async (req) => {
-    const q = z.object({ q: z.string().max(60).optional(), kind: z.string().optional(), status: z.string().optional(), limit: z.coerce.number().min(1).max(500).default(100), offset: z.coerce.number().min(0).default(0) }).parse(req.query);
+    const q = z.object({ q: z.string().max(60).optional(), kind: z.string().optional(), status: z.string().optional(), limit: z.coerce.number().int().min(1).max(500).default(100), offset: z.coerce.number().int().min(0).max(1e9).default(0) }).parse(req.query);
     const w = ['1=1']; const p: any[] = []; if (q.q) { w.push('(name LIKE ? OR phone LIKE ?)'); p.push(`%${q.q}%`, `%${q.q}%`); } if (q.kind) { w.push('kind = ?'); p.push(q.kind); } if (q.status) { w.push('status = ?'); p.push(q.status); }
     const total = get<any>(`SELECT COUNT(*) AS c FROM partners WHERE ${w.join(' AND ')}`, ...p)!.c;
-    return { ok: true, total, partners: all<any>(`SELECT * FROM partners WHERE ${w.join(' AND ')} ORDER BY sort_order, name LIMIT ? OFFSET ?`, ...p, q.limit, q.offset).map((r) => ({ ...serializePartner(r, { admin: true }), owner: ownerOf(r.id) })) };
+    return { ok: true, total, partners: all<any>(`SELECT * FROM partners WHERE ${w.join(' AND ')} ORDER BY sort_order, name LIMIT ? OFFSET ?`, ...p, q.limit, q.offset).map((r) => ({ ...serializePartner(r, { admin: true }), owner: may(req, 'stores') ? ownerOf(r.id) : null })) };
   });
   app.get('/api/admin/partners/:id', { preHandler: needPerm('stores', 'products') }, async (req) => {
     const id = (req.params as any).id; const r = M.getPartnerRow(id);
-    return { ok: true, partner: serializePartner(r, { admin: true }), owner: ownerOf(id), ...partnerMenu(id, true), stats: orderStats(0, now() + 1, id), statement: statement(id), branches: all<any>('SELECT * FROM partners WHERE parent_id = ?', id).map((x) => serializePartner(x, { admin: true })) };
+    return { ok: true, partner: serializePartner(r, { admin: true }), owner: may(req, 'stores') ? ownerOf(id) : null, ...partnerMenu(id, true), ...(may(req, 'stores', 'stats') ? { stats: orderStats(0, now() + 1, id), statement: statement(id) } : { stats: null, statement: null }), branches: all<any>('SELECT * FROM partners WHERE parent_id = ?', id).map((x) => serializePartner(x, { admin: true })) };
   });
   const ownerBody = z.object({ name: z.string().min(1).max(80), email: z.string().optional(), phone: z.string().optional(), password: z.string(), permissions: z.record(z.string(), z.boolean()).optional() });
   function insertOwner(req: FastifyRequest, partnerId: string, o: z.infer<typeof ownerBody>, ident: { email: string | null; phone: string | null }, hash: string) {
-    const uidv = uid('own'); run("INSERT INTO users (id, role, email, phone, password_hash, name, permissions, partner_id, created_at, created_by) VALUES (?, 'owner', ?, ?, ?, ?, ?, ?, ?, ?)", uidv, ident.email, ident.phone, hash, o.name, JSON.stringify(ownerPerms(o.permissions)), partnerId, now(), req.user!.id);
+    const uidv = uid('own'); run("INSERT INTO users (id, role, email, phone, phone_verified, email_verified, password_hash, name, permissions, partner_id, created_at, created_by) VALUES (?, 'owner', ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)", uidv, ident.email, ident.phone, hash, o.name, JSON.stringify(ownerPerms(o.permissions)), partnerId, now(), req.user!.id);
     run('UPDATE partners SET owner_user_id = ? WHERE id = ?', uidv, partnerId); audit(act(req), { action: 'owner.create', entity: 'user', entityId: uidv, partnerId, after: { name: o.name, email: ident.email, phone: ident.phone } }); return uidv;
   }
-  const prepOwner = async (o: z.infer<typeof ownerBody>) => { const i = identity(o); if (!i.email && !i.phone) throw bad('IDENTITY_REQUIRED', 'أدخل بريداً أو رقم هاتف لصاحب المتجر'); checkPasswordStrength(o.password); return { i, hash: await hashPassword(o.password) }; };
+  const prepOwner = async (o: z.infer<typeof ownerBody>) => { const i = identity('owner', o); if (!i.email && !i.phone) throw bad('IDENTITY_REQUIRED', 'أدخل بريداً أو رقم هاتف لصاحب المتجر'); checkPasswordStrength(o.password); return { i, hash: await hashPassword(o.password) }; };
   /** Create a partner, ready-made categories and (optionally) the owner's account in one atomic step. */
   app.post('/api/admin/partners', stores, async (req) => {
     const { owner, categories, ...data } = z.object({ owner: ownerBody.optional(), categories: z.array(z.string().min(1).max(60)).max(30).optional() }).passthrough().parse(req.body);
@@ -72,12 +72,12 @@ export function registerAdmin(app: FastifyInstance) {
     return tx(() => { const p = M.createPartner(act(req), data as any); (categories ?? []).forEach((name, i) => M.createCategory(act(req), p.id, { name, order: i })); if (owner && o) insertOwner(req, p.id, owner, o.i, o.hash); return { ok: true, partner: p, owner: ownerOf(p.id) }; });
   });
   app.patch('/api/admin/partners/:id', stores, async (req) => ({ ok: true, partner: M.updatePartner(act(req), (req.params as any).id, req.body) }));
-  app.delete('/api/admin/partners/:id', needAll('stores', 'delete_data'), async (req) => { M.deletePartner(act(req), (req.params as any).id); dropSessionCache(); return { ok: true }; });
+  app.delete('/api/admin/partners/:id', needAll('stores', 'delete_data'), async (req) => { const owners = all<any>('SELECT id FROM users WHERE partner_id = ?', (req.params as any).id); M.deletePartner(act(req), (req.params as any).id); owners.forEach((o) => revokeAllSessions(o.id)); return { ok: true }; });
   app.post('/api/admin/partners/:id/owner', stores, async (req) => { const id = (req.params as any).id; M.getPartnerRow(id); if (ownerOf(id)) throw conflict('OWNER_EXISTS', 'للمتجر حساب مالك بالفعل'); const b = ownerBody.parse(req.body); const o = await prepOwner(b); insertOwner(req, id, b, o.i, o.hash); return { ok: true, owner: ownerOf(id) }; });
   app.patch('/api/admin/partners/:id/owner', stores, async (req) => {
     const id = (req.params as any).id; const cur = ownerOf(id); if (!cur) throw notFound('OWNER_NOT_FOUND');
     const b = z.object({ name: z.string().min(1).max(80).optional(), email: z.string().optional(), phone: z.string().optional(), password: z.string().optional(), permissions: z.record(z.string(), z.boolean()).optional(), status: z.enum(['active', 'suspended']).optional() }).parse(req.body);
-    const i = identity(b, cur.id); if (b.password) checkPasswordStrength(b.password); const hash = b.password ? await hashPassword(b.password) : null;
+    const i = identity('owner', b, cur.id); if (b.password) checkPasswordStrength(b.password); const hash = b.password ? await hashPassword(b.password) : null;
     run('UPDATE users SET name = COALESCE(?, name), email = COALESCE(?, email), phone = COALESCE(?, phone), password_hash = COALESCE(?, password_hash), permissions = COALESCE(?, permissions), status = COALESCE(?, status) WHERE id = ?', b.name ?? null, i.email, i.phone, hash, b.permissions ? JSON.stringify(ownerPerms({ ...cur.permissions, ...b.permissions })) : null, b.status ?? null, cur.id);
     if (hash || b.status === 'suspended') revokeAllSessions(cur.id); else dropSessionCache();
     audit(act(req), { action: 'owner.update', entity: 'user', entityId: cur.id, partnerId: id, before: { name: cur.name, permissions: cur.permissions, status: cur.status }, after: { name: b.name, permissions: b.permissions, status: b.status, credentialsChanged: !!hash } });
@@ -88,7 +88,7 @@ export function registerAdmin(app: FastifyInstance) {
   // ----- catalogue of every partner -----
   const prod = needAll('products'); const prodDel = needAll('products', 'delete_data');
   app.get('/api/admin/products', prod, async (req) => {
-    const q = z.object({ q: z.string().max(60).optional(), partnerId: z.string().optional(), categoryId: z.string().optional(), filter: z.enum(['all', 'hidden', 'unavailable', 'discounted', 'featured', 'low']).default('all'), limit: z.coerce.number().min(1).max(200).default(50), offset: z.coerce.number().min(0).default(0) }).parse(req.query);
+    const q = z.object({ q: z.string().max(60).optional(), partnerId: z.string().optional(), categoryId: z.string().optional(), filter: z.enum(['all', 'hidden', 'unavailable', 'discounted', 'featured', 'low']).default('all'), limit: z.coerce.number().int().min(1).max(200).default(50), offset: z.coerce.number().int().min(0).max(1e9).default(0) }).parse(req.query);
     const w = ['1=1']; const p: any[] = []; if (q.q) { w.push('p.name LIKE ?'); p.push(`%${q.q}%`); } if (q.partnerId) { w.push('p.partner_id = ?'); p.push(q.partnerId); } if (q.categoryId) { w.push('p.category_id = ?'); p.push(q.categoryId); }
     const f = { all: '', hidden: 'p.hidden = 1', unavailable: 'p.available = 0', discounted: "(p.discount_price IS NOT NULL OR p.sizes LIKE '%\"salePrice\":_%' AND p.sizes NOT LIKE '%\"salePrice\":null%')", featured: 'p.featured = 1', low: 'p.stock IS NOT NULL AND p.stock <= 5' }[q.filter]; if (f) w.push(f);
     const total = get<any>(`SELECT COUNT(*) AS c FROM products p WHERE ${w.join(' AND ')}`, ...p)!.c;
@@ -103,5 +103,5 @@ export function registerAdmin(app: FastifyInstance) {
   app.post('/api/admin/partners/:id/categories', prod, async (req) => ({ ok: true, category: M.createCategory(act(req), (req.params as any).id, req.body) }));
   app.put('/api/admin/categories/:id', prod, async (req) => ({ ok: true, category: M.updateCategory(act(req), (req.params as any).id, req.body) }));
   app.delete('/api/admin/categories/:id', prodDel, async (req) => { M.deleteCategory(act(req), (req.params as any).id); return { ok: true }; });
-  mountOffers(app, '/api/admin', needAll('offers'), (req) => ((req.query as any)?.partnerId as string) || null);
+  mountOffers(app, '/api/admin', needAll('offers'), (req) => z.string().max(60).optional().parse((req.query as any)?.partnerId) || null);
 }

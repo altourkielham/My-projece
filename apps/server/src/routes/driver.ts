@@ -2,7 +2,7 @@ import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
 import { needAuth } from '../app.ts';
 import { audit } from '../audit.ts';
-import { actorOf, checkPasswordStrength, hashPassword } from '../auth.ts';
+import { actorOf, checkPasswordStrength, hashPassword, messenger, verifyOtp } from '../auth.ts';
 import { all, get, run, tx } from '../db.ts';
 import { emit } from '../realtime.ts';
 import { ORDER_SELECT, driverAccept, driverStep, serializeOrder } from '../lib/orders.ts';
@@ -17,11 +17,13 @@ export function registerDriver(app: FastifyInstance) {
 
   /** Public join request: account stays "pending" until an admin approves it. */
   app.post('/api/driver/apply', async (req) => {
-    const b = z.object({ name: z.string().min(2).max(80), phone: z.string(), password: z.string(), vehicle: z.string().max(60).default('') }).parse(req.body);
+    const b = z.object({ name: z.string().min(2).max(80), phone: z.string(), password: z.string(), vehicle: z.string().max(60).default(''), code: z.string().max(10).optional() }).parse(req.body);
     const phone = normalizePhone(b.phone); if (!phone) throw bad('BAD_PHONE', 'رقم الهاتف غير صالح'); checkPasswordStrength(b.password);
-    if (get('SELECT 1 FROM users WHERE phone = ?', phone)) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً');
+    const taken = () => { const h = get<any>("SELECT id, phone_verified FROM users WHERE phone = ? AND role = 'driver'", phone); if (h && (h.phone_verified || !proved)) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً'); return h; };
+    // nobody can apply with somebody else's number once text messages are on (without a gateway the manager checks it by phone)
+    const proved = messenger.available().sms; taken(); if (proved) { if (!b.code) throw bad('CODE_REQUIRED', 'أدخل الرمز المرسل إلى هاتفك'); verifyOtp(b.phone, b.code, req.ip); }
     const id = uid('drv'); const hash = await hashPassword(b.password);
-    tx(() => { run("INSERT INTO users (id, role, phone, password_hash, name, status, created_at) VALUES (?, 'driver', ?, ?, ?, 'pending', ?)", id, phone, hash, b.name.trim(), now()); run("INSERT INTO drivers (user_id, vehicle, approval) VALUES (?, ?, 'pending')", id, b.vehicle); });
+    tx(() => { const h = taken(); if (h) run('UPDATE users SET phone = NULL WHERE id = ?', h.id); run("INSERT INTO users (id, role, phone, phone_verified, password_hash, name, status, created_at) VALUES (?, 'driver', ?, ?, ?, ?, 'pending', ?)", id, phone, proved ? 1 : 0, hash, b.name.trim(), now()); run("INSERT INTO drivers (user_id, vehicle, approval) VALUES (?, ?, 'pending')", id, b.vehicle); });
     audit({ id, name: b.name, role: 'driver', ip: req.ip }, { action: 'driver.apply', entity: 'driver', entityId: id }); emit({ type: 'driver.applied', actorId: id, payload: { name: b.name } });
     return { ok: true };
   });
@@ -50,7 +52,7 @@ export function registerDriver(app: FastifyInstance) {
   });
   app.post('/api/driver/offers/:id/accept', guard, async (req) => ({ ok: true, order: withPartner(driverAccept(req.user!, (req.params as any).id)) }));
   app.get('/api/driver/deliveries', guard, async (req) => {
-    const q = z.object({ active: z.string().optional(), limit: z.coerce.number().min(1).max(100).default(50) }).parse(req.query);
+    const q = z.object({ active: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).default(50) }).parse(req.query);
     const w = q.active === '1' ? "AND d.status IN ('assigned','picked_up')" : q.active === '0' ? "AND d.status IN ('delivered','failed')" : '';
     return { ok: true, deliveries: all<any>(`${ORDER_SELECT} WHERE d.driver_id = ? ${w} ORDER BY COALESCE(d.assigned_at, 0) DESC LIMIT ?`, req.user!.id, q.limit).map((r) => withPartner(serializeOrder(r))) };
   });

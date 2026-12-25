@@ -1,0 +1,14 @@
+(node:30814) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+PASS 300 زبون على متجر واحد — 300 ناجح
+PASS 300 طلب على 100 متجر — 300 ناجح
+PASS 30 ضغطة على زر التأكيد = طلب واحد — 1 إنشاء و29 إعادة لنفس الطلب
+PASS نفاد الكمية أثناء التأكيد: 5 قطع و100 مشترٍ — 5 ناجح، والبقية: UNAVAILABLE
+PASS 200 سائق يقبلون الطلب نفسه — 1 فاز و199 رُفض
+PASS مديران يعدّلان المنتج نفسه — 200  / 409 EDIT_CONFLICT
+PASS تغيّر السعر والمنتج في السلة — 409 PRICE_CHANGED المجموع الجديد 104000
+PASS إغلاق المتجر أثناء الطلبات — 40 قبل الإغلاق، 60 رُفض بوضوح، وبعده PARTNER_CLOSED
+PASS إلغاء الزبون أثناء التجهيز — الحالة preparing، رد الإلغاء 409 CANCEL_WINDOW_CLOSED
+PASS قبول المتجر وإلغاء الزبون معاً — 200 ok / 409 CANCEL_WINDOW_CLOSED
+PASS دخول الحساب من 10 أجهزة معاً — 10 جلسة مستقلة
+PASS عدد الطلبات مطابق للقاعدة ولا أرقام مكررة — 649 طلب جديد

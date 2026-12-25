@@ -7,372 +7,372 @@
 > node --import tsx --test --test-concurrency=1 test/*.test.ts
 
 TAP version 13
-# (node:23408) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:31339) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: كل صلاحية تفتح مجالها فقط (الخادم يفرضها)
 ok 1 - كل صلاحية تفتح مجالها فقط (الخادم يفرضها)
   ---
-  duration_ms: 1076.644574
+  duration_ms: 967.95815
   type: 'test'
   ...
 # Subtest: الحذف يحتاج صلاحية الحذف أيضاً
 ok 2 - الحذف يحتاج صلاحية الحذف أيضاً
   ---
-  duration_ms: 92.177673
+  duration_ms: 245.542782
   type: 'test'
   ...
 # Subtest: لا تصعيد للصلاحيات ولا مساس بالمالك
 ok 3 - لا تصعيد للصلاحيات ولا مساس بالمالك
   ---
-  duration_ms: 63.316511
+  duration_ms: 84.90632
   type: 'test'
   ...
 # Subtest: عزل الأدوار الأخرى عن لوحة المدير وعن بعضها
 ok 4 - عزل الأدوار الأخرى عن لوحة المدير وعن بعضها
   ---
-  duration_ms: 136.625543
+  duration_ms: 134.906951
   type: 'test'
   ...
 # Subtest: إنشاء متجر كامل ثم تعديله وتعليقه وفروعه
 ok 5 - إنشاء متجر كامل ثم تعديله وتعليقه وفروعه
   ---
-  duration_ms: 56.313124
+  duration_ms: 43.689791
   type: 'test'
   ...
 # Subtest: المنتجات: تعديل وتعارض ونسخ ونقل وسعر جماعي
 ok 6 - المنتجات: تعديل وتعارض ونسخ ونقل وسعر جماعي
   ---
-  duration_ms: 61.692571
+  duration_ms: 47.453656
   type: 'test'
   ...
 # Subtest: رفع الصور يفحص المحتوى
 ok 7 - رفع الصور يفحص المحتوى
   ---
-  duration_ms: 13.452496
+  duration_ms: 10.586189
   type: 'test'
   ...
 # Subtest: الواجهة: مسودة ← معاينة ← نشر ← استعادة
 ok 8 - الواجهة: مسودة ← معاينة ← نشر ← استعادة
   ---
-  duration_ms: 89.120622
+  duration_ms: 49.671285
   type: 'test'
   ...
 # Subtest: وضع الصيانة يوقف الطلبات
 ok 9 - وضع الصيانة يوقف الطلبات
   ---
-  duration_ms: 73.19099
+  duration_ms: 41.243058
   type: 'test'
   ...
 # Subtest: سجل العمليات: قبل/بعد وبحث وتصدير وحماية
 ok 10 - سجل العمليات: قبل/بعد وبحث وتصدير وحماية
   ---
-  duration_ms: 430.191781
+  duration_ms: 376.770987
   type: 'test'
   ...
 # Subtest: السلسلة سليمة بعد عملية تراجعت
 ok 11 - السلسلة سليمة بعد عملية تراجعت
   ---
-  duration_ms: 29.780809
+  duration_ms: 20.846274
   type: 'test'
   ...
 # Subtest: الإحصائيات من القاعدة
 ok 12 - الإحصائيات من القاعدة
   ---
-  duration_ms: 53.559453
+  duration_ms: 37.468715
   type: 'test'
   ...
 # Subtest: الزبائن: بحث وتعليق
 ok 13 - الزبائن: بحث وتعليق
   ---
-  duration_ms: 30.858283
+  duration_ms: 16.828057
   type: 'test'
   ...
 # Subtest: نسخة احتياطية قابلة للفتح
 ok 14 - نسخة احتياطية قابلة للفتح
   ---
-  duration_ms: 22.325419
+  duration_ms: 9.931113
   type: 'test'
   ...
-# (node:23573) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:31538) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: أرقام سورية بكل الصيغ
 ok 15 - أرقام سورية بكل الصيغ
   ---
-  duration_ms: 108.05137
+  duration_ms: 100.009389
   type: 'test'
   ...
 # Subtest: تسجيل ودخول وخروج وجلسات
 ok 16 - تسجيل ودخول وخروج وجلسات
   ---
-  duration_ms: 102.836115
+  duration_ms: 116.345092
   type: 'test'
   ...
 # Subtest: قفل بعد محاولات متكررة
 ok 17 - قفل بعد محاولات متكررة
   ---
-  duration_ms: 99.350589
+  duration_ms: 95.503733
   type: 'test'
   ...
 # Subtest: OTP: صحيح وخاطئ ومرة واحدة
 ok 18 - OTP: صحيح وخاطئ ومرة واحدة
   ---
-  duration_ms: 50.915821
+  duration_ms: 27.666132
   type: 'test'
   ...
 # Subtest: استعادة كلمة المرور
 ok 19 - استعادة كلمة المرور
   ---
-  duration_ms: 89.959684
+  duration_ms: 95.049284
   type: 'test'
   ...
 # Subtest: ضيف ثم حساب دون خسارة الطلبات
 ok 20 - ضيف ثم حساب دون خسارة الطلبات
   ---
-  duration_ms: 250.288147
+  duration_ms: 104.505037
   type: 'test'
   ...
 # Subtest: التحقق من رمز Google (بمفتاح اختبار محلي)
 ok 21 - التحقق من رمز Google (بمفتاح اختبار محلي)
   ---
-  duration_ms: 102.537447
+  duration_ms: 119.315918
   type: 'test'
   ...
 # Subtest: المصادقة الثنائية للمدير
 ok 22 - المصادقة الثنائية للمدير
   ---
-  duration_ms: 180.890315
+  duration_ms: 45.775819
   type: 'test'
   ...
 # Subtest: الموقوف لا يدخل وجلسته تنتهي
 ok 23 - الموقوف لا يدخل وجلسته تنتهي
   ---
-  duration_ms: 136.955071
+  duration_ms: 62.207204
   type: 'test'
   ...
 # Subtest: لا أسرار في السجل
 ok 24 - لا أسرار في السجل
   ---
-  duration_ms: 6.906194
+  duration_ms: 0.429328
   type: 'test'
   ...
-# (node:23611) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:31565) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: الدورة الكاملة بين التطبيقات الأربعة مع البث اللحظي
 ok 25 - الدورة الكاملة بين التطبيقات الأربعة مع البث اللحظي
   ---
-  duration_ms: 476.870269
+  duration_ms: 446.428999
   type: 'test'
   ...
 # Subtest: التكرار: 20 ضغطة متزامنة = طلب واحد
 ok 26 - التكرار: 20 ضغطة متزامنة = طلب واحد
   ---
-  duration_ms: 174.584633
+  duration_ms: 169.36155
   type: 'test'
   ...
 # Subtest: المخزون لا يباع أكثر من مرة
 ok 27 - المخزون لا يباع أكثر من مرة
   ---
-  duration_ms: 205.105182
+  duration_ms: 192.371897
   type: 'test'
   ...
 # Subtest: سائقان على الطلب نفسه: واحد يفوز
 ok 28 - سائقان على الطلب نفسه: واحد يفوز
   ---
-  duration_ms: 234.487374
+  duration_ms: 132.06029
   type: 'test'
   ...
 # Subtest: إسناد يدوي وإعادة تعيين
 ok 29 - إسناد يدوي وإعادة تعيين
   ---
-  duration_ms: 110.887864
+  duration_ms: 133.734112
   type: 'test'
   ...
 # Subtest: تغيّر السعر والسلة قديمة
 ok 30 - تغيّر السعر والسلة قديمة
   ---
-  duration_ms: 43.561695
+  duration_ms: 50.120224
   type: 'test'
   ...
 # Subtest: إغلاق المتجر: يمنع الجديد ولا يوقف الجاري
 ok 31 - إغلاق المتجر: يمنع الجديد ولا يوقف الجاري
   ---
-  duration_ms: 40.390811
+  duration_ms: 45.873439
   type: 'test'
   ...
 # Subtest: الإلغاء: المهلة وأثناء التجهيز وإعادة المخزون
 ok 32 - الإلغاء: المهلة وأثناء التجهيز وإعادة المخزون
   ---
-  duration_ms: 111.313789
+  duration_ms: 66.459565
   type: 'test'
   ...
 # Subtest: إضافة أصناف ضمن المهلة
 ok 33 - إضافة أصناف ضمن المهلة
   ---
-  duration_ms: 55.429165
+  duration_ms: 47.632528
   type: 'test'
   ...
 # Subtest: موافقة المدير قبل الإرسال
 ok 34 - موافقة المدير قبل الإرسال
   ---
-  duration_ms: 58.540647
+  duration_ms: 44.026197
   type: 'test'
   ...
 # Subtest: كوبون ومناطق توصيل وحد أدنى
 ok 35 - كوبون ومناطق توصيل وحد أدنى
   ---
-  duration_ms: 60.34465
+  duration_ms: 57.249629
   type: 'test'
   ...
 # Subtest: استئناف الأحداث بعد الانقطاع دون تسريب
 ok 36 - استئناف الأحداث بعد الانقطاع دون تسريب
   ---
-  duration_ms: 77.400725
+  duration_ms: 103.445568
   type: 'test'
   ...
 # Subtest: سائق: طلب انضمام ثم موافقة، والموقع أثناء العمل فقط
 ok 37 - سائق: طلب انضمام ثم موافقة، والموقع أثناء العمل فقط
   ---
-  duration_ms: 73.527189
+  duration_ms: 65.549079
   type: 'test'
   ...
-# (node:23629) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+# (node:31611) ExperimentalWarning: SQLite is an experimental feature and might change at any time
 # (Use `node --trace-warnings ...` to show where the warning was created)
 # Subtest: 1: كتابة رقم شخص آخر لا تفتح حسابه ولا تكشف طلباته
 ok 38 - 1: كتابة رقم شخص آخر لا تفتح حسابه ولا تكشف طلباته
   ---
-  duration_ms: 307.910758
+  duration_ms: 329.529309
   type: 'test'
   ...
 # Subtest: 1: الضيف نفسه يؤكد رقمه فيبقى حسابه وطلباته
 ok 39 - 1: الضيف نفسه يؤكد رقمه فيبقى حسابه وطلباته
   ---
-  duration_ms: 74.894798
+  duration_ms: 75.740076
   type: 'test'
   ...
 # Subtest: 1: تأكيد الرقم من داخل الحساب يحتاج كلمة المرور
 ok 40 - 1: تأكيد الرقم من داخل الحساب يحتاج كلمة المرور
   ---
-  duration_ms: 64.908011
+  duration_ms: 32.600664
   type: 'test'
   ...
 # Subtest: 1: الرقم الواحد زبون وصاحب متجر وسائق في تطبيقاتهم
 ok 41 - 1: الرقم الواحد زبون وصاحب متجر وسائق في تطبيقاتهم
   ---
-  duration_ms: 59.077153
+  duration_ms: 68.958023
   type: 'test'
   ...
 # Subtest: 2: رمز الهاتف لا يتجاوز المصادقة الثنائية للمدير
 ok 42 - 2: رمز الهاتف لا يتجاوز المصادقة الثنائية للمدير
   ---
-  duration_ms: 37.560039
+  duration_ms: 50.264907
   type: 'test'
   ...
 # Subtest: 3: القفل لا يُخدع بطريقة كتابة المعرّف، ولا رمز المصادقة بلا حد
 ok 43 - 3: القفل لا يُخدع بطريقة كتابة المعرّف، ولا رمز المصادقة بلا حد
   ---
-  duration_ms: 338.746306
+  duration_ms: 201.825317
   type: 'test'
   ...
 # Subtest: 4: ضيف طلب ثم سجّل يحتفظ برقمه وطلباته وشكاواه ومحادثته
 ok 44 - 4: ضيف طلب ثم سجّل يحتفظ برقمه وطلباته وشكاواه ومحادثته
   ---
-  duration_ms: 163.810837
+  duration_ms: 159.412968
   type: 'test'
   ...
 # Subtest: 5: جلسة مستعارة لا تستولي على الحساب، ورموز الاستعادة تُستهلك مرة وتبطل
 ok 45 - 5: جلسة مستعارة لا تستولي على الحساب، ورموز الاستعادة تُستهلك مرة وتبطل
   ---
-  duration_ms: 117.662186
+  duration_ms: 142.183979
   type: 'test'
   ...
 # Subtest: 6: غريب لا يقفل رمز صاحب الرقم، والاستعادة لا تكشف المسجّلين
 ok 46 - 6: غريب لا يقفل رمز صاحب الرقم، والاستعادة لا تكشف المسجّلين
   ---
-  duration_ms: 69.279225
+  duration_ms: 60.413768
   type: 'test'
   ...
 # Subtest: 7: كل مدير فرعي يرى ما يخص صلاحياته فقط
 ok 47 - 7: كل مدير فرعي يرى ما يخص صلاحياته فقط
   ---
-  duration_ms: 246.879649
+  duration_ms: 262.353196
   type: 'test'
   ...
 # Subtest: 8: الأحداث اللحظية تصل لأصحابها فقط
 ok 48 - 8: الأحداث اللحظية تصل لأصحابها فقط
   ---
-  duration_ms: 228.012096
+  duration_ms: 252.034938
   type: 'test'
   ...
 # Subtest: 9: المخزون يعود مرة واحدة ويُحجز عند إعادة الفتح، ولا يُفعّل ما أوقفه المتجر
 ok 49 - 9: المخزون يعود مرة واحدة ويُحجز عند إعادة الفتح، ولا يُفعّل ما أوقفه المتجر
   ---
-  duration_ms: 102.323655
+  duration_ms: 79.440588
   type: 'test'
   ...
 # Subtest: 10: عدّادات السائق وإعادة الفتح والإسناد
 ok 50 - 10: عدّادات السائق وإعادة الفتح والإسناد
   ---
-  duration_ms: 143.786614
+  duration_ms: 107.860653
   type: 'test'
   ...
 # Subtest: 11: التسعير الجماعي لا يجعل منتجاً مجانياً
 ok 51 - 11: التسعير الجماعي لا يجعل منتجاً مجانياً
   ---
-  duration_ms: 38.692908
+  duration_ms: 31.598706
   type: 'test'
   ...
 # Subtest: 12: العمولة وصافي المتجر لا يراهما الزبون ولا السائق
 ok 52 - 12: العمولة وصافي المتجر لا يراهما الزبون ولا السائق
   ---
-  duration_ms: 80.405884
+  duration_ms: 86.649956
   type: 'test'
   ...
 # Subtest: 13: التعليق والإيقاف يشملان إضافة الأصناف وإدارة المتجر، والحذف يقطع الجلسة
 ok 53 - 13: التعليق والإيقاف يشملان إضافة الأصناف وإدارة المتجر، والحذف يقطع الجلسة
   ---
-  duration_ms: 170.4697
+  duration_ms: 226.189314
   type: 'test'
   ...
 # Subtest: 14: تزوير أي عمود أو إعادة بناء السلسلة أو حذف آخرها يُكشف
 ok 54 - 14: تزوير أي عمود أو إعادة بناء السلسلة أو حذف آخرها يُكشف
   ---
-  duration_ms: 44.215309
+  duration_ms: 38.683133
   type: 'test'
   ...
 # Subtest: 15: مدخلات غريبة تعطي رسالة واضحة لا خطأ خادم، والتصدير سليم
 ok 55 - 15: مدخلات غريبة تعطي رسالة واضحة لا خطأ خادم، والتصدير سليم
   ---
-  duration_ms: 135.857044
+  duration_ms: 102.11381
   type: 'test'
   ...
 # Subtest: ترقية قاعدة قديمة: كل الصفوف باقية والأرقام فريدة داخل كل تطبيق
 ok 56 - ترقية قاعدة قديمة: كل الصفوف باقية والأرقام فريدة داخل كل تطبيق
   ---
-  duration_ms: 120.201034
+  duration_ms: 74.64498
   type: 'test'
   ...
 # Subtest: تطبيقات: تعديل اسم المنتج وحده لا يعيد الكمية المباعة
 ok 57 - تطبيقات: تعديل اسم المنتج وحده لا يعيد الكمية المباعة
   ---
-  duration_ms: 35.277511
+  duration_ms: 32.142052
   type: 'test'
   ...
 # Subtest: تطبيقات: رمز التحقق بالأرقام العربية ومع مسافات يُقبل
 ok 58 - تطبيقات: رمز التحقق بالأرقام العربية ومع مسافات يُقبل
   ---
-  duration_ms: 6.955603
+  duration_ms: 7.130877
   type: 'test'
   ...
 # Subtest: تطبيقات: المتجر يرتّب أقسامه فقط
 ok 59 - تطبيقات: المتجر يرتّب أقسامه فقط
   ---
-  duration_ms: 29.813559
+  duration_ms: 28.669342
   type: 'test'
   ...
 # Subtest: تطبيقات: مسودة الواجهة تعيد أسماء المنتجات المختارة قبل نشرها
 ok 60 - تطبيقات: مسودة الواجهة تعيد أسماء المنتجات المختارة قبل نشرها
   ---
-  duration_ms: 22.441594
+  duration_ms: 18.030855
   type: 'test'
   ...
 1..60
@@ -383,4 +383,4 @@ ok 60 - تطبيقات: مسودة الواجهة تعيد أسماء المنت
 # cancelled 0
 # skipped 0
 # todo 0
-# duration_ms 12423.753964
+# duration_ms 11679.619066

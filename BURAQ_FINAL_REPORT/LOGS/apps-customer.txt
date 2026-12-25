@@ -1,7 +1,7 @@
 PASS تطبيق أُغلق أثناء الإرسال وفُتح بعد 11 دقيقة: بطاقة وزر، وطلب واحد
-PASS ما يُضاف للسلة أثناء انتظار التأكيد لا يُحذف — أُعيد الإرسال 2 مرة، طلب واحد
-PASS «إضافة أصناف» تحفظ السلة العادية وتعيدها
-PASS خيار حذفه المتجر: تعديل الصنف في السلة يصلحه
+FAIL ما يُضاف للسلة أثناء انتظار التأكيد لا يُحذف — locator.waitFor: Timeout 12000ms exceeded. | Call log: |   - waiting for locator('.outbox') to be visible | 
+FAIL «إضافة أصناف» تحفظ السلة العادية وتعيدها — {"partnerId":"ptn_k_4kN3rWrCgK","lines":[{"productId":"prd_wn9d2ihK4HSq","sizeId":null,"optionIds":[],"qty":1,"note":"","snapshot":{"id":"prd_wn9d2ihK4HSq","partnerId":"ptn_k_4kN3rWrCgK","categoryId":"cat_gx3qNrcu36L9","name":"قهوة","image":"","gallery":[],"description":"","ingredients":"","price":10000,"discountPrice":null,"sizes":[],"optionGroups":[],"stock":null,"available":true,"hidden":false,"featured":false,"order":0,"updatedAt":1798156923628},"key":"prd_wn9d2ihK4HSq|null||"}],"coupon":""}
+FAIL خيار حذفه المتجر: تعديل الصنف في السلة يصلحه — page.waitForURL: Timeout 12000ms exceeded. | =========================== logs =========================== | waiting for navigation until "load" | ============================================================
 PASS تبويبان: سلة واحدة، وجلسة جديدة في أحدهما لا يحذفها الآخر
 PASS خروج الزبون يمسح عنوانه من الهاتف
 PASS ضيف طلبه معلّق يدخل بحسابه: لا طلب مكرر ولا ضائع
@@ -9,4 +9,4 @@ PASS متجر عُلّق أثناء فتح صفحته يختفي فوراً
 PASS إعادة إرسال الرمز، وكتابته بأرقام عربية
 PASS اختيار عنوان محفوظ بلوحة المفاتيح
 
-apps-customer: 10/10
+apps-customer: 7/10

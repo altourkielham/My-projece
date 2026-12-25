@@ -1,0 +1,70 @@
+
+> <email> setup
+> node scripts/check-node.mjs && npm install && npm run build
+
+npm warn deprecated <email>: This module is not supported, and leaks memory. Do not use it. Check out lru-cache if you want a good and tested way to coalesce async requests by a key value, which is much more comprehensive and powerful.
+npm warn deprecated <email>: This package is deprecated. Use require('node:util').isDeepStrictEqual instead.
+npm warn deprecated <email>: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting <email>
+npm warn deprecated <email>: Old versions of glob are not supported, and contain widely publicized security vulnerabilities, which have been fixed in the current version. Please update. Support for old versions may be purchased (at exorbitant rates) by contacting <email>
+
+added 256 packages, and audited 265 packages in 5s
+
+47 packages are looking for funding
+  run `npm fund` for details
+
+found 0 vulnerabilities
+
+> <email> build
+> node scripts/build.mjs
+
+ok driver
+ok partner
+ok customer
+ok admin
+
+real	0m10.637s
+user	0m21.022s
+sys	0m4.207s
+
+> <email> demo
+> node scripts/check-node.mjs && npm run test:env -w @mrp/server --
+
+
+> @mrp/<email> test:env
+> tsx scripts/test-env.ts
+
+(node:30629) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
+
+  بيئة براق التجريبية تعمل (بيانات اختبار معزولة)
+  الزبون   http://localhost:4000/          zaboun@buraq.test   Zaboun-2026
+  المتجر   http://localhost:4000/partner/  09••••••••          Store-2026
+  السائق   http://localhost:4000/driver/   09••••••••          Driver-2026
+  المدير   http://localhost:4000/admin/    admin@buraq.test    Admin-2026
+  للإيقاف: Ctrl+C
+
+
+--- cycle on the fresh copy ---
+PASS دخول المدير ولوحة الإحصائيات
+PASS إنشاء متجر جديد مع شعار وحساب مالك
+PASS إضافة منتج بصورة وسعر من المدير
+PASS إنشاء مدير فرعي بصلاحية الطلبات فقط
+PASS المدير الفرعي لا يرى إلا ما يخصه
+PASS منع المدير الفرعي من الإعدادات
+PASS دخول المتجر والسائق وبدء الدوام
+PASS المتجر الجديد ظهر للزبون فوراً
+PASS الضيف: السلة بقيت بعد الدخول
+PASS إنشاء الطلب — ORD-100001
+PASS تنبيه الطلب وصل المتجر لحظياً
+PASS الزبون رأى القبول دون تحديث
+PASS العرض وصل السائق لحظياً
+PASS المدير يرى الطلب والسائق
+PASS الزبون يرى الطلب في الطريق
+PASS التسليم والتقييم
+PASS المدير يرى الاكتمال
+PASS المراقبة المباشرة وسجل العمليات
+PASS لا تمرير أفقي في تطبيق الزبون — 0
+PASS لا تمرير أفقي في تطبيق المتجر — 0
+PASS لا تمرير أفقي في تطبيق السائق — 0
+
+cycle: 21/21

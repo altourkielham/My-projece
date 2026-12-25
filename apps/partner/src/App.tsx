@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useUser } from '@shared/client';
 import { ConnectionBar, ErrorBoundary, ToastProvider } from '@shared/components/ui';
 import Login from '@shared/Login';
+import { usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
 import OwnerLayout from './pages/OwnerLayout';
 import { OwnerDashboard, OwnerOrders } from './pages/Orders';
@@ -11,7 +12,7 @@ import Studio from './pages/Studio';
 function Guard() { const u = useUser(); const loc = useLocation(); return u?.role === 'owner' ? <Outlet /> : <Navigate to={`/login?next=${encodeURIComponent(loc.pathname)}`} replace />; }
 /** Partner app: one app for every business type. */
 export default function App() {
-  const t = useAppBoot(' للشركاء');
+  const t = useAppBoot(' للشركاء'); usePush();
   return (
     <ErrorBoundary><ToastProvider><ConnectionBar />
       <Routes>

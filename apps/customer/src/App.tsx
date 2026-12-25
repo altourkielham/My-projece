@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom';
 import { ConnectionBar, ErrorBoundary, ToastProvider } from '@shared/components/ui';
 import { Splash } from '@shared/components/Splash';
 import Login from '@shared/Login';
+import { usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
 import CustomerLayout from './pages/CustomerLayout';
 import Home from './pages/Home';
@@ -14,7 +15,7 @@ import { OutboxRunner } from './components/Outbox';
 
 /** Customer app: browse, order and track. */
 export default function App() {
-  const t = useAppBoot();
+  const t = useAppBoot(); usePush();
   return (
     <ErrorBoundary><ToastProvider>
       <ConnectionBar /><Splash tagline="اطلب أي شيء" /><OutboxRunner />

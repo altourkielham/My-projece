@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { api, useConfig, useQuery } from '@shared/client';
 import { Rank } from '@shared/components/Reports';
 import { Empty, Modal, QueryState, Stat, StatusBadge, Tabs, Toggle, useAction, useMoney, useToast, useToday } from '@shared/components/ui';
+import { PushCard } from '@shared/push';
 import type { Order } from '@shared/types';
 import { timeAgo } from '@shared/utils';
 import { useMe, useSave } from '../ctx';
@@ -35,6 +36,7 @@ export function OwnerDashboard() {
   const { me } = useMe(); const save = useSave(); const { queue } = useAction(); const money = useMoney(); const from = useToday(); const s = useQuery<{ stats: any; topProducts: { name: string; qty: number }[] }>(`/api/partner/stats?from=${from}`, { on: ON }); const all = useQuery<{ topProducts: { name: string; qty: number }[] }>('/api/partner/stats', { on: ['order.'] }); const w = useQuery<{ orders: Order[] }>('/api/partner/orders?status=new&limit=4', { on: ON }); const r = me.partner;
   return (<>
     <div className="row between wrap" style={{ marginBottom: 14 }}><h2>مرحباً، {r.name}</h2><div className="row card flat" style={{ padding: '8px 14px' }}><b>{r.manualOpen ? 'مفتوح لاستقبال الطلبات' : 'مغلق مؤقتاً'}</b><Toggle on={r.manualOpen} onChange={(v) => queue(() => save({ manualOpen: v }))} label="فتح/إغلاق" /></div></div>
+    <PushCard prompt text="فعّلها ليصلك الطلب الجديد والتطبيق مغلق أو الشاشة مطفأة." />
     {!me.products.length && <div className="card notice"><b>ابدأ بإضافة أول منتج</b><div className="small">بعدها يظهر متجرك جاهزاً للزبائن.</div><Link className="btn sm" style={{ marginTop: 8 }} to="/products">إضافة منتج</Link></div>}
     <div className="grid g3"><Stat icon={<Receipt size={22} />} label="طلبات اليوم" value={s.data?.stats.total ?? '…'} /><Stat icon={<ShoppingBag size={22} />} label="قيد التنفيذ" value={s.data?.stats.active ?? '…'} /><Stat icon={<TrendingUp size={22} />} label="مبيعات اليوم (مكتملة)" value={s.data ? money(s.data.stats.revenue) : '…'} /><Stat icon={<Check size={22} />} label="مكتملة اليوم" value={s.data?.stats.completed ?? '…'} /></div>
     {!!w.data?.orders.length && <><div className="section-title"><h2>طلبات تنتظر قبولك</h2><Link to="/orders" className="small more">كل الطلبات</Link></div><div className="grid g2">{w.data.orders.map((o) => <OrderCard key={o.id} o={o} refresh={w.refetch} />)}</div></>}

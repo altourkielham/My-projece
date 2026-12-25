@@ -144,7 +144,7 @@ export const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String('٠١٢�
 export async function notify(title: string, body: string) {
   try {
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
-    const reg = await navigator.serviceWorker?.getRegistration(); if (reg?.active) return void (await reg.showNotification(title, { body, tag: 'buraq', dir: 'rtl', lang: 'ar' }));
+    const reg = await navigator.serviceWorker?.getRegistration(import.meta.env.BASE_URL); if (reg?.active) return void (await reg.showNotification(title, { body, tag: 'buraq', dir: 'rtl', lang: 'ar' }));
     new Notification(title, { body, dir: 'rtl', lang: 'ar' });
   } catch { /* the sound and the on-screen banner still work */ }
 }

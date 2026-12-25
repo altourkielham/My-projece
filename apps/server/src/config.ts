@@ -19,6 +19,10 @@ export const config = {
   devOutbox: process.env.BURAQ_DEV_OUTBOX === '1',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   smsWebhook: process.env.SMS_WEBHOOK_URL || '', emailWebhook: process.env.EMAIL_WEBHOOK_URL || '', webhookToken: process.env.MESSAGE_WEBHOOK_TOKEN || '',
+  /** Contact the push services may use if something is wrong with this server (mailto: or https:). */
+  pushContact: process.env.PUSH_CONTACT || 'mailto:admin@example.com',
+  /** Test-only: a local stand-in for the push services. NEVER set in production. */
+  pushTestOrigin: process.env.BURAQ_PUSH_TEST_ORIGIN || '',
   corsOrigins: (process.env.BURAQ_CORS || '*').split(','),
   sessionDays: Number(process.env.BURAQ_SESSION_DAYS || 30),
   scryptN: Number(process.env.BURAQ_SCRYPT_N || 16384),

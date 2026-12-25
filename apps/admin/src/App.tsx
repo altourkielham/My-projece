@@ -2,6 +2,7 @@ import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useUser } from '@shared/client';
 import { ConnectionBar, Empty, ErrorBoundary, ToastProvider } from '@shared/components/ui';
 import Login from '@shared/Login';
+import { usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
 import AdminLayout from './pages/AdminLayout';
 import { AuditPage, MonitorPage, StatsPage } from './pages/Monitor';
@@ -17,7 +18,7 @@ function Guard() { const u = useUser(); const loc = useLocation(); return u?.rol
 function P({ k, children }: { k: string[]; children: React.ReactNode }) { return useCan()(...k) ? <>{children}</> : <Empty text="ليست لديك صلاحية لهذه الصفحة" />; }
 
 export default function App() {
-  const t = useAppBoot(' — الإدارة'); const p = (k: string, el: React.ReactNode) => <P k={k.split(' ')}>{el}</P>;
+  const t = useAppBoot(' — الإدارة'); usePush(); const p = (k: string, el: React.ReactNode) => <P k={k.split(' ')}>{el}</P>;
   return (
     <ErrorBoundary><ToastProvider><ConnectionBar />
       <Routes>

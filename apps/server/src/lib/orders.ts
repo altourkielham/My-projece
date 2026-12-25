@@ -6,6 +6,7 @@ import { type AuthUser } from '../auth.ts';
 import { openState } from './hours.ts';
 import { getSettings } from './settings.ts';
 import { unitPrice } from './catalog.ts';
+import { pushAdmins, pushFreeDrivers, pushStore, pushUser } from './push.ts';
 
 export type OrderStatus = 'pending_admin' | 'new' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'completed' | 'rejected' | 'cancelled';
 export const ACTIVE: OrderStatus[] = ['pending_admin', 'new', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
@@ -131,7 +132,8 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     touchPartner(partner.id);
     notify(null, null, 'admin', `طلب جديد ORD-${100000 + seq}`, `${partner.name} — ${customer.name}`);
     notify(customer.id, null, null, 'تم استلام طلبك', `رقم الطلب ORD-${100000 + seq}`);
-    if (status === 'new') notify(null, partner.id, 'owner', `طلب جديد ORD-${100000 + seq}`, `${items.length} صنف`);
+    if (status === 'new') { notify(null, partner.id, 'owner', `طلب جديد ORD-${100000 + seq}`, `${items.length} صنف`); pushNewOrder(id, `ORD-${100000 + seq}`, partner.id, `${items.length} صنف`); }
+    pushAdmins('orders', { title: status === 'new' ? `طلب جديد ORD-${100000 + seq}` : `ORD-${100000 + seq} بانتظار موافقتك`, body: partner.name, tag: `order-${id}`, url: `/orders/${id}`, urgent: status !== 'new' });
     const order = serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true });
     emit({ type: 'order.created', partnerId: status === 'new' ? partner.id : null, orderId: id, userId: customer.id, payload: { number: order.number, status, total, partnerName: partner.name } });
     if (status === 'pending_admin') emit({ type: 'admin.order_pending', orderId: id, userId: customer.id, payload: { number: order.number, partnerName: partner.name } });
@@ -202,7 +204,9 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (to === 'completed') { run("UPDATE deliveries SET status = 'delivered', delivered_at = ? WHERE order_id = ? AND status != 'delivered'", t, orderId); syncDriver(driverOf(orderId)); }
     touchPartner(o.partner_id);
     if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`);
-    if (to === 'new') notify(null, o.partner_id, 'owner', `طلب جديد ${o.number}`, '');
+    if (TITLES[to] && actor.id !== o.customer_id) pushUser(o.customer_id, { title: TITLES[to], body: `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`, tag: `order-${orderId}`, url: `/orders/${orderId}` });
+    if (to === 'new') { notify(null, o.partner_id, 'owner', `طلب جديد ${o.number}`, ''); pushNewOrder(orderId, o.number, o.partner_id); }
+    if (to === 'cancelled' && o.status !== 'pending_admin' && actor.role !== 'owner') pushStore(o.partner_id, { title: `أُلغي الطلب ${o.number}`, body: 'لا تجهّزه', tag: `order-${orderId}`, url: '/orders', urgent: true }); // the store may be preparing it with the app closed
     emit({ type: 'order.status', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId: driverOf(orderId), actorId: actor.id, payload: { number: o.number, from: o.status, to, reason: opts.reason ?? opts.note ?? '' } });
     audit(actor, { action: `order.${to}`, entity: 'order', entityId: orderId, partnerId: o.partner_id, before: { status: o.status }, after: { status: to, reason: opts.reason ?? opts.note ?? '' }, detail: opts.force ? 'force' : '' });
     return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true });
@@ -217,7 +221,12 @@ function startDispatch(orderId: string, o: any) {
   run("INSERT OR REPLACE INTO deliveries (order_id, driver_id, status, offered_at) VALUES (?, NULL, 'searching', ?)", orderId, now());
   const mode = getSettings().dispatchMode;
   emit({ type: mode === 'broadcast' ? 'delivery.offer' : 'delivery.unassigned', partnerId: o.partner_id, orderId, payload: { number: o.number, mode } }); // no address or name: drivers on duty read the offer itself
+  if (mode === 'broadcast') pushFreeDrivers({ title: 'طلب جاهز للتوصيل', body: `${o.number} من ${partnerName(o.partner_id)}`, tag: `offer-${orderId}`, url: '/', urgent: true, ttl: 600 });
+  else pushAdmins('orders', { title: `${o.number} جاهز وينتظر سائقاً`, body: partnerName(o.partner_id), tag: `order-${orderId}`, url: `/orders/${orderId}`, urgent: true });
 }
+const partnerName = (id: string): string => get<any>('SELECT name FROM partners WHERE id = ?', id)?.name ?? '';
+const pushNewOrder = (id: string, number: string, partnerId: string, body = '') => pushStore(partnerId, { title: `طلب جديد ${number}`, body: body || 'بانتظار قبولك', tag: `order-${id}`, url: '/orders', urgent: true, ttl: 600 });
+const pushLost = (orderId: string, driverId: string, title: string) => pushUser(driverId, { title, body: get<any>('SELECT number FROM orders WHERE id = ?', orderId)?.number ?? '', tag: `offer-${orderId}`, url: '/', urgent: true });
 const driverOf = (orderId: string): string | null => get<any>('SELECT driver_id FROM deliveries WHERE order_id = ?', orderId)?.driver_id ?? null;
 /** Counted from the deliveries themselves, so no correction or double completion can make them drift. "cancelled" = lost after pick-up. */
 export function syncDriver(id: string | null) {
@@ -227,12 +236,12 @@ export function syncDriver(id: string | null) {
 function closeDelivery(orderId: string) {
   const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId); if (!d || d.status === 'failed') return;
   run("UPDATE deliveries SET status = 'failed' WHERE order_id = ?", orderId); syncDriver(d.driver_id);
-  if (d.driver_id) emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: {} }); else emit({ type: 'delivery.offer_taken', orderId, payload: { reason: 'cancelled' } });
+  if (d.driver_id) { emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: {} }); if (d.status !== 'delivered') pushLost(orderId, d.driver_id, 'أُلغي الطلب الذي معك'); } else emit({ type: 'delivery.offer_taken', orderId, payload: { reason: 'cancelled' } });
 }
 function dropDelivery(orderId: string) {
   const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId); if (!d) return;
   run('DELETE FROM deliveries WHERE order_id = ?', orderId); syncDriver(d.driver_id);
-  if (d.driver_id && ['assigned', 'picked_up'].includes(d.status)) emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reopened: true } });
+  if (d.driver_id && ['assigned', 'picked_up'].includes(d.status)) { emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reopened: true } }); pushLost(orderId, d.driver_id, 'سُحب منك هذا الطلب'); }
 }
 
 /** First driver to call wins; the UPDATE is conditional so two simultaneous accepts can never both succeed. */
@@ -248,7 +257,7 @@ export function driverAccept(driver: AuthUser, orderId: string) {
     syncDriver(driver.id);
     const a: Actor = { id: driver.id, name: driver.name, role: 'driver' };
     event(orderId, 'ready', a, `قبل السائق ${driver.name} الطلب`);
-    notify(o.customer_id, null, null, 'تم تعيين سائق لطلبك', o.number);
+    notify(o.customer_id, null, null, 'تم تعيين سائق لطلبك', o.number); pushUser(o.customer_id, { title: 'تم تعيين سائق لطلبك', body: o.number, tag: `order-${orderId}`, url: `/orders/${orderId}` });
     emit({ type: 'delivery.assigned', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId: driver.id, actorId: driver.id, payload: { number: o.number, driverName: driver.name } });
     emit({ type: 'delivery.offer_taken', orderId, payload: { by: driver.id } });
     audit(a, { action: 'delivery.accept', entity: 'order', entityId: orderId, partnerId: o.partner_id, after: { driverId: driver.id } });
@@ -263,11 +272,11 @@ export function adminAssign(actor: Actor, orderId: string, driverId: string) {
     const dr = get<any>("SELECT d.*, u.name FROM drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ? AND d.approval = 'approved' AND u.status = 'active'", driverId); if (!dr) throw bad('DRIVER_NOT_FOUND');
     const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId);
     if (d?.status === 'delivered') throw conflict('ALREADY_DELIVERED');
-    if (d?.driver_id && d.driver_id !== driverId && d.status !== 'failed') emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reassigned: true } });
+    if (d?.driver_id && d.driver_id !== driverId && d.status !== 'failed') { emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reassigned: true } }); pushLost(orderId, d.driver_id, 'نُقل الطلب إلى سائق آخر'); }
     run(`INSERT INTO deliveries (order_id, driver_id, status, offered_at, assigned_at, assigned_by, reassigned) VALUES (?,?,?,?,?,?,0)
          ON CONFLICT(order_id) DO UPDATE SET driver_id = excluded.driver_id, status = ?, assigned_at = excluded.assigned_at, assigned_by = excluded.assigned_by, reassigned = reassigned + ?`,
       orderId, driverId, o.status === 'out_for_delivery' ? 'picked_up' : 'assigned', now(), now(), actor.id, o.status === 'out_for_delivery' ? 'picked_up' : 'assigned', d?.driver_id && d.driver_id !== driverId ? 1 : 0);
-    syncDriver(driverId); if (d?.driver_id !== driverId) syncDriver(d?.driver_id ?? null);
+    syncDriver(driverId); if (d?.driver_id !== driverId) { syncDriver(d?.driver_id ?? null); pushUser(driverId, { title: 'أُسند إليك طلب', body: `${o.number} من ${partnerName(o.partner_id)}`, tag: `offer-${orderId}`, url: '/', urgent: true }); }
     event(orderId, o.status, actor, `أسند ${actor.name} الطلب إلى ${dr.name}`);
     emit({ type: 'delivery.assigned', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId, actorId: actor.id, payload: { number: o.number, driverName: dr.name, manual: true } });
     emit({ type: 'delivery.offer_taken', orderId, payload: { by: driverId } });

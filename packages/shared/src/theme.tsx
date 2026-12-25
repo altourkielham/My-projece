@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { BrowserRouter } from 'react-router-dom';
+import { BrowserRouter, useLocation } from 'react-router-dom';
 import { useConfig, useConfigSync } from './client';
 import { latin } from './utils';
 
@@ -23,7 +23,9 @@ export function inkFor(hex: string) {
 }
 export const brandStyle = (color: string, dark?: string) => ({ ['--brand' as string]: color, ['--brand-ink' as string]: inkFor(color), ...(dark ? { ['--dark' as string]: dark } : {}) }) as React.CSSProperties;
 
-export function AppRouter({ children }: { children: ReactNode }) { return <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}>{children}</BrowserRouter>; }
+/** The router writes an app's home as "/partner"; the service worker covers "/partner/" only, so without the slash the home page would lose offline opening and alerts. */
+function HomeSlash() { const l = useLocation(); useEffect(() => { const b = import.meta.env.BASE_URL; if (`${window.location.pathname}/` === b) window.history.replaceState(window.history.state, '', b + window.location.search + window.location.hash); }, [l]); return null; }
+export function AppRouter({ children }: { children: ReactNode }) { return <BrowserRouter basename={import.meta.env.BASE_URL.replace(/\/$/, '') || '/'}><HomeSlash />{children}</BrowserRouter>; }
 
 /** Applies RTL, platform brand colour, document title and light/dark theme. */
 export function useAppBoot(titleSuffix = '') {

@@ -6,6 +6,7 @@ import { HoursEditor, OffersManager, PartnerProfileForm } from '@shared/componen
 import { CategoriesManager, ProductsManager } from '@shared/components/menu';
 import { Columns, Rank, StatementView, type StatementData } from '@shared/components/Reports';
 import { PasswordCard, SessionsCard } from '@shared/components/Security';
+import { PushCard } from '@shared/push';
 import { QueryState, Stat, Tabs, useMoney, useToday } from '@shared/components/ui';
 import { fmtDate } from '@shared/utils';
 import { useMe, useSave } from '../ctx';
@@ -17,7 +18,8 @@ export function OwnerOffers() { return <><H t="العروض والكوبونات
 export function OwnerHours() { const { me } = useMe(); return <><H t="أوقات العمل" /><HoursEditor partner={me.partner} save={useSave()} /></>; }
 export function OwnerSettings() { const { me } = useMe(); return <><H t="بيانات النشاط" /><PartnerProfileForm partner={me.partner} save={useSave()} /></>; }
 export function OwnerSupport() { return <div style={{ maxWidth: 640 }}><H t="التواصل مع المدير" /><div className="card"><Chat path="/api/partner/support" me="restaurant" /></div></div>; }
-export function OwnerSecurity() { const u = useUser(); return <div className="col" style={{ maxWidth: 560 }}><H t="الحساب والأجهزة" /><div className="card"><b>{u?.name}</b><div className="muted small" dir="ltr">{[u?.phone, u?.email].filter(Boolean).join(' • ')}</div></div><PasswordCard /><SessionsCard /></div>; }
+const PUSH = 'فعّلها ليصلك الطلب الجديد والتطبيق مغلق أو الشاشة مطفأة.';
+export function OwnerSecurity() { const u = useUser(); return <div className="col" style={{ maxWidth: 560 }}><H t="الحساب والأجهزة" /><div className="card"><b>{u?.name}</b><div className="muted small" dir="ltr">{[u?.phone, u?.email].filter(Boolean).join(' • ')}</div></div><PushCard text={PUSH} /><PasswordCard /><SessionsCard /></div>; }
 export function OwnerFinance() {
   const q = useQuery<{ statement: StatementData; payouts: { id: string; amount: number; note: string; at: number }[] }>('/api/partner/statement', { on: ['order.'] }); const money = useMoney();
   return <><H t="الأرباح والمستحقات" /><QueryState q={q} />{q.data && <><StatementView s={q.data.statement} />{q.data.payouts.length > 0 && <><div className="section-title"><h2>التسويات</h2></div><div className="tbl-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody>{q.data.payouts.map((p) => <tr key={p.id}><td>{fmtDate(p.at)}</td><td>{money(p.amount)}</td><td>{p.note}</td></tr>)}</tbody></table></div></>}</>}</>;

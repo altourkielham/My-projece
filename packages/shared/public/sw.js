@@ -30,3 +30,17 @@ self.addEventListener('fetch', (e) => {
   if (e.request.mode === 'navigate') return e.respondWith(page(e));
   e.respondWith(file(e, u.pathname.startsWith('/uploads/') || /\.(jpe?g|webp|png)$/.test(u.pathname) ? PICS : V));
 });
+/* Alerts from the server, also while the app is closed. Something is always shown: browsers cancel the permission of apps that stay silent. */
+const mine = (href) => { const p = new URL(href).pathname; return p.startsWith(SCOPE) && !(SCOPE === '/' && /^\/(admin|partner|driver)(\/|$)/.test(p)); };
+const pages = async () => (await self.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((c) => mine(c.url));
+self.addEventListener('push', (e) => {
+  let d = {}; try { d = e.data.json(); } catch { /* shown without details */ }
+  e.waitUntil(pages().then((ps) => {
+    const seen = d.tag !== 'test' && ps.some((c) => c.visibilityState === 'visible'); // the open page rings by itself
+    return self.registration.showNotification(d.title || 'لديك تحديث جديد', { body: d.body || '', tag: d.tag || 'buraq', renotify: !seen, requireInteraction: !!d.urgent && !seen, silent: seen, ...(seen ? {} : { vibrate: d.urgent ? [400, 150, 400, 150, 800] : [200, 100, 200] }), icon: `${SCOPE}icon-192.png`, badge: `${SCOPE}badge-96.png`, dir: 'rtl', lang: 'ar', data: { url: d.url || '/' } });
+  }));
+});
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close(); const url = String(e.notification.data?.url || '/'); const path = url.startsWith('/') && !url.startsWith('//') ? url : '/';
+  e.waitUntil(pages().then((ps) => { const c = ps.find((x) => x.focused) || ps[0]; if (!c) return self.clients.openWindow(new URL(path.slice(1), self.registration.scope).href); c.postMessage({ kind: 'open', url: path }); return c.focus(); }));
+});

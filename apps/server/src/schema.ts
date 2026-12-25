@@ -208,6 +208,10 @@ CREATE TABLE IF NOT EXISTS config_versions (id INTEGER PRIMARY KEY AUTOINCREMENT
 CREATE INDEX IF NOT EXISTS idx_cfg_state ON config_versions(state, id);
 CREATE TABLE IF NOT EXISTS preview_tokens (token_hash TEXT PRIMARY KEY, expires_at INTEGER NOT NULL);
 
+CREATE TABLE IF NOT EXISTS secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL, ok_at INTEGER, fails INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs(user_id);
+CREATE INDEX IF NOT EXISTS idx_push_session ON push_subs(session_id);
 CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, user_id TEXT, role TEXT, partner_id TEXT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, read_by TEXT NOT NULL DEFAULT '[]', topic TEXT);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, at);
 CREATE TABLE IF NOT EXISTS complaints (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, partner_id TEXT, order_number TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reply TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);

@@ -16,6 +16,7 @@ import { registerPartner } from './routes/partner.ts';
 import { registerAdmin } from './routes/admin.ts';
 import { registerAdminOps } from './routes/adminOps.ts';
 import { registerDriver } from './routes/driver.ts';
+import { registerPush } from './routes/push.ts';
 
 declare module 'fastify' { interface FastifyRequest { user: AuthUser | null } }
 
@@ -49,7 +50,7 @@ export async function buildApp() {
   });
   await hostApps(app);
 
-  registerAuth(app); registerPublic(app); registerCustomer(app); registerPartner(app); registerAdmin(app); registerAdminOps(app); registerDriver(app);
+  registerAuth(app); registerPublic(app); registerCustomer(app); registerPartner(app); registerAdmin(app); registerAdminOps(app); registerDriver(app); registerPush(app);
   return app;
 }
 
@@ -66,6 +67,7 @@ async function hostApps(app: any) {
   app.setNotFoundHandler((req: FastifyRequest, reply: FastifyReply) => {
     const path = req.url.split('?')[0]; const page = req.method === 'GET' && !/^\/(api|uploads|ws)(\/|$)/.test(path) && !/\.[a-z0-9]{2,12}$/i.test(path) ? pages.find(([p]) => `${path}/`.startsWith(p)) : undefined;
     if (!page) return reply.status(404).send({ ok: false, code: 'NOT_FOUND', message: 'غير موجود' });
+    if (`${path}/` === page[0]) return reply.redirect(page[0] + req.url.slice(path.length), 302); // "/partner" is outside the app's own scope
     return reply.header('cache-control', 'no-cache').type('text/html; charset=utf-8').send(page[1]());
   });
 }

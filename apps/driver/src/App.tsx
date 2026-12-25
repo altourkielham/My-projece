@@ -5,12 +5,13 @@ import { api, logout, useConfig, useQuery, useText, useUser } from '@shared/clie
 import { ConnectionBar, Empty, ErrorBoundary, Logo, QueryState, Stat, StatusBadge, ToastProvider, Toggle, useAction, useMoney } from '@shared/components/ui';
 import { PasswordCard, SessionsCard } from '@shared/components/Security';
 import Login from '@shared/Login';
+import { PushCard, usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
 import type { Driver, Order } from '@shared/types';
 import { fmtDate, mapsUrl, playAlert, timeAgo, unlockAudio } from '@shared/utils';
 
 interface OfferRow { id: string; number: string; partnerName: string; partnerAddress: string; address: string; zone: string; total: number; deliveryFee: number; items: number; readyAt: number }
-const ON = ['delivery.', 'order.', 'driver.'];
+const ON = ['delivery.', 'order.', 'driver.']; const PUSH = 'فعّلها ليصلك الطلب الجاهز والتطبيق مغلق أو الشاشة مطفأة.';
 const Guard = () => (useUser()?.role === 'driver' ? <Outlet /> : <Navigate to="/login" replace />);
 
 /** Sends the location only while on duty; stops as soon as the driver goes off duty or closes the app. */
@@ -54,6 +55,7 @@ function Work() {
   if (!d) return me.error?.code === 'DRIVER_NOT_APPROVED' ? <Empty icon={<Clock size={36} />} text={me.error.message} /> : <QueryState q={me} />;
   return <div className="col">
     <div className={`card row between duty ${d.online ? 'on' : ''}`}><div><b style={{ fontSize: '1.1rem' }}>{d.online ? 'أنت متاح للتوصيل' : 'أنت خارج الدوام'}</b><div className="small muted">{!d.online ? 'لا يُسجَّل موقعك خارج الدوام' : loc === 'ok' ? 'يُشارك موقعك مع الإدارة أثناء الدوام' : loc === 'denied' ? 'اسمح بالوصول إلى الموقع ليراك المدير' : 'ننتظر تحديد الموقع…'}</div></div><Toggle on={d.online} label="متاح" onChange={(v) => run(async () => { await api('POST', '/api/driver/online', { online: v }); all(); })} /></div>
+    <PushCard prompt text={PUSH} />
     {active.map((o) => <Delivery key={o.id} o={o} refresh={all} />)}
     {d.online && !active.length && <><h3>طلبات جاهزة للتوصيل</h3>{offers.map((o) => <div key={o.id} className="card" data-offer={o.number}><div className="row between"><b>{o.number}</b><span className="muted small">{timeAgo(o.readyAt)}</span></div><div className="row" style={{ marginTop: 6 }}><MapPin size={16} color="var(--brand)" /><span>{o.partnerName}<span className="muted small"> {o.partnerAddress}</span></span></div><div className="row"><Navigation size={16} color="var(--ok)" /><span>{o.address}{o.zone && ` (${o.zone})`}</span></div><div className="row between" style={{ marginTop: 8 }}><span className="small">{o.items} صنف • أجرة التوصيل {money(o.deliveryFee)}</span><b className="price">{money(o.total)}</b></div><button className="btn ok block" style={{ marginTop: 10 }} disabled={busy} onClick={() => run(async () => { try { await api('POST', `/api/driver/offers/${o.id}/accept`); } finally { all(); } }, 'الطلب لك')}>قبول التوصيل</button></div>)}{off.data && !offers.length && <Empty icon={<Bike size={36} />} text={me.data?.dispatchMode === 'manual' ? 'بانتظار أن يسند إليك المدير طلباً' : 'لا توجد طلبات جاهزة الآن. سيصلك تنبيه.'} />}</>}
   </div>;
@@ -62,9 +64,9 @@ function History() {
   const money = useMoney(); const me = useQuery<{ driver: Driver }>('/api/driver/me', { on: ON }); const q = useQuery<{ deliveries: Order[] }>('/api/driver/deliveries?active=0', { on: ON });
   return <><h2 style={{ marginBottom: 12 }}>سجل التوصيل</h2>{me.data && <div className="grid g2"><Stat icon={<Check size={22} />} label="توصيلات مكتملة" value={me.data.driver.completed} /><Stat icon={<Clock size={22} />} label="ملغاة" value={me.data.driver.cancelled} /></div>}<div style={{ height: 12 }} /><QueryState q={q} />{q.data && (q.data.deliveries.length ? <div className="col">{q.data.deliveries.map((o) => <div key={o.id} className="card flat"><div className="row between"><b>{o.number}</b><StatusBadge s={o.status} /></div><div className="muted small">{o.partnerName} ← {o.address}</div><div className="row between small"><span>{fmtDate(o.deliveredAt ?? o.updatedAt)}</span><b>{money(o.total)}</b></div></div>)}</div> : <Empty text="لا توجد توصيلات سابقة" />)}</>;
 }
-function Account() { const u = useUser(); const nav = useNavigate(); const { run } = useAction(); return <div className="col" style={{ maxWidth: 560, margin: 'auto' }}><h2>حسابي</h2><div className="card"><b>{u?.name}</b><div className="muted small" dir="ltr">{u?.phone}</div></div><PasswordCard /><SessionsCard /><button className="btn danger" onClick={() => run(async () => { await api('POST', '/api/driver/online', { online: false }, { timeout: 6000 }).catch(() => { /* no internet: still sign out here */ }); await logout(); nav('/login'); })}><LogOut size={18} />إنهاء الدوام والخروج</button></div>; }
+function Account() { const u = useUser(); const nav = useNavigate(); const { run } = useAction(); return <div className="col" style={{ maxWidth: 560, margin: 'auto' }}><h2>حسابي</h2><div className="card"><b>{u?.name}</b><div className="muted small" dir="ltr">{u?.phone}</div></div><PushCard text={PUSH} /><PasswordCard /><SessionsCard /><button className="btn danger" onClick={() => run(async () => { await api('POST', '/api/driver/online', { online: false }, { timeout: 6000 }).catch(() => { /* no internet: still sign out here */ }); await logout(); nav('/login'); })}><LogOut size={18} />إنهاء الدوام والخروج</button></div>; }
 
 export default function App() {
-  const t = useAppBoot(' للسائقين');
+  const t = useAppBoot(' للسائقين'); usePush();
   return <ErrorBoundary><ToastProvider><ConnectionBar /><Routes><Route path="login" element={<Login app="driver" subtitle="دخول السائقين" />} /><Route element={<Guard />}><Route element={<Layout theme={t} />}><Route index element={<Work />} /><Route path="history" element={<History />} /><Route path="account" element={<Account />} /></Route></Route><Route path="*" element={<Navigate to="/" replace />} /></Routes></ToastProvider></ErrorBoundary>;
 }

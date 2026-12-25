@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { logout, useConfig, useLive, useQuery, useText, useUser } from '@shared/client';
 import { Logo } from '@shared/components/ui';
-import { playAlert, unlockAudio } from '@shared/utils';
+import { notify, phoneApp, playAlert, unlockAudio } from '@shared/utils';
 import { useCan } from '../perms';
 
 export default function AdminLayout({ theme }: { theme: { theme: string; toggle: () => void } }) {
@@ -11,7 +11,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
   const oq = useQuery<{ total: number }>(can('orders') ? '/api/admin/orders?status=pending_admin&limit=1' : null, { on: ['order.', 'admin.order'] }); const cq = useQuery<{ complaints: { status: string }[] }>(can('customers') ? '/api/admin/complaints' : null, { on: ['complaint.'] }); const dq = useQuery<{ total: number }>(can('drivers') ? '/api/admin/drivers?state=pending&limit=1' : null, { on: ['driver.'] });
   const pending = oq.data?.total ?? 0; const open2 = cq.data?.complaints.filter((c) => c.status === 'open').length ?? 0;
   useEffect(() => { const h = () => unlockAudio(); window.addEventListener('pointerdown', h, { once: true }); return () => window.removeEventListener('pointerdown', h); }, []);
-  useLive((e) => { if (e.type === 'order.created' || e.type === 'admin.order_pending') playAlert(1); });
+  useLive((e) => { if (e.type === 'order.created' || e.type === 'admin.order_pending') { playAlert(1); if (phoneApp) notify('طلب جديد', e.type === 'order.created' ? 'وصل طلب جديد إلى المنصة' : 'طلب بانتظار موافقتك'); } });
   const L = (k: string, to: string, icon: React.ReactNode, label: string, badge = 0) => ((!k || can(...k.split(' '))) ? <NavLink to={to} end={to === '/'} onClick={() => setOpen(false)} className={({ isActive }) => (isActive ? 'active' : '')}>{icon}<span>{label}</span>{badge > 0 && <span className="badge">{badge}</span>}</NavLink> : null);
   return (
     <div className="panel">

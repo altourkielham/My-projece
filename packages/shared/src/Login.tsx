@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { api, currentUser, markMerged, setSession, token, useConfig } from './client';
 import type { User } from './types';
 import { Field, Logo, useAction, useToast } from './components/ui';
+import { phoneApp } from './utils';
 
 type Mode = 'login' | 'register' | 'otp' | 'forgot' | 'reset' | 'apply';
 interface Session { token: string; user: User; notice?: string }
@@ -55,7 +56,7 @@ export default function Login({ app, subtitle }: LoginProps) {
         {mode === 'login' && s.auth.email && app !== 'driver' && <button type="button" className="link-btn" onClick={() => go('forgot')}>نسيت كلمة المرور؟</button>}
         {mode === 'login' && app === 'driver' && <button type="button" className="btn ghost block" style={{ marginTop: 8 }} onClick={() => go('apply')}>انضم كسائق</button>}
         {['forgot', 'reset', 'apply'].includes(mode) && <button type="button" className="link-btn" onClick={() => go('login')}>العودة للدخول</button>}
-        {customer && s.auth.google && <GoogleButton clientId={s.auth.google} onToken={(idToken) => run(async () => enter(await api<Session>('POST', '/api/auth/google', { idToken, guestToken: guestToken() })))} />}
+        {customer && s.auth.google && !phoneApp && <GoogleButton clientId={s.auth.google} onToken={(idToken) => run(async () => enter(await api<Session>('POST', '/api/auth/google', { idToken, guestToken: guestToken() })))} />}
         {customer && !currentUser() && <button type="button" className="btn line block" style={{ marginTop: 8 }} disabled={busy} onClick={() => run(async () => enter(await api<Session>('POST', '/api/auth/guest')))}>المتابعة كضيف</button>}
         {customer && <button type="button" className="link-btn" onClick={() => nav('/')}>تصفّح دون تسجيل</button>}
       </form>

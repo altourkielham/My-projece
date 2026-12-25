@@ -8,6 +8,7 @@
 - [x] مراجعة مستقلة للتطبيقات: 28 ملاحظة، أُصلحت
 - [x] مجلد `BURAQ_FINAL_REPORT`
 - [x] النشر على خادم (`deploy/`, `Dockerfile`, `docker-compose.yml`) ورموز تيليغرام والرسائل
+- [x] تطبيقات أندرويد للتجربة (`android/`, `apk/`) والرسائل من SMSGate (`npm run keys`, `npm run sms:test`)
 - [x] التنبيه والتطبيق مغلق (`apps/server/src/lib/push.ts`، `packages/shared/src/push.tsx`، `e2e/push.cjs`)
 
 التالي يحتاج قرار المالك أو شيئاً من الخارج: انظر `BURAQ_FINAL_REPORT/REMAINING.md`.

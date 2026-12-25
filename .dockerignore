@@ -10,3 +10,5 @@ docs
 BURAQ_FINAL_REPORT
 *.md
 .env
+android
+apk

@@ -1,0 +1,22 @@
+// Four thin Android apps around the same web apps the server hosts, so an update on the server reaches every phone without a new APK.
+// Trial build:   gradle assembleRelease                          (asks for the server's address on first start)
+// Fixed address: gradle assembleRelease -Pserver=https://example.com
+plugins { id 'com.android.application' }
+def server = (project.findProperty('server') ?: '').toString()
+android {
+    namespace 'app.buraq'
+    compileSdk 35
+    defaultConfig { minSdk 24; targetSdk 35; versionCode 1; versionName '0.3.0'; buildConfigField 'String', 'SERVER', "\"${server}\"" }
+    buildFeatures { buildConfig true }
+    flavorDimensions = ['app']
+    productFlavors {
+        customer { applicationId 'app.buraq.customer'; resValue 'string', 'app_name', 'براق'; buildConfigField 'String', 'PATH', '"/"'; buildConfigField 'String', 'WORKING', '""' }
+        partner { applicationId 'app.buraq.partner'; resValue 'string', 'app_name', 'براق للشركاء'; buildConfigField 'String', 'PATH', '"/partner/"'; buildConfigField 'String', 'WORKING', '"يستقبل الطلبات. لا تغلقه أثناء الدوام"' }
+        driver { applicationId 'app.buraq.driver'; resValue 'string', 'app_name', 'براق للسائقين'; buildConfigField 'String', 'PATH', '"/driver/"'; buildConfigField 'String', 'WORKING', '"يستقبل طلبات التوصيل. لا تغلقه أثناء الدوام"' }
+        admin { applicationId 'app.buraq.admin'; resValue 'string', 'app_name', 'مدير براق'; buildConfigField 'String', 'PATH', '"/admin/"'; buildConfigField 'String', 'WORKING', '""' }
+    }
+    // Signed with this computer's own debug key. A store release needs a private key that is never put in the repository.
+    buildTypes { release { signingConfig signingConfigs.debug; minifyEnabled false } }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    lint { checkReleaseBuilds false }
+}

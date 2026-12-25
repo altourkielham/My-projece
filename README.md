@@ -29,5 +29,6 @@ npm run demo     # ثم افتح http://localhost:4000
 | `npm run backup:restore -- <ملف>` | استعادة نسخة احتياطية |
 
 للنشر على خادم Ubuntu مع HTTPS: `sudo bash deploy/buraq.sh install`، والشرح في [DEPLOY.md](BURAQ_FINAL_REPORT/DEPLOY.md).
+للتجربة على هاتف أندرويد والرسائل من شريحتك: [PHONE.md](BURAQ_FINAL_REPORT/PHONE.md).
 
 اختبارات المتصفح والشبكة والضغط في `e2e/`. البنية في [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)، ونتائج الاختبارات في [BURAQ_FINAL_REPORT](BURAQ_FINAL_REPORT/SUMMARY.md).

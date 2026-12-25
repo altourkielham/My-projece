@@ -1,6 +1,7 @@
 /** Server connection shared by the four apps: requests, session, live updates, cached queries. */
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { AppConfig, LiveEvent, User } from './types';
+import { phoneApp } from './utils';
 
 const BASE = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/$/, '') ?? '';
 let APP = 'customer';
@@ -77,7 +78,9 @@ export async function trackUpload<T>(work: () => Promise<T>): Promise<T> { uploa
 export async function uploadImage(dataUrl: string): Promise<string> { if (!dataUrl.startsWith('data:')) return dataUrl; return (await api<{ url: string }>('POST', '/api/uploads', { dataUrl }, { timeout: 90_000 })).url; }
 /** Server uploads, bundled pictures and absolute links all resolve here. */
 export const img = (src: string) => (!src || /^(data:|blob:|https?:)/.test(src) ? src : src.startsWith('/uploads/') ? BASE + src : import.meta.env.BASE_URL + src.replace(/^\.?\//, ''));
-export async function download(path: string, name: string) { const r = await fetch(BASE + path, { headers: { authorization: `Bearer ${token()}` } }); if (!r.ok) throw new ApiError(r.status, 'EXPORT', 'تعذّر التصدير'); const a = document.createElement('a'); a.href = URL.createObjectURL(await r.blob()); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
+export async function download(path: string, name: string) { const r = await fetch(BASE + path, { headers: { authorization: `Bearer ${token()}` } }); if (!r.ok) throw new ApiError(r.status, 'EXPORT', 'تعذّر التصدير'); const blob = await r.blob();
+  if (phoneApp) { const url = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); }); return phoneApp.save(name, blob.type || 'application/octet-stream', url.slice(url.indexOf(',') + 1)); } // web views ignore download links
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
 
 // ---------- live updates ----------
 const handlers = new Set<(e: LiveEvent) => void>();

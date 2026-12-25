@@ -5,8 +5,8 @@ PASS محادثة الدعم لحظية بالاتجاهين
 PASS إشعار عام يصل للزبون
 PASS تعليق زبون: يخرج فوراً ثم إعادة تفعيله — ACCOUNT_SUSPENDED
 PASS أدوار المديرين الجاهزة: كل قائمة تطابق صلاحياتها — مراقبة فقط، متاجر فقط
-PASS تصدير Excel للطلبات والسجل والإحصائيات — buraq-orders.xlsx 8KB، buraq-audit.xlsx 26KB، buraq-stats.xlsx 10KB
-PASS البحث في السجل بالمستخدم والنتيجة — ok:296 denied:7 error:0
+PASS تصدير Excel للطلبات والسجل والإحصائيات — buraq-orders.xlsx 8KB، buraq-audit.xlsx 20KB، buraq-stats.xlsx 9KB
+PASS البحث في السجل بالمستخدم والنتيجة — ok:193 denied:7 error:0
 PASS المتجر: صور وتعديل وملاحظة لصاحب الصيدلية
 
 control-people: 10/10

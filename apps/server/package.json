@@ -10,7 +10,8 @@
     "seed:test": "tsx scripts/seed-test.ts",
     "admin:create": "tsx --env-file-if-exists=../../.env scripts/create-admin.ts",
     "test:env": "tsx scripts/test-env.ts",
-    "backup:restore": "tsx --env-file-if-exists=../../.env scripts/restore-backup.ts"
+    "backup:restore": "tsx --env-file-if-exists=../../.env scripts/restore-backup.ts",
+    "sms:test": "tsx --env-file-if-exists=../../.env scripts/sms-test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

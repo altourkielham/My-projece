@@ -98,26 +98,38 @@ async function deliver(kind: 'sms' | 'email', url: string, to: string, payload: 
   if (config.devOutbox) { run('INSERT INTO dev_outbox (kind, to_addr, body, created_at) VALUES (?,?,?,?)', kind, to, [payload.subject, payload.text].filter(Boolean).join('\n'), now()); return; }
   throw new HttpError(501, kind === 'sms' ? 'SMS_NOT_CONFIGURED' : 'EMAIL_NOT_CONFIGURED', kind === 'sms' ? 'خدمة الرسائل القصيرة غير مفعّلة بعد' : 'خدمة البريد غير مفعّلة بعد');
 }
+const FAILED = 'تعذّر إرسال الرسالة، حاول لاحقاً';
+const smsgateAuth = () => ({ authorization: `Basic ${Buffer.from(`${config.smsgateUser}:${config.smsgatePass}`).toString('base64')}` });
+/** Hands the message to the SMSGate phone and returns its id. A code is worthless after five minutes, so it expires instead of arriving late. */
+export async function smsgate(phone: string, text: string): Promise<string> {
+  const r = await fetch(config.smsgateUrl, { method: 'POST', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json', ...smsgateAuth() }, body: JSON.stringify({ textMessage: { text }, phoneNumbers: [phone], ttl: 300, priority: 100 }) }).catch(() => null);
+  if (!r?.ok) { console.error('[smsgate]', r ? `HTTP ${r.status}` : 'unreachable'); throw Object.assign(new HttpError(502, 'MESSAGE_FAILED', FAILED), { providerStatus: r?.status ?? 0 }); }
+  return String(((await r.json().catch(() => ({}))) as any).id ?? '');
+}
+/** Pending | Processed | Sent | Delivered | Failed, as the phone reports it. */
+export const smsgateState = async (id: string): Promise<{ state: string; error?: string }> => { const j: any = await fetch(`${config.smsgateUrl}/${encodeURIComponent(id)}`, { headers: smsgateAuth(), signal: AbortSignal.timeout(10_000) }).then((r) => r.json()).catch(() => ({})); return { state: j.state ?? '', error: j.recipients?.[0]?.error ?? undefined }; };
 /** Providers with a plain web address: {to} = 9639…, {local} = 09…, {text} = the message. Anything else goes through the JSON webhook. */
 async function sendSms(phone: string, text: string) {
+  if (config.smsgateUser) return void (await smsgate(phone, text));
   if (!/\{(to|local)\}/.test(config.smsWebhook)) return deliver('sms', config.smsWebhook, phone, { text });
   const v: Record<string, string> = { to: phone.replace('+', ''), local: phone.replace(/^\+963/, '0'), text }; const url = config.smsWebhook.replace(/\{(to|local|text)\}/g, (_, k) => encodeURIComponent(v[k]));
-  const r = await fetch(url, { signal: AbortSignal.timeout(10_000) }).catch(() => null); if (!r?.ok) throw new HttpError(502, 'MESSAGE_FAILED', 'تعذّر إرسال الرسالة، حاول لاحقاً');
+  const r = await fetch(url, { signal: AbortSignal.timeout(10_000) }).catch(() => null); if (!r?.ok) throw new HttpError(502, 'MESSAGE_FAILED', FAILED);
 }
 /** true when Telegram accepted the code for this number. */
 async function sendTelegram(phone: string, code: string) {
   const r: any = await fetch(`${config.telegramUrl}/sendVerificationMessage`, { method: 'POST', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json', authorization: `Bearer ${config.telegramToken}` }, body: JSON.stringify({ phone_number: phone, code, ttl: 300 }) }).then((x) => x.json()).catch(() => null);
   if (!r?.ok) console.error('[telegram gateway]', r?.error ?? 'unreachable'); return r?.ok === true;
 }
+const hasSms = () => !!(config.smsgateUser || config.smsWebhook);
 export type Channel = 'telegram' | 'sms' | 'dev-outbox';
 export const messenger = {
   /** Telegram first when it is set up; a number without Telegram gets an SMS if there is an SMS gateway. */
   async sendCode(phone: string, code: string): Promise<Channel> {
-    if (config.telegramToken) { if (await sendTelegram(phone, code)) return 'telegram'; if (!config.smsWebhook) throw new HttpError(502, 'MESSAGE_FAILED', 'تعذّر إرسال الرمز إلى تيليغرام. تأكد أن رقمك مسجّل فيه، أو ادخل بالبريد وكلمة المرور'); }
-    await sendSms(phone, `رمز براق: ${code}`); return config.smsWebhook ? 'sms' : 'dev-outbox';
+    if (config.telegramToken) { if (await sendTelegram(phone, code)) return 'telegram'; if (!hasSms()) throw new HttpError(502, 'MESSAGE_FAILED', 'تعذّر إرسال الرمز إلى تيليغرام. تأكد أن رقمك مسجّل فيه، أو ادخل بالبريد وكلمة المرور'); }
+    await sendSms(phone, `رمز براق: ${code}`); return hasSms() ? 'sms' : 'dev-outbox';
   },
   sendEmail: (email: string, subject: string, text: string) => deliver('email', config.emailWebhook, email, { subject, text }),
-  available: () => ({ sms: !!config.telegramToken || !!config.smsWebhook || config.devOutbox, email: !!config.emailWebhook || config.devOutbox, test: config.devOutbox, google: config.googleClientId }),
+  available: () => ({ sms: !!config.telegramToken || hasSms() || config.devOutbox, email: !!config.emailWebhook || config.devOutbox, test: config.devOutbox, google: config.googleClientId }),
 };
 
 // ---------- OTP ----------

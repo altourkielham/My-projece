@@ -20,7 +20,9 @@
     "admin:create": "npm run admin:create -w @mrp/server --",
     "demo": "node scripts/check-node.mjs && npm run test:env -w @mrp/server --",
     "setup": "node scripts/check-node.mjs && npm install && npm run build",
-    "backup:restore": "npm run backup:restore -w @mrp/server --"
+    "backup:restore": "npm run backup:restore -w @mrp/server --",
+    "keys": "node scripts/keys.mjs",
+    "sms:test": "npm run sms:test -w @mrp/server --"
   },
   "dependencies": {
     "lucide-react": "0.469.0",

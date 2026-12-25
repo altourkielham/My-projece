@@ -21,6 +21,8 @@ export const config = {
   smsWebhook: process.env.SMS_WEBHOOK_URL || '', emailWebhook: process.env.EMAIL_WEBHOOK_URL || '', webhookToken: process.env.MESSAGE_WEBHOOK_TOKEN || '',
   /** Login codes through Telegram's official Gateway (needs only an access token). */
   telegramToken: process.env.TELEGRAM_GATEWAY_TOKEN || '', telegramUrl: process.env.BURAQ_TELEGRAM_TEST_ORIGIN || 'https://gatewayapi.telegram.org',
+  /** SMSGate (sms-gate.app): an Android phone with a SIM card sends the messages. URL only for its local or private server. */
+  smsgateUser: process.env.SMSGATE_USERNAME || '', smsgatePass: process.env.SMSGATE_PASSWORD || '', smsgateUrl: (process.env.SMSGATE_URL || 'https://api.sms-gate.app/3rdparty/v1/message').replace(/\/$/, ''),
   /** Contact the push services may use if something is wrong with this server (mailto: or https:). */
   pushContact: process.env.PUSH_CONTACT || 'mailto:admin@example.com',
   /** Test-only: a local stand-in for the push services. NEVER set in production. */

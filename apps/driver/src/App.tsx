@@ -5,10 +5,10 @@ import { api, logout, useConfig, useQuery, useText, useUser } from '@shared/clie
 import { ConnectionBar, Empty, ErrorBoundary, Logo, QueryState, Stat, StatusBadge, ToastProvider, Toggle, useAction, useMoney } from '@shared/components/ui';
 import { PasswordCard, SessionsCard } from '@shared/components/Security';
 import Login from '@shared/Login';
-import { PushCard, usePush } from '@shared/push';
+import { PushCard, pushOn, usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
 import type { Driver, Order } from '@shared/types';
-import { fmtDate, mapsUrl, playAlert, timeAgo, unlockAudio } from '@shared/utils';
+import { fmtDate, mapsUrl, notify, playAlert, timeAgo, unlockAudio } from '@shared/utils';
 
 interface OfferRow { id: string; number: string; partnerName: string; partnerAddress: string; address: string; zone: string; total: number; deliveryFee: number; items: number; readyAt: number }
 const ON = ['delivery.', 'order.', 'driver.']; const PUSH = 'فعّلها ليصلك الطلب الجاهز والتطبيق مغلق أو الشاشة مطفأة.';
@@ -50,11 +50,11 @@ function Work() {
   const money = useMoney(); const { run, busy } = useAction(); const me = useQuery<{ driver: Driver; dispatchMode: string }>('/api/driver/me', { on: ON }); const d = me.data?.driver;
   const off = useQuery<{ offers: OfferRow[] }>(d?.online ? '/api/driver/offers' : null, { on: ON, poll: 20_000 }); const act = useQuery<{ deliveries: Order[] }>('/api/driver/deliveries?active=1', { on: ON, poll: 30_000 }); const loc = useLocationSharing(!!d?.online);
   const offers = d?.online ? off.data?.offers ?? [] : []; const active = act.data?.deliveries ?? []; const seen = useRef(new Set<string>());
-  useEffect(() => { const fresh = [...offers, ...active].filter((o) => !seen.current.has(o.id)); fresh.forEach((o) => seen.current.add(o.id)); if (fresh.length) playAlert(3); }, [offers, active]); // eslint-disable-line
+  useEffect(() => { const fresh = [...offers, ...active].filter((o) => !seen.current.has(o.id)); fresh.forEach((o) => seen.current.add(o.id)); if (!fresh.length) return; playAlert(3); if (!pushOn()) notify('طلب توصيل', fresh.length > 1 ? `${fresh.length} طلبات` : fresh[0].number); }, [offers, active]); // eslint-disable-line
   const all = () => { me.refetch(); off.refetch(); act.refetch(); };
   if (!d) return me.error?.code === 'DRIVER_NOT_APPROVED' ? <Empty icon={<Clock size={36} />} text={me.error.message} /> : <QueryState q={me} />;
   return <div className="col">
-    <div className={`card row between duty ${d.online ? 'on' : ''}`}><div><b style={{ fontSize: '1.1rem' }}>{d.online ? 'أنت متاح للتوصيل' : 'أنت خارج الدوام'}</b><div className="small muted">{!d.online ? 'لا يُسجَّل موقعك خارج الدوام' : loc === 'ok' ? 'يُشارك موقعك مع الإدارة أثناء الدوام' : loc === 'denied' ? 'اسمح بالوصول إلى الموقع ليراك المدير' : 'ننتظر تحديد الموقع…'}</div></div><Toggle on={d.online} label="متاح" onChange={(v) => run(async () => { await api('POST', '/api/driver/online', { online: v }); all(); })} /></div>
+    <div className={`card row between duty ${d.online ? 'on' : ''}`}><div><b style={{ fontSize: '1.1rem' }}>{d.online ? 'أنت متاح للتوصيل' : 'أنت خارج الدوام'}</b><div className="small muted">{!d.online ? 'لا يُسجَّل موقعك خارج الدوام' : loc === 'ok' ? 'يُشارك موقعك مع الإدارة أثناء الدوام' : loc === 'denied' ? (isSecureContext ? 'اسمح بالوصول إلى الموقع ليراك المدير' : 'لا يُرسَل موقعك في نسخة التجربة، ويعمل على الخادم الحقيقي') : 'ننتظر تحديد الموقع…'}</div></div><Toggle on={d.online} label="متاح" onChange={(v) => run(async () => { await api('POST', '/api/driver/online', { online: v }); all(); })} /></div>
     <PushCard prompt text={PUSH} />
     {active.map((o) => <Delivery key={o.id} o={o} refresh={all} />)}
     {d.online && !active.length && <><h3>طلبات جاهزة للتوصيل</h3>{offers.map((o) => <div key={o.id} className="card" data-offer={o.number}><div className="row between"><b>{o.number}</b><span className="muted small">{timeAgo(o.readyAt)}</span></div><div className="row" style={{ marginTop: 6 }}><MapPin size={16} color="var(--brand)" /><span>{o.partnerName}<span className="muted small"> {o.partnerAddress}</span></span></div><div className="row"><Navigation size={16} color="var(--ok)" /><span>{o.address}{o.zone && ` (${o.zone})`}</span></div><div className="row between" style={{ marginTop: 8 }}><span className="small">{o.items} صنف • أجرة التوصيل {money(o.deliveryFee)}</span><b className="price">{money(o.total)}</b></div><button className="btn ok block" style={{ marginTop: 10 }} disabled={busy} onClick={() => run(async () => { try { await api('POST', `/api/driver/offers/${o.id}/accept`); } finally { all(); } }, 'الطلب لك')}>قبول التوصيل</button></div>)}{off.data && !offers.length && <Empty icon={<Bike size={36} />} text={me.data?.dispatchMode === 'manual' ? 'بانتظار أن يسند إليك المدير طلباً' : 'لا توجد طلبات جاهزة الآن. سيصلك تنبيه.'} />}</>}

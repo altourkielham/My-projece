@@ -4,6 +4,7 @@ import { useEffect, useState, useSyncExternalStore } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, onSession, storage, token } from './client';
 import { useAction } from './components/ui';
+import { notify, phoneApp } from './utils';
 
 export type PushState = 'loading' | 'on' | 'off' | 'denied' | 'ios' | 'insecure' | 'unsupported';
 let state: PushState = 'loading'; const ls = new Set<() => void>(); const set = (s: PushState) => { state = s; ls.forEach((l) => l()); };
@@ -51,10 +52,16 @@ const WHY: Partial<Record<PushState, string>> = {
 };
 /** `prompt`: shown on the work screen only until it is switched on. Without it: the settings card, always there. */
 export function PushCard({ text, prompt }: { text: string; prompt?: boolean }) {
-  const s = usePushState(); const { run, busy } = useAction(); const [later, setLater] = useState(() => { try { return sessionStorage.getItem('push-later') === '1'; } catch { return false; } });
+  if (phoneApp) return prompt ? null : <PhoneAlerts />; const s = usePushState(); const { run, busy } = useAction(); const [later, setLater] = useState(() => { try { return sessionStorage.getItem('push-later') === '1'; } catch { return false; } });
   if (s === 'loading' || (prompt && (s === 'on' || later))) return null; const hide = () => { try { sessionStorage.setItem('push-later', '1'); } catch { /* */ } setLater(true); };
   return <div className="card push-card" data-push={s}><div className="row" style={{ alignItems: 'flex-start' }}><span className={`push-ic ${s === 'on' ? 'on' : ''}`}>{s === 'on' ? <BellRing size={20} /> : <BellOff size={20} />}</span><div className="grow"><b>{s === 'on' ? 'التنبيهات مفعّلة على هذا الجهاز' : 'التنبيهات متوقفة على هذا الجهاز'}</b><div className="small muted">{s === 'on' ? 'تصلك والتطبيق مغلق أو الشاشة مطفأة، ما دمت مسجّل الدخول.' : WHY[s] ?? text}</div></div></div>
     {(s === 'off' || s === 'on' || prompt) && <div className="row wrap" style={{ marginTop: 10 }}>{s === 'off' && <button className="btn sm" disabled={busy} onClick={() => run(enable, 'فُعّلت التنبيهات')}>تفعيل التنبيهات</button>}{s === 'on' && <><button className="btn sm ghost" disabled={busy} onClick={() => run(() => api('POST', '/api/push/test'), 'أُرسل تنبيه تجريبي')}>جرّب التنبيه</button><button className="btn sm line" disabled={busy} onClick={() => run(disable, 'أُوقفت التنبيهات')}>إيقاف</button></>}{prompt && <button className="btn sm line" onClick={hide}>لاحقاً</button>}</div>}</div>;
+}
+/** In the Android app the phone itself raises the alert while the app stays open in the background. */
+function PhoneAlerts() {
+  const allowed = phoneApp!.alertsAllowed(), stays = phoneApp!.background();
+  return <div className="card push-card"><div className="row" style={{ alignItems: 'flex-start' }}><span className={`push-ic ${allowed ? 'on' : ''}`}>{allowed ? <BellRing size={20} /> : <BellOff size={20} />}</span><div className="grow"><b>{allowed ? 'تنبيهات الهاتف مسموحة' : 'تنبيهات الهاتف محظورة'}</b><div className="small muted">{!allowed ? 'افتح إعدادات الهاتف ← التطبيقات ← هذا التطبيق ← الإشعارات، واسمح بها.' : stays ? 'يصلك الطلب والشاشة مطفأة ما دام التطبيق يعمل في الخلفية. لا تمسحه من قائمة التطبيقات المفتوحة.' : 'تصلك الأخبار ما دام التطبيق مفتوحاً في الخلفية، وقد يوقفه الهاتف بعد مدة.'}</div></div></div>
+    {allowed && <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => phoneApp!.notify('تنبيه تجريبي', 'تنبيهات هذا الهاتف تعمل')}>جرّب التنبيه</button>}</div>;
 }
 /** True when the server already alerts this device, so the page need not raise a second notification. */
 export const pushOn = () => state === 'on';

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# براق على خادم Ubuntu. الاستعمال: bash deploy/buraq.sh install|keys|update|backup|restore|status|logs|admin
+# براق على خادم Ubuntu. الاستعمال: bash deploy/buraq.sh install|keys|sms-test|update|backup|restore|status|logs|admin
 set -euo pipefail
 cd "$(dirname "$0")/.."
 say() { printf '\n\033[1;33m%s\033[0m\n' "$*"; }
@@ -50,7 +50,7 @@ keys() {
     [ -n "$(get_env "$k")" ] && label="$label [موجود]"
     read -rp "$label: " v
     case "$v" in '') ;; -) set_env "$k" '' ;; *) set_env "$k" "$v" ;; esac
-  done 3<<< $'GOOGLE_CLIENT_ID|معرّف Google (Client ID)\nTELEGRAM_GATEWAY_TOKEN|رمز Telegram Gateway\nSMS_WEBHOOK_URL|عنوان بوابة الرسائل القصيرة\nMESSAGE_WEBHOOK_TOKEN|كلمة سر البوابة (إن وُجدت)'
+  done 3<<< $'GOOGLE_CLIENT_ID|معرّف Google (Client ID)\nSMSGATE_USERNAME|اسم المستخدم في SMSGate\nSMSGATE_PASSWORD|كلمة المرور في SMSGate\nTELEGRAM_GATEWAY_TOKEN|رمز Telegram Gateway\nSMS_WEBHOOK_URL|عنوان بوابة الرسائل القصيرة\nMESSAGE_WEBHOOK_TOKEN|كلمة سر البوابة (إن وُجدت)'
   docker compose up -d; wait_up; say "حُفظت، والخادم يعمل بها."
 }
 
@@ -75,6 +75,7 @@ case "$cmd" in
   install|keys|backup|update) "$cmd" ;;
   restore) restore "$@" ;;
   admin) need_docker; create_admin "$@"; docker compose up -d >/dev/null ;;
+  sms-test) need_docker; docker compose exec -T app node --import tsx scripts/sms-test.ts "$@" ;;
   status) need_docker; docker compose ps ;;
   logs) need_docker; docker compose logs --tail 100 -f ;;
   *) sed -n 2p "$0" ;;

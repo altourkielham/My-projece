@@ -5,6 +5,7 @@ import { AddressModal, useAddress } from '../components/Address';
 import { Logo } from '@shared/components/ui';
 import { Welcome } from '../components/Welcome';
 import { useConfig, useQuery, useUser } from '@shared/client';
+import { notify, phoneApp } from '@shared/utils';
 import { useCart } from '../cart';
 
 /** Quick lightning streak across the screen on every page change. */
@@ -25,7 +26,9 @@ export default function CustomerLayout({ theme }: { theme: { theme: string; togg
   const loc = useLocation();
   const address = useAddress();
   const [addrOpen, setAddrOpen] = useState(false);
-  const nq = useQuery<{ notifications: { read: boolean }[] }>(user ? '/api/me/notifications' : null, { on: ['order.', 'delivery.', 'public.notice', 'complaint.'] });
+  const nq = useQuery<{ notifications: { id: string; title: string; body: string; read: boolean }[] }>(user ? '/api/me/notifications' : null, { on: ['order.', 'delivery.', 'public.notice', 'complaint.'] });
+  const seen = useRef<Set<string> | null>(null); // the first list only tells what is already known
+  useEffect(() => { const l = nq.data?.notifications; if (!l) return; const fresh = seen.current ? l.filter((n) => !n.read && !seen.current!.has(n.id)) : []; seen.current = new Set(l.map((n) => n.id)); if (fresh[0] && phoneApp) notify(fresh[0].title, fresh[0].body); }, [nq.data]);
   const unread = user ? nq.data?.notifications.filter((n) => !n.read).length ?? 0 : 0;
   const cnt = cart.lines.reduce((s, l) => s + l.qty, 0);
   const item = (to: string, icon: React.ReactNode, label: string, end = false, badge = 0) => (

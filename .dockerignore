@@ -1,0 +1,12 @@
+.git
+**/node_modules
+**/dist
+apps/server/data
+apps/server/test
+test-output
+backups
+e2e
+docs
+BURAQ_FINAL_REPORT
+*.md
+.env

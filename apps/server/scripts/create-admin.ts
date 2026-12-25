@@ -5,7 +5,7 @@ import { isEmail, now, uid } from '../src/util.ts';
 const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : ''; };
 const email = arg('email').toLowerCase(), password = arg('password') || process.env.ADMIN_PASSWORD || '', name = arg('name') || 'المالك';
 if (!isEmail(email)) { console.error('--email مطلوب'); process.exit(1); }
-checkPasswordStrength(password); openDb();
+try { checkPasswordStrength(password); } catch (e) { console.error((e as Error).message); process.exit(1); } openDb();
 const ex = get<any>("SELECT * FROM users WHERE is_super = 1");
 if (ex && !process.argv.includes('--reset')) { console.error(`يوجد حساب مالك بالفعل (${ex.email}). أضف --reset لتغيير بريده وكلمة مروره.`); process.exit(1); }
 const h = await hashPassword(password);

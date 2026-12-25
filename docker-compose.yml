@@ -1,0 +1,38 @@
+# Production: the BURAQ server behind Caddy, which obtains and renews the HTTPS certificate by itself.
+# Do not start it by hand the first time; use: bash deploy/buraq.sh install
+name: buraq
+services:
+  app:
+    build: .
+    image: buraq-app
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 20s
+    env_file: .env
+    environment:
+      PORT: "4000"
+      HOST: 0.0.0.0
+      TRUST_PROXY: uniquelocal # the port below is open to this machine only; Caddy passes on the visitor's real address
+      BURAQ_DB: /data/buraq.db
+      BURAQ_UPLOADS: /data/uploads
+      BURAQ_BACKUPS: /data/backups
+      BURAQ_DEV_OUTBOX: "" # test helpers can never be on here
+      BURAQ_PUSH_TEST_ORIGIN: ""
+      BURAQ_TELEGRAM_TEST_ORIGIN: ""
+    ports: ["127.0.0.1:4000:4000"]
+    volumes: [data:/data]
+    logging: &logs { driver: json-file, options: { max-size: 10m, max-file: "3" } }
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on: { app: { condition: service_healthy } }
+    network_mode: host # ports 80 and 443; sees every visitor's own address, which the sign-in limits depend on
+    environment:
+      DOMAIN: ${DOMAIN:?اكتب DOMAIN في ملف .env}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy:/data
+    logging: *logs
+volumes:
+  data:
+  caddy:

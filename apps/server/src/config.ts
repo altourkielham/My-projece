@@ -19,6 +19,8 @@ export const config = {
   devOutbox: process.env.BURAQ_DEV_OUTBOX === '1',
   googleClientId: process.env.GOOGLE_CLIENT_ID || '',
   smsWebhook: process.env.SMS_WEBHOOK_URL || '', emailWebhook: process.env.EMAIL_WEBHOOK_URL || '', webhookToken: process.env.MESSAGE_WEBHOOK_TOKEN || '',
+  /** Login codes through Telegram's official Gateway (needs only an access token). */
+  telegramToken: process.env.TELEGRAM_GATEWAY_TOKEN || '', telegramUrl: process.env.BURAQ_TELEGRAM_TEST_ORIGIN || 'https://gatewayapi.telegram.org',
   /** Contact the push services may use if something is wrong with this server (mailto: or https:). */
   pushContact: process.env.PUSH_CONTACT || 'mailto:admin@example.com',
   /** Test-only: a local stand-in for the push services. NEVER set in production. */

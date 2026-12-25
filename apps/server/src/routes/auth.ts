@@ -69,7 +69,7 @@ export function registerAuth(app: FastifyInstance) {
   });
 
   // --- phone + OTP ---
-  app.post('/api/auth/otp/request', async (req) => { const b = z.object({ phone: z.string() }).parse(req.body); const r = await requestOtp(b.phone, req.ip); return { ok: true, ...r, delivery: config.devOutbox ? 'dev-outbox' : 'sms' }; });
+  app.post('/api/auth/otp/request', async (req) => { const b = z.object({ phone: z.string() }).parse(req.body); const r = await requestOtp(b.phone, req.ip); return { ok: true, ...r }; });
   app.post('/api/auth/otp/verify', async (req) => {
     const b = z.object({ phone: z.string(), code: z.string(), name: z.string().max(80).optional(), app: z.string().optional(), guestToken: z.string().optional() }).parse(req.body);
     const phone = verifyOtp(b.phone, b.code, req.ip); const appName = appOf(req, b); const g = guestOf(b.guestToken); const name = b.name?.trim() || ''; let moved = false;

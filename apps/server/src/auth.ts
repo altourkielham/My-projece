@@ -98,10 +98,26 @@ async function deliver(kind: 'sms' | 'email', url: string, to: string, payload: 
   if (config.devOutbox) { run('INSERT INTO dev_outbox (kind, to_addr, body, created_at) VALUES (?,?,?,?)', kind, to, [payload.subject, payload.text].filter(Boolean).join('\n'), now()); return; }
   throw new HttpError(501, kind === 'sms' ? 'SMS_NOT_CONFIGURED' : 'EMAIL_NOT_CONFIGURED', kind === 'sms' ? 'خدمة الرسائل القصيرة غير مفعّلة بعد' : 'خدمة البريد غير مفعّلة بعد');
 }
+/** Providers with a plain web address: {to} = 9639…, {local} = 09…, {text} = the message. Anything else goes through the JSON webhook. */
+async function sendSms(phone: string, text: string) {
+  if (!/\{(to|local)\}/.test(config.smsWebhook)) return deliver('sms', config.smsWebhook, phone, { text });
+  const v: Record<string, string> = { to: phone.replace('+', ''), local: phone.replace(/^\+963/, '0'), text }; const url = config.smsWebhook.replace(/\{(to|local|text)\}/g, (_, k) => encodeURIComponent(v[k]));
+  const r = await fetch(url, { signal: AbortSignal.timeout(10_000) }).catch(() => null); if (!r?.ok) throw new HttpError(502, 'MESSAGE_FAILED', 'تعذّر إرسال الرسالة، حاول لاحقاً');
+}
+/** true when Telegram accepted the code for this number. */
+async function sendTelegram(phone: string, code: string) {
+  const r: any = await fetch(`${config.telegramUrl}/sendVerificationMessage`, { method: 'POST', signal: AbortSignal.timeout(10_000), headers: { 'content-type': 'application/json', authorization: `Bearer ${config.telegramToken}` }, body: JSON.stringify({ phone_number: phone, code, ttl: 300 }) }).then((x) => x.json()).catch(() => null);
+  if (!r?.ok) console.error('[telegram gateway]', r?.error ?? 'unreachable'); return r?.ok === true;
+}
+export type Channel = 'telegram' | 'sms' | 'dev-outbox';
 export const messenger = {
-  sendSms: (phone: string, text: string) => deliver('sms', config.smsWebhook, phone, { text }),
+  /** Telegram first when it is set up; a number without Telegram gets an SMS if there is an SMS gateway. */
+  async sendCode(phone: string, code: string): Promise<Channel> {
+    if (config.telegramToken) { if (await sendTelegram(phone, code)) return 'telegram'; if (!config.smsWebhook) throw new HttpError(502, 'MESSAGE_FAILED', 'تعذّر إرسال الرمز إلى تيليغرام. تأكد أن رقمك مسجّل فيه، أو ادخل بالبريد وكلمة المرور'); }
+    await sendSms(phone, `رمز براق: ${code}`); return config.smsWebhook ? 'sms' : 'dev-outbox';
+  },
   sendEmail: (email: string, subject: string, text: string) => deliver('email', config.emailWebhook, email, { subject, text }),
-  available: () => ({ sms: !!config.smsWebhook || config.devOutbox, email: !!config.emailWebhook || config.devOutbox, test: config.devOutbox, google: config.googleClientId }),
+  available: () => ({ sms: !!config.telegramToken || !!config.smsWebhook || config.devOutbox, email: !!config.emailWebhook || config.devOutbox, test: config.devOutbox, google: config.googleClientId }),
 };
 
 // ---------- OTP ----------
@@ -112,8 +128,7 @@ export async function requestOtp(phoneRaw: string, ip: string) {
   if (count('phone = ? AND ip = ?', TEN, phone, ip) >= 5 || count('phone = ? AND ip = ?', DAY, phone, ip) >= 10 || count('phone = ?', TEN, phone) >= 8 || count('phone = ?', DAY, phone) >= 25) throw new HttpError(429, 'OTP_RATE', 'طلبت عدة رموز، انتظر قليلاً');
   const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
   run('INSERT INTO otp_codes (id, phone, code_hash, expires_at, created_at, ip) VALUES (?,?,?,?,?,?)', uid('otp'), phone, sha256(`${phone}:${code}`), now() + 5 * 60_000, now(), ip);
-  await messenger.sendSms(phone, `رمز براق: ${code}`);
-  return { phone, expiresInSec: 300 };
+  return { phone, expiresInSec: 300, delivery: await messenger.sendCode(phone, code) };
 }
 /** Any code still valid is accepted, and wrong guesses lock out only the address that made them: a stranger can neither read nor block the owner's code. */
 export function verifyOtp(phoneRaw: string, code: string, ip: string): string {

@@ -13,13 +13,13 @@ export async function testCode(to: string, re: RegExp) { try { const r = await a
 
 export default function Login({ app, subtitle }: LoginProps) {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const { settings: s } = useConfig(); const { run, busy } = useAction(); const customer = app === 'customer';
-  const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ id: '', pass: '', name: '', email: '', phone: '', code: '', totp: '', vehicle: '', token: '' }); const [sent, setSent] = useState(false); const [need2fa, setNeed2fa] = useState(false); const [test, setTest] = useState('');
+  const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ id: '', pass: '', name: '', email: '', phone: '', code: '', totp: '', vehicle: '', token: '' }); const [sent, setSent] = useState(false); const [need2fa, setNeed2fa] = useState(false); const [test, setTest] = useState(''); const [via, setVia] = useState('');
   const on = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const guestToken = () => (currentUser()?.isGuest ? token() : undefined);
   const enter = (r: Session) => { const g = currentUser(); if (g?.isGuest && g.id !== r.user.id) markMerged(g.id, r.user.id); setSession(r.token, r.user); if (r.notice) toast(r.notice); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = sp.get('next') || '/'; nav(/^\/(?![/\\])/.test(next) ? next : '/', { replace: true }); };
   const go = (m: Mode) => { setMode(m); setSent(false); setTest(''); setNeed2fa(false); };
 
-  const sendCode = async () => { const r = await api('POST', '/api/auth/otp/request', { phone: f.phone }); setSent(true); if (r.delivery === 'dev-outbox') setTest(await testCode(r.phone, /(\d{6})/)); };
+  const sendCode = async () => { const r = await api('POST', '/api/auth/otp/request', { phone: f.phone }); setSent(true); setVia(r.delivery); if (r.delivery === 'dev-outbox') setTest(await testCode(r.phone, /(\d{6})/)); };
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
     run(async () => {
@@ -47,6 +47,7 @@ export default function Login({ app, subtitle }: LoginProps) {
         {mode === 'forgot' && email}
         {mode === 'reset' && <><Field label="الرمز المرسل إلى بريدك"><input id="reset" className="input" dir="ltr" value={f.token} onChange={on('token')} required /></Field>{pass('كلمة المرور الجديدة')}</>}
         {mode === 'apply' && <><Field label="الاسم الكامل"><input id="name" className="input" value={f.name} onChange={on('name')} required /></Field>{phone}<Field label="المركبة"><input id="vehicle" className="input" value={f.vehicle} onChange={on('vehicle')} placeholder="دراجة نارية" /></Field>{pass()}{sent && <Field label="رمز التحقق المرسل إلى هاتفك"><input id="code" className="input" dir="ltr" inputMode="numeric" autoComplete="one-time-code" autoFocus value={f.code} onChange={on('code')} required /></Field>}</>}
+        {sent && via === 'telegram' && ['otp', 'apply'].includes(mode) && <div className="card flat small" style={{ marginBottom: 10 }}>أرسلنا الرمز إلى رقمك في <b>تيليغرام</b>. افتحه لتقرأ الرمز.</div>}
         {test && <div className="card flat small" style={{ marginBottom: 10, background: 'var(--surface2)' }}><b>بيئة اختبار — لم تُرسل رسالة حقيقية.</b><br />الرمز: <b dir="ltr" data-testcode>{test}</b></div>}
         <button className="btn block" type="submit" disabled={busy}>{busy ? 'لحظة…' : { login: 'دخول', register: 'إنشاء الحساب', otp: sent ? 'تأكيد الرمز' : 'أرسل الرمز', forgot: 'أرسل رمز الاستعادة', reset: 'حفظ كلمة المرور', apply: s.auth.sms && !sent ? 'أرسل رمز التحقق' : 'إرسال طلب الانضمام' }[mode]}</button>
         {sent && ['otp', 'apply'].includes(mode) && <button type="button" className="link-btn" disabled={busy} onClick={() => run(sendCode, 'أُرسل رمز جديد')}>لم يصلك الرمز؟ أرسله مجدداً</button>}

@@ -7,5 +7,6 @@
 - [x] مراجعة مستقلة للخادم: 15 ملاحظة، أُصلحت
 - [x] مراجعة مستقلة للتطبيقات: 28 ملاحظة، أُصلحت
 - [x] مجلد `BURAQ_FINAL_REPORT`
+- [x] التنبيه والتطبيق مغلق (`apps/server/src/lib/push.ts`، `packages/shared/src/push.tsx`، `e2e/push.cjs`)
 
 التالي يحتاج قرار المالك أو شيئاً من الخارج: انظر `BURAQ_FINAL_REPORT/REMAINING.md`.

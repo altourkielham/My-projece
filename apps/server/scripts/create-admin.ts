@@ -2,7 +2,7 @@
 import { closeDb, get, openDb, run } from '../src/db.ts';
 import { checkPasswordStrength, hashPassword } from '../src/auth.ts';
 import { isEmail, now, uid } from '../src/util.ts';
-const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : ''; };
+process.umask(0o077); const arg = (k: string) => { const i = process.argv.indexOf(`--${k}`); return i > 0 ? process.argv[i + 1] : ''; };
 const email = arg('email').toLowerCase(), password = arg('password') || process.env.ADMIN_PASSWORD || '', name = arg('name') || 'المالك';
 if (!isEmail(email)) { console.error('--email مطلوب'); process.exit(1); }
 try { checkPasswordStrength(password, { staff: true, not: [email] }); } catch (e) { console.error((e as Error).message); process.exit(1); } openDb();

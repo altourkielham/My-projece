@@ -44,3 +44,8 @@ test('moving adverts: GIF accepted by its content, every place and link checked'
   const cfg = (await api('GET', '/api/admin/config', undefined, A)).body.config; const b = { ...(cfg.banners[0] ?? {}), id: 'b1', title: 'إعلان', active: true, image: up.body.url }; const put = (over: any) => api('PUT', '/api/admin/config/draft', { config: { ...cfg, banners: [{ ...b, ...over }] } }, A);
   for (const place of ['top', 'middle', 'lists', 'popup']) assert.equal((await put({ place })).status, 200, place); assert.equal((await put({ place: 'everywhere' })).status, 400);
 });
+test('a new discount, a hidden product and a suspended store reach the offers page at once', async () => {
+  const p = await partner(A); const x = await product(A, p.id, { price: 10000 }); const seen = async () => (await api('GET', '/api/offers')).body.products.some((r: any) => r.id === x.id); const set = (b: any) => api('PUT', `/api/admin/products/${x.id}`, b, A);
+  assert.equal(await seen(), false); assert.equal((await set({ discountPrice: 8000 })).status, 200); assert.equal(await seen(), true); await set({ hidden: true }); assert.equal(await seen(), false); await set({ hidden: false }); assert.equal(await seen(), true);
+  assert.equal((await api('PATCH', `/api/admin/partners/${p.id}`, { status: 'suspended' }, A)).status, 200); assert.equal(await seen(), false);
+});

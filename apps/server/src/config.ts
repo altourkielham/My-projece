@@ -42,7 +42,4 @@ export const config = {
   rateScale: Number(process.env.BURAQ_RATE_SCALE || 1),
   rateLimit: { maxFails: 5, windowMs: 10 * 60_000, lockMs: 10 * 60_000 },
 };
-mkdirSync(dirname(config.dbPath), { recursive: true });
-mkdirSync(config.uploadsDir, { recursive: true });
-mkdirSync(config.backupsDir, { recursive: true });
-mkdirSync(config.receiptsDir, { recursive: true });
+for (const d of [dirname(config.dbPath), config.uploadsDir, config.backupsDir, config.receiptsDir]) mkdirSync(d, { recursive: true, mode: 0o700 }); // closed to other accounts of this computer

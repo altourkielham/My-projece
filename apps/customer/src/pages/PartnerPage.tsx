@@ -75,7 +75,7 @@ export default function PartnerPage() {
                     <ProductImage p={p} />
                     <div className="grow col" style={{ gap: 2 }}>
                       <b>{p.name}</b><div className="muted small" style={{ display: '-webkit-box', WebkitLineClamp: 2, WebkitBoxOrient: 'vertical', overflow: 'hidden' }}>{p.description || p.ingredients}</div>
-                      <div style={{ marginTop: 'auto' }}>{old && <span className="old">{money(old)} </span>}<span className="price">{p.sizes.length ? 'ابتداءً من ' : ''}{money(basePrice(p))}</span>{off && <span className="badge bad" style={{ marginInlineStart: 6 }}>غير متوفر</span>}</div>
+                      <div style={{ marginTop: 'auto' }}>{old && <span className="old">{money(old)} </span>}{p.sizes.length > 0 && <span className="muted small">ابتداءً من </span>}<span className="price">{money(basePrice(p))}</span>{off && <span className="badge bad" style={{ marginInlineStart: 6 }}>غير متوفر</span>}</div>
                     </div>
                   </button>
                 );

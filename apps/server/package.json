@@ -4,14 +4,14 @@
   "version": "0.3.0",
   "type": "module",
   "scripts": {
-    "start": "tsx --env-file-if-exists=../../.env src/index.ts",
+    "start": "node --disable-warning=ExperimentalWarning --import tsx --import ./scripts/env.mjs src/index.ts",
     "dev": "tsx watch src/index.ts",
     "test": "node --import tsx --test --test-concurrency=1 test/*.test.ts",
     "seed:test": "tsx scripts/seed-test.ts",
-    "admin:create": "tsx --env-file-if-exists=../../.env scripts/create-admin.ts",
-    "test:env": "tsx scripts/test-env.ts",
-    "backup:restore": "tsx --env-file-if-exists=../../.env scripts/restore-backup.ts",
-    "sms:test": "tsx --env-file-if-exists=../../.env scripts/sms-test.ts"
+    "admin:create": "node --disable-warning=ExperimentalWarning --import tsx --import ./scripts/env.mjs scripts/create-admin.ts",
+    "test:env": "node --disable-warning=ExperimentalWarning --import tsx scripts/test-env.ts",
+    "backup:restore": "node --disable-warning=ExperimentalWarning --import tsx --import ./scripts/env.mjs scripts/restore-backup.ts",
+    "sms:test": "node --disable-warning=ExperimentalWarning --import tsx --import ./scripts/env.mjs scripts/sms-test.ts"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",

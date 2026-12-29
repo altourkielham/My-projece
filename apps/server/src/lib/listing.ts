@@ -1,5 +1,6 @@
 /** Store lists for customers. Rows are read light, sorted and cut first; only the page that is sent is built in full. */
 import { all, get } from '../db.ts';
+import { version } from '../realtime.ts';
 import { now } from '../util.ts';
 import { serializePartner, serializeProduct } from './catalog.ts';
 import { openState } from './hours.ts';
@@ -26,9 +27,9 @@ export function homeGroups(cfg: HomeConfig, size = 6) {
   return cfg.sections.filter((s) => s.visible && !s.parentId && !s.comingSoon && ['kind', 'none', 'partners'].includes(s.link.type)).sort((a, b) => a.order - b.order).filter((s) => { const key = s.link.type === 'partners' ? s.id : s.link.kind || s.kind; return !seen.has(key) && !!seen.add(key); })
     .map((s) => ({ sectionId: s.id, ...listPartners(cfg, { ...sectionFilter(s), top: s.link.type !== 'partners', limit: size, offset: 0 }) })).filter((g) => g.partners.length);
 }
-let deals: { at: number; list: any[] } = { at: 0, list: [] }; export const forgetDeals = () => { deals.at = 0; };
+let deals: { at: number; of: number; list: any[] } = { at: 0, of: -1, list: [] };
 /** Products sold below their normal price right now, for the offers page. */
 export function discounted(cfg: HomeConfig, limit = 60) {
-  if (now() - deals.at > 30_000) deals = { at: now(), list: all<any>("SELECT p.*, pa.name AS partner_name FROM products p JOIN partners pa ON pa.id = p.partner_id WHERE pa.status = 'active' AND p.hidden = 0 AND p.available = 1 AND ((p.discount_price IS NOT NULL AND p.discount_price < p.price) OR p.sizes GLOB '*\"salePrice\":[0-9]*') ORDER BY p.updated_at DESC LIMIT 400") };
+  if (deals.of !== version.catalog || now() - deals.at > 30_000) deals = { at: now(), of: version.catalog, list: all<any>("SELECT p.*, pa.name AS partner_name FROM products p JOIN partners pa ON pa.id = p.partner_id WHERE pa.status = 'active' AND p.hidden = 0 AND p.available = 1 AND ((p.discount_price IS NOT NULL AND p.discount_price < p.price) OR p.sizes GLOB '*\"salePrice\":[0-9]*') ORDER BY p.updated_at DESC LIMIT 400") };
   const hidden = new Set(cfg.hiddenPartnerIds); return deals.list.filter((r) => !hidden.has(r.partner_id)).map((r) => ({ ...serializeProduct(r), partnerName: r.partner_name })).filter((p) => (p.discountPrice != null && p.discountPrice < p.price) || (p.sizes as any[]).some((s) => s.salePrice != null && s.salePrice < s.price)).slice(0, limit);
 }

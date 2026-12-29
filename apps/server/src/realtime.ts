@@ -29,8 +29,10 @@ export function canSee(u: AuthUser, e: { type: string; partnerId: string | null;
   }
 }
 
+/** Goes up with every catalogue change, so cached lists are rebuilt at once. */
+export const version = { catalog: 0 };
 export function emit(e: EventInput): EventRow {
-  const at = now();
+  const at = now(); if (e.type === 'public.catalog') version.catalog++;
   const r = run('INSERT INTO events (type, partner_id, order_id, user_id, driver_id, actor_id, payload, at) VALUES (?,?,?,?,?,?,?,?)', e.type, e.partnerId ?? null, e.orderId ?? null, e.userId ?? null, e.driverId ?? null, e.actorId ?? null, JSON.stringify(e.payload ?? {}), at);
   const row: EventRow = { id: Number(r.lastInsertRowid), type: e.type, partnerId: e.partnerId ?? null, orderId: e.orderId ?? null, userId: e.userId ?? null, driverId: e.driverId ?? null, actorId: e.actorId ?? null, payload: e.payload ?? {}, at };
   if (clients.size) afterCommit(() => {

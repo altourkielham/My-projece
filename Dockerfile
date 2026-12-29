@@ -21,4 +21,4 @@ USER node
 WORKDIR /app/apps/server
 EXPOSE 4000
 HEALTHCHECK --interval=15s --timeout=5s --start-period=40s --start-interval=2s CMD wget -qO- http://127.0.0.1:4000/api/health || exit 1
-CMD ["node", "--import", "tsx", "src/index.ts"]
+CMD ["node", "--disable-warning=ExperimentalWarning", "--import", "tsx", "src/index.ts"]

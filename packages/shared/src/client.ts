@@ -55,7 +55,7 @@ export interface ApiOpts { headers?: Record<string, string>; timeout?: number; r
 export async function api<T = any>(method: string, path: string, body?: unknown, o: ApiOpts = {}): Promise<T> {
   const tries = o.retries ?? (method === 'GET' ? 2 : 0);
   for (let i = 0; ; i++) {
-    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), o.timeout ?? 25_000); const tok = token();
+    const ac = new AbortController(); const t = setTimeout(() => ac.abort(), o.timeout ?? (document.readyState === 'complete' ? 25_000 : 60_000)); /* on 2G the first requests wait behind the app's own files */ const tok = token();
     try {
       const r = await fetch(BASE + path, { method, signal: ac.signal, headers: { 'x-app': APP, ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(tok ? { authorization: `Bearer ${tok}` } : {}), ...o.headers }, body: body !== undefined ? JSON.stringify(body) : undefined });
       const text = await r.text(); let d: any; try { d = JSON.parse(text); } catch { throw new ApiError(r.status >= 500 || r.ok ? 502 : r.status, 'BAD_RESPONSE', 'رد غير مفهوم من الخادم'); }

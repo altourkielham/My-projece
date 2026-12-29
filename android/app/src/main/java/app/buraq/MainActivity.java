@@ -11,10 +11,14 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
+import android.os.Looper;
 import android.provider.MediaStore;
 import android.text.InputType;
 import android.util.Base64;
@@ -58,7 +62,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /** The web app of one role in its own Android app: first start asks for (or finds) the server, afterwards it opens directly. */
 public class MainActivity extends Activity {
-    private static final int PICK = 1, ASK_CAMERA = 2, ASK_PLACE = 3, ASK_ALERTS = 4;
+    private static final int PICK = 1, ASK_CAMERA = 2, ASK_PLACE = 3, ASK_ALERTS = 4, ASK_TRACK = 5;
     private FrameLayout root; private WebView web; private View cover; private String server;
     private ValueCallback<Uri[]> picker; private boolean cameraOnly, many; private GeolocationPermissions.Callback place; private String placeOrigin; private long crashed = -60_000; private boolean oldAccepted;
 
@@ -66,8 +70,11 @@ public class MainActivity extends Activity {
         super.onCreate(b); root = new FrameLayout(this); root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL); setContentView(root);
         server = BuildConfig.SERVER.isEmpty() ? prefs().getString("server", "") : clean(BuildConfig.SERVER);
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, ASK_ALERTS);
-        if (server.isEmpty()) setup(""); else open();
+        if (server.isEmpty()) setup(""); else open(back(getIntent()));
     }
+    /** Back from signing in with Google in the browser. The ticket is useless without the secret the page kept. */
+    private String back(Intent i) { Uri u = i == null ? null : i.getData(); if (u == null || !getPackageName().equals(u.getScheme()) || !u.isHierarchical()) return BuildConfig.PATH; String t = u.getQueryParameter("ticket"); return t != null && t.matches("[A-Za-z0-9_-]{20,100}") ? BuildConfig.PATH + "login?ticket=" + t : BuildConfig.PATH; }
+    @Override protected void onNewIntent(Intent i) { super.onNewIntent(i); String p = back(i); if (!server.isEmpty() && !p.equals(BuildConfig.PATH)) { if (web != null) web.loadUrl(server + p); else open(p); } }
     private SharedPreferences prefs() { return getSharedPreferences("buraq", MODE_PRIVATE); }
 
     // ---------- the server's address ----------
@@ -130,26 +137,28 @@ public class MainActivity extends Activity {
 
     // ---------- the web app ----------
     @SuppressLint("SetJavaScriptEnabled")
-    private void open() {
+    private void open() { open(BuildConfig.PATH); }
+    @SuppressLint("SetJavaScriptEnabled")
+    private void open(String path) {
         if (web != null) { root.removeView(web); web.destroy(); } web = new WebView(this); web.setBackgroundColor(0xFF0B0805); root.addView(web, 0, new FrameLayout.LayoutParams(-1, -1)); LinearLayout l = screen(); TextView wait = text("لحظة…", 15, 0xFFD9C9BC); l.addView(wait);
         l.postDelayed(() -> { if (cover == l) { wait.setText("الاتصال بطيء، ما زلت أحاول…"); choices(l); } }, 20_000);
         WebSettings s = web.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true); s.setMediaPlaybackRequiresUserGesture(false); s.setGeolocationEnabled(true); s.setAllowFileAccess(false); s.setAllowContentAccess(true); s.setTextZoom(100); s.setUserAgentString(s.getUserAgentString() + " BuraqApp/" + BuildConfig.VERSION_NAME);
         if (engine(s.getUserAgentString()) < 87 && !oldAccepted) { old(); return; }
         if (BuildConfig.DEBUG) WebView.setWebContentsDebuggingEnabled(true); web.addJavascriptInterface(new Bridge(), "BuraqApp"); web.setWebViewClient(new Pages()); web.setWebChromeClient(new Chrome());
         web.setDownloadListener((u, agent, about, type, size) -> { if (u.startsWith("data:") && u.contains(";base64,")) new Bridge().save("buraq-" + System.currentTimeMillis() / 1000 + ("image/png".equals(type) ? ".png" : ".jpg"), type, u.substring(u.indexOf(',') + 1)); else outside(Uri.parse(u)); });
-         web.loadUrl(server + BuildConfig.PATH);
+         web.loadUrl(server + path);
     }
     private boolean own(Uri u) { Uri s = Uri.parse(server); return s.getScheme().equals(u.getScheme()) && s.getAuthority().equals(u.getAuthority()); }
     private void outside(Uri u) { if (!"https http tel mailto geo sms whatsapp tg".contains(String.valueOf(u.getScheme()))) return; try { startActivity(new Intent("tel".equals(u.getScheme()) ? Intent.ACTION_DIAL : Intent.ACTION_VIEW, u)); } catch (ActivityNotFoundException e) { Toast.makeText(this, "لا يوجد تطبيق يفتح هذا الرابط", Toast.LENGTH_SHORT).show(); } }
 
     private class Pages extends WebViewClient {
         private boolean failed;
-        @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap i) { failed = false; }
+        @Override public void onPageStarted(WebView v, String u, android.graphics.Bitmap i) { failed = false; if (tracking) track(false); } // a new page asks again
         @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) { if (own(r.getUrl())) return false; if (r.isForMainFrame()) { outside(r.getUrl()); return true; } return false; }
         @Override public void onReceivedError(WebView v, WebResourceRequest r, WebResourceError e) { if (r.isForMainFrame()) { failed = true; lost(); } }
         @Override public void onPageFinished(WebView v, String u) {
             if (failed || v != web) return; if (cover != null) { root.removeView(cover); cover = null; } v.requestFocus();
-            if (!BuildConfig.WORKING.isEmpty()) { Intent w = new Intent(MainActivity.this, Working.class); try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(w); else startService(w); } catch (RuntimeException ignored) { } } // not allowed while in the background; the next start does it
+            work();
         }
         @Override public boolean onRenderProcessGone(WebView v, RenderProcessGoneDetail d) { if (v == web) { root.removeView(v); v.destroy(); web = null; long now = android.os.SystemClock.elapsedRealtime(); boolean again = now - crashed < 60_000; crashed = now; if (again) lost(); else open(); } return true; }
     }
@@ -163,10 +172,38 @@ public class MainActivity extends Activity {
             place = cb; placeOrigin = origin; requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_PLACE);
         }
     }
+    private void work() {
+        if (BuildConfig.WORKING.isEmpty()) return; Intent w = new Intent(this, Working.class).putExtra("place", BuildConfig.TRACK && tracking);
+        try { if (Build.VERSION.SDK_INT >= 26) startForegroundService(w); else startService(w); } catch (RuntimeException ignored) { } // not allowed while in the background; the next start does it
+    }
+
+    // ---------- where the phone is ----------
+    private boolean tracking;
+    private final LocationListener spot = new LocationListener() { // every method written out: phones before Android 11 have no defaults for them
+        @Override public void onLocationChanged(Location l) { place(l); }
+        @Override public void onStatusChanged(String p, int s, Bundle b) { }
+        @Override public void onProviderEnabled(String p) { }
+        @Override public void onProviderDisabled(String p) { }
+    };
+    private void place(Location l) { if (web != null && tracking) web.evaluateJavascript(String.format(java.util.Locale.US, "window.buraqPlace&&buraqPlace(%.6f,%.6f)", l.getLatitude(), l.getLongitude()), null); }
+    private void noPlace(int code) { if (web != null) web.evaluateJavascript("window.buraqPlace&&buraqPlace(null,null," + code + ")", null); }
+    private boolean mayPlace() { return checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED; }
+    /** Starts while the driver looks at the app; the notice in the status bar then keeps it going with the screen off. */
+    private void track(boolean on) {
+        LocationManager m = (LocationManager) getSystemService(LOCATION_SERVICE); m.removeUpdates(spot); boolean was = tracking; tracking = on; if (!on) { if (was) work(); return; }
+        if (!mayPlace()) { requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION}, ASK_TRACK); return; }
+        boolean any = false; Location best = null;
+        for (String p : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) try { if (!m.getAllProviders().contains(p)) continue; m.requestLocationUpdates(p, 5000, 0, spot, Looper.getMainLooper()); any |= m.isProviderEnabled(p); Location l = m.getLastKnownLocation(p); if (l != null && System.currentTimeMillis() - l.getTime() < 120_000 && (best == null || l.getTime() > best.getTime())) best = l; } catch (SecurityException | IllegalArgumentException ignored) { } // only the approximate place was allowed
+        if (best != null) place(best); else if (!any) noPlace(2); work();
+    }
+
     /** Everything the pages may ask of the phone. */
     private class Bridge {
         @JavascriptInterface public void notify(String title, String body) { runOnUiThread(() -> Alerts.show(MainActivity.this, title, body)); }
         @JavascriptInterface public boolean alertsAllowed() { return Build.VERSION.SDK_INT < 24 || Alerts.manager(MainActivity.this).areNotificationsEnabled(); }
+        @JavascriptInterface public void track(boolean on) { runOnUiThread(() -> MainActivity.this.track(on)); }
+        /** Google signs nobody in inside an app's own page: the phone's browser does it and comes back with a ticket. */
+        @JavascriptInterface public void google(String challenge) { if (challenge.matches("[0-9a-f]{64}")) runOnUiThread(() -> outside(Uri.parse(server + BuildConfig.PATH + "login?phone=" + challenge))); }
         @JavascriptInterface public boolean background() { return !BuildConfig.WORKING.isEmpty(); }
         @JavascriptInterface public void save(String name, String type, String data) {
             String file = name.replaceAll("[\\\\/:*?\"<>|]", "-"); String said;
@@ -192,6 +229,7 @@ public class MainActivity extends Activity {
     }
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] r) {
         super.onRequestPermissionsResult(code, p, r); boolean ok = false; for (int x : r) ok |= x == PackageManager.PERMISSION_GRANTED;
+        if (code == ASK_TRACK && tracking) { if (ok) track(true); else { tracking = false; noPlace(1); } }
         if (code == ASK_CAMERA && picker != null) pick(); if (code == ASK_PLACE && place != null) { place.invoke(placeOrigin, ok, false); place = null; }
     }
 
@@ -201,5 +239,5 @@ public class MainActivity extends Activity {
         AlertDialog.Builder b = new AlertDialog.Builder(this).setMessage(BuildConfig.WORKING.isEmpty() ? "الخروج من التطبيق؟" : "الخروج؟ لن تصلك الطلبات بعد الخروج.").setPositiveButton("خروج", (d, w) -> finishAndRemoveTask()).setNegativeButton("بقاء", null);
         if (BuildConfig.SERVER.isEmpty()) b.setNeutralButton("تغيير الخادم", (d, w) -> setup("")); b.show();
     }
-    @Override protected void onDestroy() { if (isFinishing()) stopService(new Intent(this, Working.class)); if (web != null) web.destroy(); super.onDestroy(); }
+    @Override protected void onDestroy() { ((LocationManager) getSystemService(LOCATION_SERVICE)).removeUpdates(spot); if (isFinishing()) stopService(new Intent(this, Working.class)); if (web != null) web.destroy(); super.onDestroy(); }
 }

@@ -28,6 +28,7 @@ function claimByEmail(userId: string) {
 /** The people who run the platform hear about anything unusual on their own account, in the app and as an alert. */
 function warnStaff(id: string, title: string, body: string) { addNotice({ userId: id, title, body, url: '' }); pushUser(id, { title, body, tag: 'security', url: '/', urgent: true }); }
 const phoneName = (ua: string) => /Android/i.test(ua) ? 'هاتف أندرويد' : /iPhone|iPad/i.test(ua) ? 'آيفون' : /Windows/i.test(ua) ? 'حاسوب ويندوز' : /Mac OS/i.test(ua) ? 'حاسوب ماك' : 'جهاز غير معروف';
+const tickets = new Map<string, { userId: string; challenge: string; until: number; extra: Record<string, unknown> }>();
 function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: string, extra: Record<string, unknown> = {}) {
   const u = toAuthUser(row);
   if (u.status !== 'active') throw new HttpError(403, u.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', u.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
@@ -103,12 +104,21 @@ export function registerAuth(app: FastifyInstance) {
 
   // --- Google ---
   app.post('/api/auth/google', async (req) => {
-    const b = z.object({ idToken: z.string().min(20), guestToken: z.string().optional() }).parse(req.body);
+    const b = z.object({ idToken: z.string().min(20), guestToken: z.string().optional(), phoneApp: z.string().regex(/^[0-9a-f]{64}$/).optional() }).parse(req.body);
     const g = await verifyGoogleIdToken(b.idToken, { clientId: config.googleClientId });
     let row = get<any>('SELECT * FROM users WHERE google_sub = ?', g.sub) ?? (g.email ? emailHolder(g.email) : undefined);
     let cleared = false; if (row && row.google_sub !== g.sub) { cleared = !!row.password_hash; cleared = claimByEmail(row.id) && cleared; run('UPDATE users SET google_sub = ?, email_verified = 1 WHERE id = ?', g.sub, row.id); dropSessionCache(); row = get('SELECT * FROM users WHERE id = ?', row.id); }
     if (!row) row = get('SELECT * FROM users WHERE id = ?', createCustomer({ name: g.name, email: g.email || null, googleSub: g.sub, emailVerified: !!g.email }));
-    return finishLogin(req, row, 'customer', b.guestToken, cleared ? { notice: 'رُبط حسابك بـ Google. ألغينا كلمة المرور القديمة للأمان، ويمكنك تعيين واحدة جديدة من «حسابي».' } : {});
+    const extra = cleared ? { notice: 'رُبط حسابك بـ Google. ألغينا كلمة المرور القديمة للأمان، ويمكنك تعيين واحدة جديدة من «حسابي».' } : {};
+    if (!b.phoneApp) return finishLogin(req, row, 'customer', b.guestToken, extra);
+    for (const [k, t] of tickets) if (t.until < now()) tickets.delete(k); if (tickets.size > 5000) throw new HttpError(429, 'TOO_MANY', 'حاول بعد دقيقتين');
+    const ticket = randomBytes(24).toString('base64url'); tickets.set(sha256(ticket), { userId: row.id, challenge: b.phoneApp, until: now() + 2 * 60_000, extra }); return { ok: true, ticket };
+  });
+  /** Google refuses to open inside an app's own page, so the phone app sends the customer to the browser. What comes back is a ticket: good once, for two minutes, and only for the app that asked (it alone knows the secret behind the challenge). */
+  app.post('/api/auth/google/app', async (req) => {
+    const b = z.object({ ticket: z.string().min(20).max(100), secret: z.string().min(40).max(200), guestToken: z.string().optional() }).parse(req.body); const k = sha256(b.ticket), t = tickets.get(k); tickets.delete(k);
+    if (!t || t.until < now() || t.challenge !== sha256(b.secret)) throw new HttpError(401, 'TICKET_INVALID', 'انتهت مهلة الدخول. اضغط زر Google مرة أخرى.');
+    return finishLogin(req, get('SELECT * FROM users WHERE id = ?', t.userId), 'customer', b.guestToken, t.extra);
   });
 
   // --- guest ---

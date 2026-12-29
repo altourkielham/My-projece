@@ -2,7 +2,7 @@ import { Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { api, useQuery } from '../client';
 import type { Coupon, DayHours, Offer, Partner, PaymentMethod } from '../types';
-import { DAYS, KINDS, latin } from '../utils';
+import { DAYS, geo, KINDS, latin } from '../utils';
 import { ConfirmButton, Empty, Field, ImageUpload, Modal, QueryState, SaveButton, Toggle, useAction, useMoney } from './ui';
 
 export type SavePartner = (patch: Partial<Partner>) => Promise<unknown>;
@@ -58,7 +58,7 @@ export function PartnerProfileForm({ partner: r, save, admin, partners = [], met
   const [f, setF] = useState({ kind: r.kind, name: r.name, description: r.description, logo: r.logo, cover: r.cover, color: r.color, color2: r.color2, phone: r.phone, address: r.address, lat: r.lat == null ? '' : String(r.lat), lng: r.lng == null ? '' : String(r.lng), deliveryFee: String(r.deliveryFee), minOrder: String(r.minOrder), freeFrom: r.freeFrom ? String(r.freeFrom) : '', zones: r.zones, commissionRate: r.commissionRate == null ? '' : String(r.commissionRate), parentId: r.parentId ?? '', paymentMethodIds: r.paymentMethodIds }); const { run, busy } = useAction();
   const t = (k: keyof typeof f) => ({ className: 'input', id: `p-${k}`, value: f[k] as string, onChange: (e: { target: { value: string } }) => setF({ ...f, [k]: e.target.value }) });
   const submit = (e: React.FormEvent) => { e.preventDefault(); const { kind, commissionRate, parentId, paymentMethodIds, lat, lng, ...d } = f; run(async () => { const coord = (v: string, max: number, name: string) => { if (!v.trim()) return null; const n = Number(latin(v.trim())); if (!Number.isFinite(n) || Math.abs(n) > max) throw new Error(`${name} غير صحيح. اكتب رقماً مثل ${max === 90 ? '33.5138' : '36.2765'}`); return n; }; const la = coord(lat, 90, 'خط العرض'), ln = coord(lng, 180, 'خط الطول'); if ((la == null) !== (ln == null)) throw new Error('اكتب خط العرض وخط الطول معاً، أو اتركهما فارغين'); await save({ ...d, lat: la, lng: ln, deliveryFee: int(f.deliveryFee), minOrder: int(f.minOrder), freeFrom: int(f.freeFrom), zones: f.zones.filter((z) => z.name.trim()), ...(admin ? { kind, commissionRate: commissionRate === '' ? null : Number(commissionRate), parentId: parentId || null, ...(methods.length ? { paymentMethodIds } : {}) } : {}) }); }, 'تم الحفظ'); };
-  const locate = () => navigator.geolocation?.getCurrentPosition((p) => setF((x) => ({ ...x, lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) })));
+  const locate = () => geo?.getCurrentPosition((p) => setF((x) => ({ ...x, lat: p.coords.latitude.toFixed(6), lng: p.coords.longitude.toFixed(6) })));
   return (
     <form className="card" style={{ maxWidth: 720 }} onSubmit={submit}>
       <div className="grid g2"><Field label="الشعار"><ImageUpload value={f.logo} onChange={(v) => setF((x) => ({ ...x, logo: v }))} ratio="1/1" max={600} /></Field><Field label="صورة الغلاف"><ImageUpload value={f.cover} onChange={(v) => setF((x) => ({ ...x, cover: v }))} ratio="16/9" max={1400} /></Field></div>

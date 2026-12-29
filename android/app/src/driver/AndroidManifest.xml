@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools">
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_LOCATION" />
+    <application>
+        <!-- The driver's position goes on with the screen off, only while on duty. -->
+        <service android:name=".Working" android:foregroundServiceType="specialUse|location" tools:replace="android:foregroundServiceType" />
+    </application>
+</manifest>

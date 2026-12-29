@@ -17,7 +17,7 @@ export default function Login({ app, subtitle }: LoginProps) {
   const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ id: '', pass: '', name: '', email: '', phone: '', code: '', totp: '', vehicle: '', token: '' }); const [sent, setSent] = useState(false); const [need2fa, setNeed2fa] = useState(false); const [test, setTest] = useState(''); const [via, setVia] = useState('');
   const on = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const guestToken = () => (currentUser()?.isGuest ? token() : undefined);
-  const enter = (r: Session) => { const g = currentUser(); if (g?.isGuest && g.id !== r.user.id) markMerged(g.id, r.user.id); setSession(r.token, r.user); if (r.notice) toast(r.notice); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = sp.get('next') || '/'; nav(/^\/(?![/\\])/.test(next) ? next : '/', { replace: true }); };
+  const enter = (r: Session, to?: string) => { const g = currentUser(); if (g?.isGuest && g.id !== r.user.id) markMerged(g.id, r.user.id); setSession(r.token, r.user); if (r.notice) toast(r.notice); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = to || sp.get('next') || '/'; nav(/^\/(?![/\\])/.test(next) ? next : '/', { replace: true }); };
   const go = (m: Mode) => { setMode(m); setSent(false); setTest(''); setNeed2fa(false); };
 
   const sendCode = async () => { const r = await api('POST', '/api/auth/otp/request', { phone: f.phone }); setSent(true); setVia(r.delivery); if (r.delivery === 'dev-outbox') setTest(await testCode(r.phone, /(\d{6})/)); };
@@ -34,6 +34,12 @@ export default function Login({ app, subtitle }: LoginProps) {
       if (mode === 'apply') { await api('POST', '/api/driver/apply', { name: f.name, phone: f.phone, password: f.pass, vehicle: f.vehicle, code: f.code || undefined }); toast('وصل طلبك، ننتظر موافقة الإدارة', 'ok'); go('login'); }
     });
   };
+  // Back from the browser: the ticket works only together with the secret this app kept.
+  const ticket = customer ? sp.get('ticket') : null; const taken = useRef(false);
+  useEffect(() => { if (!ticket || taken.current) return; taken.current = true; const k = googleSecret(); run(async () => { if (!k) throw new Error('اضغط زر Google مرة أخرى'); enter(await api<Session>('POST', '/api/auth/google/app', { ticket, secret: k.secret, guestToken: guestToken() }), k.next); }); }, [ticket]); // eslint-disable-line
+  const forApp = customer && /^[0-9a-f]{64}$/.test(sp.get('phone') ?? '') ? sp.get('phone')! : ''; const [back, setBack] = useState('');
+  if (forApp) return <div className="login-wrap"><div className="card login-card page" data-for-app><div className="col" style={{ alignItems: 'center', marginBottom: 16 }}><Logo src={s.platformLogo} name={s.platformName} size="lg" /><h2>{s.platformName}</h2><span className="muted small">اختر حسابك في Google، ثم تعود إلى التطبيق</span></div>
+    {back ? <a className="btn block" data-back href={back}>العودة إلى التطبيق</a> : s.auth.google ? <GoogleButton clientId={s.auth.google} onToken={(idToken) => run(async () => { const r = await api('POST', '/api/auth/google', { idToken, phoneApp: forApp }); const url = `app.buraq.customer://google?ticket=${r.ticket}`; setBack(url); location.href = url; })} /> : <p className="muted">الدخول عبر Google غير مفعّل</p>}</div></div>;
   const phone = <Field label="رقم الهاتف" hint="سوري: 09xxxxxxxx أو ‎+9639xxxxxxxx"><input id="phone" className="input" type="tel" autoComplete="tel" dir="ltr" value={f.phone} onChange={on('phone')} placeholder="09xxxxxxxx" required={mode !== 'register'} /></Field>;
   const pass = (label = 'كلمة المرور', auto = 'new-password') => <Field label={label}><input id="password" className="input" type="password" autoComplete={auto} value={f.pass} onChange={on('pass')} minLength={mode === 'login' ? 1 : 8} required /></Field>;
   const email = <Field label="البريد الإلكتروني"><input id="email" className="input" type="email" autoComplete="email" dir="ltr" value={f.email} onChange={on('email')} required /></Field>;
@@ -56,6 +62,7 @@ export default function Login({ app, subtitle }: LoginProps) {
         {mode === 'login' && s.auth.email && app !== 'driver' && <button type="button" className="link-btn" onClick={() => go('forgot')}>نسيت كلمة المرور؟</button>}
         {mode === 'login' && app === 'driver' && <button type="button" className="btn ghost block" style={{ marginTop: 8 }} onClick={() => go('apply')}>انضم كسائق</button>}
         {['forgot', 'reset', 'apply'].includes(mode) && <button type="button" className="link-btn" onClick={() => go('login')}>العودة للدخول</button>}
+        {customer && s.auth.google && phoneApp?.google && window.isSecureContext && <button type="button" className="btn line block" style={{ marginTop: 10 }} data-google-app disabled={busy} onClick={() => run(async () => phoneApp!.google!(await askGoogle(sp.get('next') || '/')))}>المتابعة عبر Google</button>}
         {customer && s.auth.google && !phoneApp && <GoogleButton clientId={s.auth.google} onToken={(idToken) => run(async () => enter(await api<Session>('POST', '/api/auth/google', { idToken, guestToken: guestToken() })))} />}
         {customer && !currentUser() && <button type="button" className="btn line block" style={{ marginTop: 8 }} disabled={busy} onClick={() => run(async () => enter(await api<Session>('POST', '/api/auth/guest')))}>المتابعة كضيف</button>}
         {customer && <button type="button" className="link-btn" onClick={() => nav('/')}>تصفّح دون تسجيل</button>}
@@ -63,6 +70,11 @@ export default function Login({ app, subtitle }: LoginProps) {
     </div>
   );
 }
+
+/** The secret stays in the app; the browser carries only its fingerprint. */
+const GKEY = 'buraq.google';
+async function askGoogle(next: string) { const hex = (b: Uint8Array) => [...b].map((x) => x.toString(16).padStart(2, '0')).join(''); const secret = hex(crypto.getRandomValues(new Uint8Array(32))); localStorage.setItem(GKEY, JSON.stringify({ secret, next })); return hex(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(secret)))); }
+function googleSecret(): { secret: string; next: string } | null { try { const v = JSON.parse(localStorage.getItem(GKEY) || 'null'); localStorage.removeItem(GKEY); return v; } catch { return null; } }
 
 /** Google's own button; appears only when the server has a Google client id. The token is verified on the server. */
 function GoogleButton({ clientId, onToken }: { clientId: string; onToken: (t: string) => void }) {

@@ -53,3 +53,13 @@ test('الموقوف لا يدخل وجلسته تنتهي', async () => {
   const d = await driver(admin); await api('PATCH', `/api/admin/drivers/${d.id}`, { status: 'suspended' }, admin); assert.equal((await api('GET', '/api/driver/me', undefined, d.token)).status, 401);
 });
 test('لا أسرار في السجل', async () => { const all = JSON.stringify(D.all('SELECT before, after, detail FROM audit_log')); for (const s of ['Secret-12', 'Admin-1234', 'Partner-1x', 'Driver-1x', 's1$']) assert.ok(!all.includes(s), s); });
+test('الدخول عبر Google من تطبيق الهاتف: التذكرة لمرة واحدة، ولمن طلبها فقط', async () => {
+  const { generateKeyPairSync, createSign } = await import('node:crypto'); const { config } = await import('../src/config.ts'); const { sha256 } = await import('../src/util.ts'); const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 }); const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'app' }; const e = (o: any) => Buffer.from(JSON.stringify(o)).toString('base64url'); const h = `${e({ alg: 'RS256', kid: 'app' })}.${e({ iss: 'https://accounts.google.com', aud: 'cid', sub: 'app-1', email: 'app1@gmail.com', email_verified: true, name: 'سارة', exp: Date.now() / 1000 + 600 })}`; const idToken = `${h}.${createSign('RSA-SHA256').update(h).sign(privateKey).toString('base64url')}`;
+  const real = globalThis.fetch; config.googleClientId = 'cid'; globalThis.fetch = (async (u: any, o: any) => (String(u).includes('oauth2/v3/certs') ? new Response(JSON.stringify({ keys: [jwk] })) : real(u, o))) as typeof fetch;
+  try {
+    const secret = 'a'.repeat(64); const ask = async () => (await api('POST', '/api/auth/google', { idToken, phoneApp: sha256(secret) })).body; const use = (ticket: string, s = secret) => api('POST', '/api/auth/google/app', { ticket, secret: s });
+    const a = await ask(); assert.ok(a.ticket); assert.equal(a.token, undefined, 'the browser itself is not signed in'); assert.equal((await use(a.ticket, 'b'.repeat(64))).body.code, 'TICKET_INVALID', 'stolen ticket without the secret'); assert.equal((await use(a.ticket)).status, 401, 'and a wrong try burns it');
+    const b = await ask(); const ok = await use(b.ticket); assert.equal(ok.status, 200); assert.equal(ok.body.user.email, 'app1@gmail.com'); assert.equal((await api('GET', '/api/auth/me', undefined, ok.body.token)).status, 200); assert.equal((await use(b.ticket)).status, 401, 'used once');
+    const c = await ask(); const clock = Date.now; Date.now = () => clock() + 3 * 60_000; try { assert.equal((await use(c.ticket)).status, 401, 'two minutes only'); } finally { Date.now = clock; } assert.equal((await api('POST', '/api/auth/google', { idToken, phoneApp: 'nothex' })).status, 400);
+  } finally { globalThis.fetch = real; config.googleClientId = ''; }
+});

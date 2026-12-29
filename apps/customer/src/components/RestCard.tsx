@@ -2,7 +2,7 @@ import { Clock, Heart } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { img } from '@shared/client';
 import type { Partner } from '@shared/types';
-import { closedText } from '@shared/utils';
+import { closedText, KINDS } from '@shared/utils';
 import { useFavorites } from '../data';
 import { brandStyle } from '@shared/theme';
 import { Logo, Stars } from '@shared/components/ui';
@@ -22,7 +22,7 @@ export function RestCard({ r }: { r: Partner }) {
         <div className="thumb">{r.cover ? <img src={img(r.cover)} alt="" loading="lazy" /> : r.logo ? <img src={img(r.logo)} alt={r.name} loading="lazy" /> : <div className="ph" style={{ background: `linear-gradient(135deg, ${r.color2}, ${r.color})` }}><Logo src={r.logo} name={r.name} color={r.color} /></div>}</div>
         <div className="grow" style={{ minWidth: 0 }}>
           <div className="row between" style={{ gap: 6 }}><b className="name">{r.name}</b><Stars value={r.rating} count={r.ratingCount} /></div>
-          <div className="muted small ellipsis">{r.description || '—'}</div>
+          <div className="muted small ellipsis">{r.description || KINDS[r.kind].one}</div>
           <div className="row wrap" style={{ marginTop: 4, gap: 6 }}>
             <span className={`badge ${open ? 'ok' : 'bad'}`}>{open ? 'مفتوح' : closedText(r)}</span>
             <span className="badge"><Clock size={12} />{r.prepMinutes} د</span>

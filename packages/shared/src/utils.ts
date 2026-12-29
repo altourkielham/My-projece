@@ -162,7 +162,15 @@ export const mapsUrl = (lat: number | null | undefined, lng: number | null | und
 /** ٠-٩ and ۰-۹ to 0-9, the Arabic decimal sign and a comma to a point. */
 export const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٫,،]/g, '.');
 /** Present only inside the Android app (android/): what the phone does for the pages. */
-export const phoneApp = (window as unknown as { BuraqApp?: { notify(title: string, body: string): void; alertsAllowed(): boolean; background(): boolean; save(name: string, type: string, base64: string): void } }).BuraqApp;
+export const phoneApp = (window as unknown as { BuraqApp?: { notify(title: string, body: string): void; alertsAllowed(): boolean; background(): boolean; save(name: string, type: string, base64: string): void; /** Since 0.4 */ track?(on: boolean): void; google?(challenge: string): void } }).BuraqApp;
+
+type Spot = { coords: { latitude: number; longitude: number } }; type Watch = { ok: (p: Spot) => void; bad?: (e: { code: number }) => void; once?: boolean };
+const watches = new Map<number, Watch>(); let lastWatch = 0;
+const unwatch = (id: number) => { if (watches.delete(id) && !watches.size) phoneApp!.track!(false); };
+const watch = (w: Watch) => { watches.set(++lastWatch, w); phoneApp!.track!(true); return lastWatch; };
+(window as unknown as { buraqPlace: (lat: number | null, lng: number | null, code?: number) => void }).buraqPlace = (lat, lng, code = 2) => { for (const [id, w] of [...watches]) { if (w.once) unwatch(id); if (lat == null || lng == null) w.bad?.({ code }); else w.ok({ coords: { latitude: lat, longitude: lng } }); } };
+/** Where this device is. In the Android app the phone reads it itself, so it goes on with the screen off and on a trial address without https. */
+export const geo = phoneApp?.track ? { watchPosition: (ok: Watch['ok'], bad?: Watch['bad'], _o?: object) => watch({ ok, bad }), clearWatch: unwatch, getCurrentPosition: (ok: Watch['ok'], bad?: Watch['bad'], _o?: object) => { const id = watch({ ok, bad, once: true }); setTimeout(() => { if (watches.has(id)) { unwatch(id); bad?.({ code: 3 }); } }, 30_000); } } : navigator.geolocation;
 /** System notification. Android only allows it through the service worker, and a refusal must never break the screen. */
 export async function notify(title: string, body: string) {
   try {

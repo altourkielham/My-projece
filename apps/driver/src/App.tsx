@@ -10,7 +10,7 @@ import Login from '@shared/Login';
 import { PushCard, pushOn, usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
 import type { Driver, Order } from '@shared/types';
-import { fmtDate, mapsUrl, notify, playAlert, timeAgo, unlockAudio } from '@shared/utils';
+import { fmtDate, geo, mapsUrl, notify, playAlert, timeAgo, unlockAudio } from '@shared/utils';
 
 interface OfferRow { id: string; number: string; partnerName: string; partnerAddress: string; address: string; zone: string; total: number; deliveryFee: number; items: number; readyAt: number }
 const ON = ['delivery.', 'order.', 'driver.']; const PUSH = 'فعّلها ليصلك الطلب الجاهز والتطبيق مغلق أو الشاشة مطفأة.';
@@ -20,9 +20,9 @@ const Guard = () => (useUser()?.role === 'driver' ? <Outlet /> : <Navigate to="/
 function useLocationSharing(on: boolean) {
   const [state, setState] = useState<'off' | 'ok' | 'denied'>('off'); const last = useRef(0);
   useEffect(() => {
-    if (!on || !navigator.geolocation) { setState('off'); return; }
-    const id = navigator.geolocation.watchPosition((p) => { setState('ok'); if (Date.now() - last.current < 15_000) return; last.current = Date.now(); api('POST', '/api/driver/location', { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => { last.current = 0; }); }, (e) => { if (e.code === 1) setState('denied'); }, { enableHighAccuracy: false, maximumAge: 15_000, timeout: 30_000 });
-    return () => navigator.geolocation.clearWatch(id);
+    if (!on || !geo) { setState('off'); return; }
+    const id = geo.watchPosition((p) => { setState('ok'); if (Date.now() - last.current < 15_000) return; last.current = Date.now(); api('POST', '/api/driver/location', { lat: p.coords.latitude, lng: p.coords.longitude }).catch(() => { last.current = 0; }); }, (e) => { if (e.code === 1) setState('denied'); }, { enableHighAccuracy: false, maximumAge: 15_000, timeout: 30_000 });
+    return () => geo.clearWatch(id);
   }, [on]);
   return state;
 }

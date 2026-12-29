@@ -2,6 +2,7 @@ import { useState, useSyncExternalStore } from 'react';
 import { MapPin, Pencil, Trash2 } from 'lucide-react';
 import { api, mergedInto, onSession, storage, useQuery, useUser } from '@shared/client';
 import { Field, Modal, useAction, useToast } from '@shared/components/ui';
+import { geo } from '@shared/utils';
 
 export interface Addr { text: string; lat?: number | null; lng?: number | null }
 let cur: Addr | null | undefined; const subs = new Set<() => void>(); const get = () => (cur === undefined ? (cur = storage.get<Addr | null>('address', null)) : cur);
@@ -14,7 +15,7 @@ export function AddressModal({ onClose }: { onClose: () => void }) {
   const [text, setText] = useState(''); const [pos, setPos] = useState<{ lat: number; lng: number } | null>(null); const [label, setLabel] = useState('المنزل'); const [save, setSave] = useState(true); const [edit, setEdit] = useState<(Addr & { id: string }) | null>(null);
   const start = (a: Addr & { id: string; label: string }) => { setEdit(a); setText(a.text); setLabel(a.label); setPos(a.lat != null && a.lng != null ? { lat: a.lat, lng: a.lng } : null); document.getElementById('address-text')?.focus(); }; const stop = () => { setEdit(null); setText(''); setLabel('المنزل'); setPos(null); };
   const useIt = (a: Addr) => { setAddress(a); onClose(); };
-  const locate = () => navigator.geolocation ? navigator.geolocation.getCurrentPosition((p) => { setPos({ lat: p.coords.latitude, lng: p.coords.longitude }); toast('حُدّد موقعك، أكمل وصف العنوان', 'ok'); }, () => toast('لم نتمكن من تحديد الموقع. اكتب العنوان يدوياً.', 'bad'), { timeout: 10_000 }) : toast('المتصفح لا يدعم تحديد الموقع', 'bad');
+  const locate = () => geo ? geo.getCurrentPosition((p) => { setPos({ lat: p.coords.latitude, lng: p.coords.longitude }); toast('حُدّد موقعك، أكمل وصف العنوان', 'ok'); }, () => toast('لم نتمكن من تحديد الموقع. اكتب العنوان يدوياً.', 'bad'), { timeout: 10_000 }) : toast('المتصفح لا يدعم تحديد الموقع', 'bad');
   return (
     <Modal title="عنوان التوصيل" onClose={onClose}>
       {q.data?.addresses.map((a) => <div key={a.id} className={`opt ${current?.text === a.text ? 'on' : ''}`} role="button" tabIndex={0} aria-label={`${a.label}: ${a.text}`} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); useIt({ text: a.text, lat: a.lat, lng: a.lng }); } }} onClick={() => useIt({ text: a.text, lat: a.lat, lng: a.lng })}><MapPin size={18} /><div className="grow"><b>{a.label}</b><div className="small muted">{a.text}</div></div><button className="icon-btn" onClick={(e) => { e.stopPropagation(); start(a); }} aria-label={`تعديل ${a.label}`}><Pencil size={16} /></button><button className="icon-btn" onClick={(e) => { e.stopPropagation(); run(async () => { await api('DELETE', `/api/me/addresses/${a.id}`); if (edit?.id === a.id) stop(); await q.refetch(); }); }} aria-label={`حذف ${a.label}`}><Trash2 size={16} /></button></div>)}

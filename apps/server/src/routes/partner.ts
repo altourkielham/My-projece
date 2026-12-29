@@ -8,7 +8,10 @@ import { emit } from '../realtime.ts';
 import { partnerMenu, serializePartner } from '../lib/catalog.ts';
 import * as M from '../lib/manage.ts';
 import { ORDER_SELECT, orderView, serializeOrder, transition, type OrderStatus } from '../lib/orders.ts';
-import { breakdowns, orderStats, statement } from '../lib/stats.ts';
+import { alertAdmins, startsRun } from '../lib/notices.ts';
+import { ordersSheet, periodSheet, periods, settlementsSheet, statement, totals } from '../lib/report.ts';
+import { breakdowns, orderStats } from '../lib/stats.ts';
+import { xlsx } from '../lib/xlsx.ts';
 import { HttpError, bad, conflict, forbidden, notFound, now, uid } from '../util.ts';
 
 const offerFields = z.object({ title: z.string().min(1).max(80), description: z.string().max(300).default(''), image: z.string().max(2000).default(''), active: z.boolean().default(true), endsAt: z.string().max(10).default('') });
@@ -74,8 +77,16 @@ export function registerPartner(app: FastifyInstance) {
 
   // ----- numbers -----
   app.get(`${base}/stats`, guard(), async (req) => { const q = z.object({ from: z.coerce.number().default(0), to: z.coerce.number().default(0) }).parse(req.query); const to = q.to || now() + 1; const from = q.from || to - 30 * 86_400_000; return { ok: true, stats: orderStats(from, to, pid(req)), ...breakdowns(from, to, pid(req)) }; });
+  /** Daily or monthly report. Commission and net only for accounts allowed to see money. */
+  const report = (req: FastifyRequest) => { const q = z.object({ from: z.coerce.number().default(0), to: z.coerce.number().default(0), by: z.enum(['day', 'month']).default('day') }).parse(req.query); const to = q.to || now() + 1; return { from: q.from || to - 30 * 86_400_000, to, by: q.by }; };
+  const strip = <T extends { commission: number; net: number }>(req: FastifyRequest, r: T) => { if (money(req).finance) return r; const { commission: _c, net: _n, ...rest } = r; return rest; };
+  app.get(`${base}/report`, guard(), async (req) => { const { from, to, by } = report(req); return { ok: true, rows: periods(from, to, by, pid(req)).map((r) => strip(req, r)), totals: strip(req, totals(from, to, pid(req))) }; });
+  app.get(`${base}/report/export`, guard(), async (req, reply) => {
+    const { from, to } = report(req); const p = pid(req); const m = money(req).finance; audit(act(req), { action: 'export.report', partnerId: p });
+    return xlsx(reply, 'report', [periodSheet('يومي', periods(from, to, 'day', p), m), periodSheet('شهري', periods(from, to, 'month', p), m), ordersSheet(from, to, p, m), ...(m ? [settlementsSheet(p)] : [])]);
+  });
   app.get(`${base}/statement`, guard('finance'), async (req) => ({ ok: true, statement: statement(pid(req)), payouts: all('SELECT id, amount, note, at FROM payouts WHERE partner_id = ? ORDER BY at DESC LIMIT 100', pid(req)) }));
   app.get(`${base}/support`, guard(), async (req) => ({ ok: true, messages: all('SELECT id, from_role AS "from", from_name AS fromName, text, at FROM messages WHERE thread = ? ORDER BY at', `rest:${pid(req)}`) }));
-  app.post(`${base}/support`, guard(), async (req) => { const b = z.object({ text: z.string().min(1).max(500) }).parse(req.body); run('INSERT INTO messages (id, thread, from_role, from_name, text, at) VALUES (?,?,?,?,?,?)', uid('msg'), `rest:${pid(req)}`, 'restaurant', req.user!.name, b.text, now()); emit({ type: 'support.message', partnerId: pid(req), payload: { thread: `rest:${pid(req)}`, from: 'restaurant' } }); return { ok: true }; });
+  app.post(`${base}/support`, guard(), async (req) => { const b = z.object({ text: z.string().min(1).max(500) }).parse(req.body); const first = startsRun(`rest:${pid(req)}`, 'restaurant'); alertAdmins('stores', { title: `رسالة من ${M.getPartnerRow(pid(req)).name}`, body: b.text, url: '/messages', tag: `chat-rest:${pid(req)}` }, first); run('INSERT INTO messages (id, thread, from_role, from_name, text, at) VALUES (?,?,?,?,?,?)', uid('msg'), `rest:${pid(req)}`, 'restaurant', req.user!.name, b.text, now()); emit({ type: 'support.message', partnerId: pid(req), payload: { thread: `rest:${pid(req)}`, from: 'restaurant' } }); return { ok: true }; });
 }
 export { HttpError };

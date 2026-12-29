@@ -12,7 +12,8 @@ import { emit, isConnected } from '../realtime.ts';
 import { partnerMenu, serializePartner, serializeProduct } from '../lib/catalog.ts';
 import * as M from '../lib/manage.ts';
 import { OWNER_PERMS } from '../perms.ts';
-import { orderStats, statement } from '../lib/stats.ts';
+import { statement } from '../lib/report.ts';
+import { orderStats } from '../lib/stats.ts';
 import { bad, conflict, HttpError, isEmail, json, normalizePhone, notFound, now, uid } from '../util.ts';
 import { mountOffers } from './partner.ts';
 
@@ -55,6 +56,8 @@ export function registerAdmin(app: FastifyInstance) {
     const total = get<any>(`SELECT COUNT(*) AS c FROM partners WHERE ${w.join(' AND ')}`, ...p)!.c;
     return { ok: true, total, partners: all<any>(`SELECT * FROM partners WHERE ${w.join(' AND ')} ORDER BY sort_order, name LIMIT ? OFFSET ?`, ...p, q.limit, q.offset).map((r) => ({ ...serializePartner(r, { admin: true }), owner: may(req, 'stores') ? ownerOf(r.id) : null })) };
   });
+  /** Every store, for pick lists: only what a list shows, so there is no limit on their number. */
+  app.get('/api/admin/partners/names', { preHandler: needPerm('stores', 'products', 'orders', 'layouts', 'offers', 'stats', 'drivers', 'customers') }, async () => ({ ok: true, partners: all<any>('SELECT id, name, kind, logo, color, status, parent_id AS parentId FROM partners ORDER BY sort_order, name') }));
   app.get('/api/admin/partners/:id', { preHandler: needPerm('stores', 'products') }, async (req) => {
     const id = (req.params as any).id; const r = M.getPartnerRow(id);
     return { ok: true, partner: serializePartner(r, { admin: true }), owner: may(req, 'stores') ? ownerOf(id) : null, ...partnerMenu(id, true), ...(may(req, 'stores', 'stats') ? { stats: orderStats(0, now() + 1, id), statement: statement(id) } : { stats: null, statement: null }), branches: all<any>('SELECT * FROM partners WHERE parent_id = ?', id).map((x) => serializePartner(x, { admin: true })) };
@@ -83,7 +86,7 @@ export function registerAdmin(app: FastifyInstance) {
     audit(act(req), { action: 'owner.update', entity: 'user', entityId: cur.id, partnerId: id, before: { name: cur.name, permissions: cur.permissions, status: cur.status }, after: { name: b.name, permissions: b.permissions, status: b.status, credentialsChanged: !!hash } });
     return { ok: true, owner: ownerOf(id) };
   });
-  app.post('/api/admin/partners/reorder', stores, async (req) => { const b = z.object({ ids: z.array(z.string()).max(1000) }).parse(req.body); tx(() => b.ids.forEach((id, i) => run('UPDATE partners SET sort_order = ? WHERE id = ?', i, id))); audit(act(req), { action: 'partner.reorder', entity: 'partner', after: { count: b.ids.length } }); emit({ type: 'public.catalog', payload: { what: 'order' } }); return { ok: true }; });
+  app.post('/api/admin/partners/reorder', stores, async (req) => { const b = z.object({ ids: z.array(z.string()).max(50_000) }).parse(req.body); tx(() => b.ids.forEach((id, i) => run('UPDATE partners SET sort_order = ? WHERE id = ?', i, id))); audit(act(req), { action: 'partner.reorder', entity: 'partner', after: { count: b.ids.length } }); emit({ type: 'public.catalog', payload: { what: 'order' } }); return { ok: true }; });
 
   // ----- catalogue of every partner -----
   const prod = needAll('products'); const prodDel = needAll('products', 'delete_data');

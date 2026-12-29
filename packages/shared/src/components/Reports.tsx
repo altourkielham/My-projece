@@ -1,5 +1,22 @@
 import { Banknote, Percent, Receipt } from 'lucide-react';
-import { useMoney, Stat } from './ui';
+import { useMemo, useState } from 'react';
+import { useMoney, Stat, Tabs, useToday } from './ui';
+
+const DAY = 86_400_000; const start = (iso: string) => new Date(`${iso}T00:00:00`).getTime();
+/** Period filter shared by every report: ready periods or two dates. `qs` goes straight into the request. */
+export function useRange(first: '1' | '7' | '30' | '90' | '365' = '30') {
+  const [d, setD] = useState<string>(first); const day = useToday(); const today = new Date().toLocaleDateString('en-CA'); const [r, setR] = useState({ from: today, to: today });
+  const qs = useMemo(() => (d === 'c' ? `from=${start(r.from)}&to=${start(r.to) + DAY}` : `from=${day - (Number(d) - 1) * DAY}`), [d, r, day]);
+  const bar = <><Tabs value={d} onChange={setD} tabs={[{ id: '1', label: 'اليوم' }, { id: '7', label: '7 أيام' }, { id: '30', label: '30 يوماً' }, { id: '90', label: '90 يوماً' }, { id: '365', label: 'سنة' }, { id: 'c', label: 'فترة محددة' }]} />{d === 'c' && <div className="row" style={{ marginBottom: 12 }}><input className="input" type="date" aria-label="من" value={r.from} max={r.to} onChange={(e) => e.target.value && setR({ ...r, from: e.target.value })} /><input className="input" type="date" aria-label="إلى" value={r.to} min={r.from} onChange={(e) => e.target.value && setR({ ...r, to: e.target.value })} /></div>}</>;
+  return { qs, bar };
+}
+export interface Sums { orders: number; completed: number; cancelled: number; subtotal: number; discount: number; delivery: number; total: number; commission?: number; net?: number; collected: number; unpaid: number }
+/** One line per day or month. The commission columns appear only when the server sends them. */
+export function PeriodTable({ rows, totals }: { rows: (Sums & { period: string })[]; totals: Sums }) {
+  const money = useMoney(); const fin = totals.net != null; if (!rows.length) return <div className="muted small center" style={{ padding: 24 }}>لا طلبات في هذه الفترة</div>;
+  const line = (r: Sums) => <><td>{r.orders}</td><td>{r.completed}</td><td>{r.cancelled}</td><td>{money(r.subtotal)}</td><td>{money(r.discount)}</td><td>{money(r.delivery)}</td><td>{money(r.total)}</td>{fin && <><td>{money(r.commission ?? 0)}</td><td>{money(r.net ?? 0)}</td></>}</>;
+  return <div className="tbl-wrap" data-report><table><thead><tr><th>الفترة</th><th>الطلبات</th><th>مكتملة</th><th>ملغاة</th><th>المبيعات</th><th>الخصومات</th><th>التوصيل</th><th>الإجمالي</th>{fin && <><th>العمولة</th><th>الصافي لك</th></>}</tr></thead><tbody>{rows.map((r) => <tr key={r.period}><td dir="ltr" style={{ textAlign: 'start' }}>{r.period}</td>{line(r)}</tr>)}<tr style={{ fontWeight: 800 }}><td>المجموع</td>{line(totals)}</tr></tbody></table></div>;
+}
 
 export interface StatementData { count: number; gross: number; commission: number; net: number; collected: number; unpaid: number; owedByPartner: number; owedToPartner: number; settled: number; balance: number }
 /** Cash orders leave the money with the partner (who owes the commission); other methods leave it with the platform. */

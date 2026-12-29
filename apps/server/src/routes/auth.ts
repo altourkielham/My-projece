@@ -185,6 +185,20 @@ export function registerAuth(app: FastifyInstance) {
     return { ok: true };
   });
 
+  /** The person disappears; finished orders keep their amounts, because the stores' accounts depend on them. */
+  app.post('/api/auth/delete-account', { preHandler: needAuth('customer', 'driver') }, async (req) => {
+    const u = req.user!; const b = z.object({ password: z.string().optional() }).parse(req.body ?? {}); await confirmIdentity(u, b.password);
+    tx(() => {
+      if (get("SELECT 1 FROM orders WHERE customer_id = ? AND status NOT IN ('completed','rejected','cancelled')", u.id) || get("SELECT 1 FROM deliveries WHERE driver_id = ? AND status IN ('assigned','picked_up')", u.id)) throw conflict('HAS_ACTIVE', 'لديك طلب لم ينتهِ بعد. احذف الحساب بعد اكتماله أو إلغائه');
+      const gone = 'حساب محذوف'; revokeAllSessions(u.id); purge(u.id);
+      run("UPDATE orders SET customer_name = ?, customer_phone = '', address = '—', address_lat = NULL, address_lng = NULL, note = '' WHERE customer_id = ?", gone, u.id); run('UPDATE order_events SET by_name = ? WHERE by_id = ?', gone, u.id); run('UPDATE reviews SET customer_name = ? WHERE order_id IN (SELECT id FROM orders WHERE customer_id = ?)', gone, u.id);
+      run("UPDATE complaints SET subject = 'شكوى من حساب محذوف', body = '', reply = '' WHERE customer_id = ?", u.id); run("UPDATE drivers SET online = 0, busy = 0, lat = NULL, lng = NULL, last_location_at = NULL, vehicle = '', approval = 'rejected' WHERE user_id = ?", u.id);
+      run("UPDATE users SET name = ?, phone = NULL, email = NULL, phone_verified = 0, email_verified = 0, google_sub = NULL, password_hash = NULL, status = 'suspended', deleted_at = ? WHERE id = ?", gone, now(), u.id);
+      audit({ id: u.id, name: gone, role: u.role, ip: '' }, { action: 'auth.account_deleted', entity: 'user', entityId: u.id }); emit({ type: 'auth.account_deleted', actorId: u.id, payload: { role: u.role } });
+    });
+    dropSessionCache(); return { ok: true };
+  });
+
   // --- two-factor (admins) ---
   app.post('/api/auth/2fa/setup', { preHandler: needAuth('admin') }, async (req) => {
     if (get<any>('SELECT totp_enabled FROM users WHERE id = ?', req.user!.id)?.totp_enabled) throw bad('TOTP_ENABLED', 'المصادقة الثنائية مفعّلة. أوقفها بكلمة المرور أولاً'); // a stolen session must not switch it off
@@ -215,5 +229,7 @@ export function registerAuth(app: FastifyInstance) {
     });
   }
 }
+/** Rows that hold nothing but the person's own data. */
+function purge(id: string) { for (const q of ['DELETE FROM addresses WHERE user_id = ?', 'DELETE FROM favorites WHERE user_id = ?', 'DELETE FROM notifications WHERE user_id = ?', 'DELETE FROM notifications WHERE about = ?', "UPDATE events SET payload = '{}' WHERE user_id = ?", "UPDATE events SET payload = '{}' WHERE actor_id = ?", 'DELETE FROM push_subs WHERE user_id = ?', 'DELETE FROM password_resets WHERE user_id = ?', "DELETE FROM messages WHERE thread = 'cust:' || ?", 'DELETE FROM otp_codes WHERE phone = (SELECT phone FROM users WHERE id = ?)', 'DELETE FROM sessions WHERE user_id = ?']) run(q, id); }
 function checkLockedSoft(key: string) { checkLocked(key); recordFail(key); } // max 5 requests / window per e-mail and caller
 function tooMany(key: string, max: number) { try { checkLocked(key); } catch { return true; } recordFail(key, max); return false; }

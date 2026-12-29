@@ -9,6 +9,9 @@ import { bad, conflict, notFound, now, uid } from '../util.ts';
 import { eventsSince, lastEventId } from '../realtime.ts';
 import { emit } from '../realtime.ts';
 import { getSettings } from '../lib/settings.ts';
+import { publishedConfig } from '../lib/homeConfig.ts';
+import { listPartners } from '../lib/listing.ts';
+import { alertAdmins, noticeFilter, startsRun } from '../lib/notices.ts';
 
 const line = z.object({ productId: z.string(), sizeId: z.string().nullable().optional(), optionIds: z.array(z.string()).max(40).optional(), qty: z.number().int().min(1).max(99), note: z.string().max(200).optional() });
 
@@ -61,10 +64,14 @@ export function registerCustomer(app: FastifyInstance) {
     const id = uid('adr'); run('INSERT INTO addresses (id, user_id, label, text, lat, lng, zone) VALUES (?,?,?,?,?,?,?)', id, req.user!.id, b.label, b.text, b.lat ?? null, b.lng ?? null, b.zone ?? null);
     return { ok: true, id };
   });
+  app.put('/api/me/addresses/:id', auth, async (req) => {
+    const b = z.object({ label: z.string().min(1).max(40), text: z.string().min(3).max(300), lat: z.number().nullable().default(null), lng: z.number().nullable().default(null) }).parse(req.body);
+    const r = run('UPDATE addresses SET label = ?, text = ?, lat = ?, lng = ? WHERE id = ? AND user_id = ?', b.label, b.text, b.lat, b.lng, (req.params as any).id, req.user!.id); if (!Number(r.changes)) throw notFound('ADDRESS_NOT_FOUND'); return { ok: true };
+  });
   app.delete('/api/me/addresses/:id', auth, async (req) => { run('DELETE FROM addresses WHERE id = ? AND user_id = ?', (req.params as any).id, req.user!.id); return { ok: true }; });
 
   // ----- favorites -----
-  app.get('/api/me/favorites', auth, async (req) => ({ ok: true, ids: all<any>('SELECT partner_id FROM favorites WHERE user_id = ?', req.user!.id).map((r) => r.partner_id) }));
+  app.get('/api/me/favorites', auth, async (req) => { const ids = all<any>('SELECT partner_id FROM favorites WHERE user_id = ? ORDER BY rowid DESC', req.user!.id).map((r) => r.partner_id); if ((req.query as any)?.only === 'ids') return { ok: true, ids }; return { ok: true, ids, partners: ids.length ? listPartners(publishedConfig(), { ids, limit: 200, offset: 0 }).partners : [] }; });
   app.post('/api/me/favorites/:partnerId', auth, async (req) => {
     const pid = (req.params as any).partnerId; const has = get('SELECT 1 FROM favorites WHERE user_id = ? AND partner_id = ?', req.user!.id, pid);
     if (has) run('DELETE FROM favorites WHERE user_id = ? AND partner_id = ?', req.user!.id, pid); else { if (!get('SELECT 1 FROM partners WHERE id = ?', pid)) throw notFound('PARTNER_NOT_FOUND'); run('INSERT INTO favorites (user_id, partner_id) VALUES (?,?)', req.user!.id, pid); }
@@ -73,21 +80,16 @@ export function registerCustomer(app: FastifyInstance) {
 
   // ----- notifications, complaints, support -----
   app.get('/api/me/notifications', { preHandler: needAuth() }, async (req) => {
-    const u = req.user!;
-    const topics = u.role !== 'admin' ? [] : ['orders', 'customers'].filter((k) => u.isSuper || u.permissions[k]); // a manager reads only the notices of their own areas
-    const rows = all<any>(`SELECT * FROM notifications WHERE (topic IS NULL OR topic IN (${topics.map(() => '?').join(',') || 'NULL'})) AND (user_id = ? OR (user_id IS NULL AND role = ? AND (partner_id IS NULL OR partner_id = ?)) OR (user_id IS NULL AND role IS NULL AND partner_id IS NULL)) ORDER BY at DESC LIMIT 60`, ...topics, u.id, u.role, u.partnerId ?? '');
-    return { ok: true, notifications: rows.map((r) => ({ id: r.id, title: r.title, body: r.body, at: r.at, read: (JSON.parse(r.read_by) as string[]).includes(u.id) })) };
+    const u = req.user!; const f = noticeFilter(u); const seen = get<any>('SELECT notices_seen_at AS t FROM users WHERE id = ?', u.id)?.t ?? 0;
+    const list = all<any>(`SELECT * FROM notifications WHERE ${f.where} ORDER BY at DESC LIMIT 60`, ...f.params).map((r) => ({ id: r.id, title: r.title, body: r.body, url: r.url, at: r.at, read: r.at <= seen || (JSON.parse(r.read_by) as string[]).includes(u.id) }));
+    return { ok: true, notifications: list, unread: list.filter((n) => !n.read).length };
   });
-  app.post('/api/me/notifications/read', { preHandler: needAuth() }, async (req) => {
-    const u = req.user!;
-    for (const r of all<any>('SELECT id, read_by FROM notifications ORDER BY at DESC LIMIT 100')) { const a = JSON.parse(r.read_by) as string[]; if (!a.includes(u.id)) run('UPDATE notifications SET read_by = ? WHERE id = ?', JSON.stringify([...a, u.id]), r.id); }
-    return { ok: true };
-  });
+  app.post('/api/me/notifications/read', { preHandler: needAuth() }, async (req) => { run('UPDATE users SET notices_seen_at = ? WHERE id = ?', now(), req.user!.id); return { ok: true }; });
   app.post('/api/complaints', auth, async (req) => {
     const b = z.object({ subject: z.string().min(2).max(120), body: z.string().min(2).max(1000), orderNumber: z.string().max(30).optional() }).parse(req.body);
     const o = b.orderNumber ? get<any>('SELECT partner_id FROM orders WHERE number = ? AND customer_id = ?', b.orderNumber, req.user!.id) : undefined;
     const id = uid('cmp'); run('INSERT INTO complaints (id, customer_id, partner_id, order_number, subject, body, at) VALUES (?,?,?,?,?,?,?)', id, req.user!.id, o?.partner_id ?? null, b.orderNumber ?? '', b.subject, b.body, now());
-    run("INSERT INTO notifications (id, role, topic, title, body, at) VALUES (?, 'admin', 'customers', 'شكوى جديدة', ?, ?)", uid('n'), b.subject, now());
+    alertAdmins('customers', { title: 'شكوى جديدة', body: b.subject, url: '/complaints', tag: `complaint-${id}`, about: req.user!.id });
     emit({ type: 'complaint.created', userId: req.user!.id, partnerId: o?.partner_id ?? null, payload: { subject: b.subject } });
     return { ok: true, id };
   });
@@ -95,7 +97,8 @@ export function registerCustomer(app: FastifyInstance) {
   app.get('/api/me/support', auth, async (req) => ({ ok: true, messages: all<any>('SELECT id, from_role AS "from", from_name AS fromName, text, at FROM messages WHERE thread = ? ORDER BY at', `cust:${req.user!.id}`) }));
   app.post('/api/me/support', auth, async (req) => {
     const b = z.object({ text: z.string().min(1).max(500) }).parse(req.body);
-    run('INSERT INTO messages (id, thread, from_role, from_name, text, at) VALUES (?,?,?,?,?,?)', uid('msg'), `cust:${req.user!.id}`, 'customer', req.user!.name, b.text, now());
+    const thread = `cust:${req.user!.id}`; const first = startsRun(thread, 'customer'); run('INSERT INTO messages (id, thread, from_role, from_name, text, at) VALUES (?,?,?,?,?,?)', uid('msg'), thread, 'customer', req.user!.name, b.text, now());
+    alertAdmins('customers', { title: `رسالة من ${req.user!.name || 'زبون'}`, body: b.text, url: '/messages', tag: `chat-${thread}`, about: req.user!.id }, first);
     emit({ type: 'support.message', userId: req.user!.id, payload: { thread: `cust:${req.user!.id}`, from: 'customer' } });
     return { ok: true };
   });

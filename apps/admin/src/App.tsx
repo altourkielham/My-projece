@@ -1,6 +1,7 @@
 import { Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { useUser } from '@shared/client';
 import { ConnectionBar, Empty, ErrorBoundary, ToastProvider } from '@shared/components/ui';
+import { NoticesPage } from '@shared/components/Notices';
 import Login from '@shared/Login';
 import { usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
@@ -29,7 +30,7 @@ export default function App() {
           <Route path="drivers" element={p('drivers', <DriversPage />)} /><Route path="drivers/:id" element={p('drivers', <DriverPage />)} /><Route path="customers" element={p('customers', <CustomersPage />)} /><Route path="customers/:id" element={p('customers', <CustomerPage />)} />
           <Route path="layout" element={p('layouts', <LayoutPage />)} /><Route path="offers" element={p('offers', <OffersPage />)} /><Route path="finance" element={p('stats', <FinancePage />)} />
           <Route path="notify" element={p('customers stores offers', <NotifyPage />)} /><Route path="complaints" element={p('customers', <ComplaintsPage />)} /><Route path="messages" element={p('customers stores', <MessagesPage />)} />
-          <Route path="admins" element={p('add_admins', <AdminsPage />)} /><Route path="audit" element={p('audit', <AuditPage />)} /><Route path="settings" element={p('settings', <SettingsPage />)} /><Route path="security" element={<SecurityPage />} />
+          <Route path="admins" element={p('add_admins', <AdminsPage />)} /><Route path="audit" element={p('audit', <AuditPage />)} /><Route path="settings" element={p('settings', <SettingsPage />)} /><Route path="security" element={<SecurityPage />} /><Route path="notifications" element={<NoticesPage />} />
         </Route></Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

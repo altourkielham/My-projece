@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at INTEGER NOT NULL,
   created_by TEXT,
   last_login_at INTEGER,
-  last_seen_at INTEGER
+  last_seen_at INTEGER,
+  notices_seen_at INTEGER,
+  deleted_at INTEGER
 );
 -- one person may be a customer, a store owner and a driver with the same number: unique inside each app, not across them
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone, role);
@@ -212,12 +214,14 @@ CREATE TABLE IF NOT EXISTS secrets (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, session_id TEXT NOT NULL, user_id TEXT NOT NULL, p256dh TEXT NOT NULL, auth TEXT NOT NULL, created_at INTEGER NOT NULL, ok_at INTEGER, fails INTEGER NOT NULL DEFAULT 0);
 CREATE INDEX IF NOT EXISTS idx_push_user ON push_subs(user_id);
 CREATE INDEX IF NOT EXISTS idx_push_session ON push_subs(session_id);
-CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, user_id TEXT, role TEXT, partner_id TEXT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, read_by TEXT NOT NULL DEFAULT '[]', topic TEXT);
+CREATE TABLE IF NOT EXISTS notifications (id TEXT PRIMARY KEY, user_id TEXT, role TEXT, partner_id TEXT, title TEXT NOT NULL, body TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, read_by TEXT NOT NULL DEFAULT '[]', topic TEXT, url TEXT NOT NULL DEFAULT '', about TEXT);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, at);
+CREATE INDEX IF NOT EXISTS idx_notif_at ON notifications(at);
 CREATE TABLE IF NOT EXISTS complaints (id TEXT PRIMARY KEY, customer_id TEXT NOT NULL, partner_id TEXT, order_number TEXT NOT NULL DEFAULT '', subject TEXT NOT NULL, body TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'open', reply TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS messages (id TEXT PRIMARY KEY, thread TEXT NOT NULL, from_role TEXT NOT NULL, from_name TEXT NOT NULL DEFAULT '', text TEXT NOT NULL, at INTEGER NOT NULL);
 CREATE INDEX IF NOT EXISTS idx_msg_thread ON messages(thread, at);
 CREATE TABLE IF NOT EXISTS reviews (id TEXT PRIMARY KEY, partner_id TEXT NOT NULL, order_id TEXT, customer_name TEXT NOT NULL, stars INTEGER NOT NULL, text TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_reviews_partner ON reviews(partner_id, at);
 CREATE TABLE IF NOT EXISTS favorites (user_id TEXT NOT NULL, partner_id TEXT NOT NULL, PRIMARY KEY (user_id, partner_id));
 CREATE TABLE IF NOT EXISTS payouts (id TEXT PRIMARY KEY, partner_id TEXT NOT NULL, amount INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL, by_id TEXT);
 `;

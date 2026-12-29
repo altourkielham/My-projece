@@ -1,5 +1,6 @@
 import { Navigate, Route, Routes } from 'react-router-dom';
 import { ConnectionBar, ErrorBoundary, ToastProvider } from '@shared/components/ui';
+import { PrivacyPage } from '@shared/components/Privacy';
 import { Splash } from '@shared/components/Splash';
 import Login from '@shared/Login';
 import { usePush } from '@shared/push';
@@ -24,7 +25,7 @@ export default function App() {
         <Route element={<CustomerLayout theme={t} />}>
           <Route index element={<Home />} /><Route path="restaurants" element={<PartnersPage />} /><Route path="section/:id" element={<SectionPage />} /><Route path="search" element={<SearchPage />} /><Route path="favorites" element={<Favorites />} /><Route path="offers" element={<Offers />} />
           <Route path="r/:id" element={<PartnerPage />} /><Route path="cart" element={<CartPage />} /><Route path="orders" element={<OrdersPage />} /><Route path="orders/:id" element={<OrderDetail />} />
-          <Route path="notifications" element={<NotificationsPage />} /><Route path="profile" element={<ProfilePage theme={t} />} /><Route path="support" element={<SupportPage />} />
+          <Route path="notifications" element={<NotificationsPage />} /><Route path="profile" element={<ProfilePage theme={t} />} /><Route path="support" element={<SupportPage />} /><Route path="privacy" element={<PrivacyPage />} />
         </Route>
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>

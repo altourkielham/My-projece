@@ -105,8 +105,11 @@ export function useLive(handler: (e: LiveEvent) => void) { const ref = useRef(ha
 // ---------- cached queries ----------
 interface Entry { data: any; at: number }
 const cache = new Map<string, Entry>();
-const PERSIST = /^\/api\/(config|partners|orders|partner\/(me|orders)|driver\/(me|deliveries)|me\/)/; // small lists that keep the app usable offline
+const PERSIST = /^\/api\/(config|home|offers|partners|orders|partner\/(me|orders)|driver\/(me|deliveries)|me\/)/; // small lists that keep the app usable offline
 const clearPersisted = () => { try { for (const key of Object.keys(localStorage)) if (key.startsWith(k('q:'))) localStorage.removeItem(key); } catch { /* */ } };
+const mounted = new Map<string, Set<() => Promise<void>>>();
+/** Reloads one address wherever it is shown (for example the list and the number on the bell). */
+export const refresh = async (path: string) => { await Promise.all([...(mounted.get(path) ?? [])].map((f) => f())); };
 export interface Query<T> { data: T | null; error: ApiError | null; loading: boolean; stale: boolean; refetch: () => Promise<void> }
 /** Shows the last known data immediately, then refreshes. `on` = live-event prefixes that trigger a refresh. */
 export function useQuery<T = any>(path: string | null, o: { on?: string[]; poll?: number } = {}): Query<T> {
@@ -118,7 +121,7 @@ export function useQuery<T = any>(path: string | null, o: { on?: string[]; poll?
     try { const d = await api<T>('GET', path); cache.set(path, { data: d, at: Date.now() }); if (cache.size > 120) cache.delete(cache.keys().next().value!); if (PERSIST.test(path)) storage.set(`q:${path}`, d); if (alive.current && id === seq.current) set({ path, data: d, error: null, loading: false, stale: false }); }
     catch (e) { const gone = [403, 404, 410].includes((e as ApiError).status); if (gone) { cache.delete(path); storage.del(`q:${path}`); } /* removed or no longer allowed: the old copy must not stay on screen */ if (alive.current && id === seq.current) set((s) => ({ ...s, path, data: gone ? null : s.data, error: e as ApiError, loading: false, stale: !gone && !!s.data })); }
   }, [path]);
-  useEffect(() => { alive.current = true; if (st.path !== path) set(init(path)); refetch(); resync.add(refetch); return () => { alive.current = false; resync.delete(refetch); }; }, [path]); // eslint-disable-line
+  useEffect(() => { alive.current = true; if (st.path !== path) set(init(path)); refetch(); resync.add(refetch); const key = path ?? ''; (mounted.get(key) ?? mounted.set(key, new Set()).get(key)!).add(refetch); return () => { alive.current = false; resync.delete(refetch); const m = mounted.get(key); m?.delete(refetch); if (!m?.size) mounted.delete(key); }; }, [path]); // eslint-disable-line
   const t = useRef<any>(0); const on = o.on;
   useLive((e) => { if (on?.some((p) => e.type.startsWith(p))) { clearTimeout(t.current); t.current = setTimeout(refetch, 150 + Math.random() * 250); } }); // bursts collapse into one request
   useEffect(() => { if (!o.poll) return; const i = setInterval(() => { if (!document.hidden) refetch(); }, o.poll); return () => clearInterval(i); }, [o.poll, refetch]);
@@ -129,6 +132,8 @@ export function useQuery<T = any>(path: string | null, o: { on?: string[]; poll?
 // ---------- platform config ----------
 const FALLBACK: AppConfig = { settings: { platformName: 'براق', platformLogo: 'brand/logo.jpg', tagline: 'اطلب أي شيء… يصلك كالبرق', brandColor: '#F26A1B', currencyCode: 'SYP', currencySymbol: 'ل.س', supportPhone: '', supportEmail: '', ordersPaused: false, pauseMessage: '', cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, auth: { sms: false, email: false, test: false, google: '' } }, config: { sections: [], banners: [], featuredPartnerIds: [], featuredProductIds: [], partnerOrder: {}, hiddenPartnerIds: [], texts: {} }, version: 0, preview: false, paymentMethods: [] };
 const cfg = store<AppConfig>(FALLBACK);
+/** Added to layout-dependent requests, so a preview shows the draft everywhere. */
+export const withPreview = (path: string) => (PV ? `${path}${path.includes('?') ? '&' : '?'}preview=${encodeURIComponent(PV)}` : path);
 const previewToken = () => { try { return new URLSearchParams(location.search).get('preview') || ''; } catch { return ''; } };
 const PV = previewToken();
 export async function loadConfig() { try { const d = await api<AppConfig>('GET', `/api/config${PV ? `?preview=${encodeURIComponent(PV)}` : ''}`); cfg.set(d); if (!d.preview) storage.set('config', d); } catch { /* keep the last known layout */ } }

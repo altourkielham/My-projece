@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { api, currentUser, logout, patchUser, useQuery, useUser } from '../client';
+import { api, currentUser, logout, patchUser, setSession, useQuery, useUser } from '../client';
 import { timeAgo } from '../utils';
 import { Field, QueryState, useAction } from './ui';
 
@@ -7,6 +7,11 @@ export function PasswordCard() {
   const has = useUser()?.hasPassword !== false; const label = has ? 'تغيير كلمة المرور' : 'تعيين كلمة مرور';
   const [f, setF] = useState({ current: '', password: '' }); const { run, busy } = useAction(); const [open, setOpen] = useState(false); if (!open) return <button className="btn ghost" onClick={() => setOpen(true)}>{label}</button>;
   return <form className="card" onSubmit={(e) => { e.preventDefault(); run(async () => { await api('POST', '/api/auth/change-password', f); patchUser({ ...currentUser()!, hasPassword: true }); setOpen(false); setF({ current: '', password: '' }); }, 'تغيّرت كلمة المرور وخرجت بقية الأجهزة'); }}>{has && <Field label="كلمة المرور الحالية"><input className="input" type="password" autoComplete="current-password" required value={f.current} onChange={(e) => setF({ ...f, current: e.target.value })} /></Field>}<Field label="كلمة المرور الجديدة"><input className="input" type="password" autoComplete="new-password" minLength={8} required value={f.password} onChange={(e) => setF({ ...f, password: e.target.value })} /></Field><button className="btn" disabled={busy}>حفظ</button></form>;
+}
+/** Asked for by the app stores: the account can be deleted from inside the app. */
+export function DeleteAccountCard({ warn }: { warn: string }) {
+  const u = useUser(); const [open, setOpen] = useState(false); const [password, setPassword] = useState(''); const { run, busy } = useAction(); if (!u) return null; if (!open) return <button className="link-btn" style={{ color: 'var(--bad)' }} onClick={() => setOpen(true)}>حذف الحساب</button>;
+  return <form className="card" data-delete-account onSubmit={(e) => { e.preventDefault(); if (window.confirm('حذف الحساب نهائياً؟ لا يمكن التراجع عن ذلك.')) run(async () => { await api('POST', '/api/auth/delete-account', { password: password || undefined }); setSession('', null); }, 'حُذف حسابك'); }}><b>حذف الحساب</b><p className="small muted">{warn}</p>{u.hasPassword && !u.isGuest && <Field label="كلمة المرور"><input id="del-pass" className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>}<div className="row"><button className="btn danger" disabled={busy}>احذف حسابي</button><button type="button" className="btn line" onClick={() => setOpen(false)}>تراجع</button></div></form>;
 }
 const browser = (ua: string) => (/iPhone|iPad/.test(ua) ? 'آيفون/آيباد' : /Android/.test(ua) ? 'أندرويد' : /Windows/.test(ua) ? 'ويندوز' : /Mac/.test(ua) ? 'ماك' : /Linux/.test(ua) ? 'لينكس' : 'جهاز');
 export function SessionsCard() {

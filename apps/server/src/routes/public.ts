@@ -3,7 +3,8 @@ import { z } from 'zod';
 import { all, get } from '../db.ts';
 import { messenger } from '../auth.ts';
 import { openState } from '../lib/hours.ts';
-import { getSettings } from '../lib/settings.ts';
+import { getSettings, PRIVACY } from '../lib/settings.ts';
+import { discounted, homeGroups, listPartners, sectionFilter } from '../lib/listing.ts';
 import { draftConfig, previewTokenValid, publishedConfig, publishedMeta } from '../lib/homeConfig.ts';
 import { partnerMenu, serializePartner, serializeProduct, basePrice, KINDS } from '../lib/catalog.ts';
 import { json, notFound, now } from '../util.ts';
@@ -23,24 +24,18 @@ export function registerPublic(app: FastifyInstance) {
     return { ok: true, preview: !!preview, settings: publicSettings(), config: { ...cfg, banners: cfg.banners.filter((b) => b.active && (!b.startsAt || b.startsAt <= d) && (!b.endsAt || b.endsAt >= d)).sort((a, b) => a.order - b.order), sections: cfg.sections.filter((s) => s.visible).sort((a, b) => a.order - b.order) }, version: publishedMeta()?.id ?? 0, paymentMethods: all<any>('SELECT id, name, kind, details FROM payment_methods WHERE active = 1') };
   });
 
+  /** The layout a visitor sees: published, or the draft for whoever holds a preview link. */
+  const layout = (req: any) => { const pv = String(req.query?.preview || ''); return pv && previewTokenValid(pv) ? draftConfig().config : publishedConfig(); };
   app.get('/api/partners', async (req) => {
-    const q = z.object({ kind: z.string().optional(), q: z.string().max(60).optional(), featured: z.string().optional(), limit: z.coerce.number().min(1).max(100).default(50), offset: z.coerce.number().min(0).default(0), open: z.string().optional() }).parse(req.query);
-    const cfg = publishedConfig(); const hidden = new Set(cfg.hiddenPartnerIds);
-    const where = ["status = 'active'"]; const p: any[] = [];
-    if (q.kind) { where.push('kind = ?'); p.push(q.kind); }
-    if (q.q) { where.push('name LIKE ?'); p.push(`%${q.q}%`); }
-    if (q.featured === '1') { where.push('featured = 1'); }
-    const rows = all<any>(`SELECT * FROM partners WHERE ${where.join(' AND ')} ORDER BY featured DESC, sort_order, name`, ...p).filter((r) => !hidden.has(r.id));
-    const order = q.kind ? cfg.partnerOrder[q.kind] ?? [] : [];
-    if (order.length) rows.sort((a, b) => (order.indexOf(a.id) + 1 || 1e9) - (order.indexOf(b.id) + 1 || 1e9));
-    let list = rows.map((r) => serializePartner(r));
-    if (q.open === '1') list = list.filter((x) => x.isOpen);
-    return { ok: true, total: list.length, partners: list.slice(q.offset, q.offset + q.limit) };
+    const q = z.object({ kind: z.string().optional(), section: z.string().max(80).optional(), q: z.string().max(60).optional(), featured: z.string().optional(), limit: z.coerce.number().int().min(1).max(100).default(50), offset: z.coerce.number().int().min(0).max(1e9).default(0), open: z.enum(['0', '1']).optional() }).parse(req.query);
+    const cfg = layout(req); const s = q.section ? cfg.sections.find((x) => x.id === q.section) : undefined; if (q.section && !s) throw notFound('SECTION_NOT_FOUND');
+    return { ok: true, ...listPartners(cfg, { ...(s ? sectionFilter(s) : { kind: q.kind || undefined }), q: q.q, featured: q.featured === '1', open: q.open === undefined ? undefined : q.open === '1', limit: q.limit, offset: q.offset }) };
   });
+  app.get('/api/home', async (req) => ({ ok: true, groups: homeGroups(layout(req)) }));
 
   /** Hand-picked stores and products for the home screen, in the order chosen by the admin. */
   app.get('/api/featured', async (req) => {
-    const pv = String((req.query as any)?.preview || ''); const cfg = pv && previewTokenValid(pv) ? draftConfig().config : publishedConfig();
+    const cfg = layout(req);
     const partners = cfg.featuredPartnerIds.map((x) => get<any>("SELECT * FROM partners WHERE id = ? AND status = 'active'", x)).filter(Boolean).map((r) => serializePartner(r));
     const products = cfg.featuredProductIds.map((x) => get<any>("SELECT p.*, pa.name AS partner_name FROM products p JOIN partners pa ON pa.id = p.partner_id WHERE p.id = ? AND p.hidden = 0 AND p.available = 1 AND pa.status = 'active'", x)).filter(Boolean).map((r: any) => ({ ...serializeProduct(r), partnerName: r.partner_name }));
     return { ok: true, partners, products };
@@ -61,7 +56,8 @@ export function registerPublic(app: FastifyInstance) {
     return { ok: true, partners, products };
   });
 
-  app.get('/api/offers', async () => ({ ok: true, offers: all<any>("SELECT o.id, o.partner_id AS partnerId, o.title, o.description, o.image, o.ends_at AS endsAt, p.name AS partnerName FROM offers o LEFT JOIN partners p ON p.id = o.partner_id WHERE o.active = 1 AND (o.ends_at IS NULL OR o.ends_at = '' OR o.ends_at >= ?) AND (o.partner_id IS NULL OR p.status = 'active')", new Date().toLocaleDateString('en-CA')) }));
+  app.get('/api/offers', async () => ({ ok: true, products: discounted(publishedConfig()), offers: all<any>("SELECT o.id, o.partner_id AS partnerId, o.title, o.description, o.image, o.ends_at AS endsAt, p.name AS partnerName FROM offers o LEFT JOIN partners p ON p.id = o.partner_id WHERE o.active = 1 AND (o.ends_at IS NULL OR o.ends_at = '' OR o.ends_at >= ?) AND (o.partner_id IS NULL OR p.status = 'active')", new Date().toLocaleDateString('en-CA')) }));
+  app.get('/api/privacy', async () => ({ ok: true, text: getSettings().privacyText || PRIVACY, supportPhone: getSettings().supportPhone, supportEmail: getSettings().supportEmail }));
   app.get('/api/kinds', async () => ({ ok: true, kinds: KINDS }));
 }
 export { json, openState, onlineCounts };

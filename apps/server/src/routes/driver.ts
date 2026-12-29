@@ -7,6 +7,7 @@ import { all, get, run, tx } from '../db.ts';
 import { emit } from '../realtime.ts';
 import { ORDER_SELECT, driverAccept, driverStep, serializeOrder } from '../lib/orders.ts';
 import { getSettings } from '../lib/settings.ts';
+import { alertAdmins } from '../lib/notices.ts';
 import { bad, conflict, forbidden, normalizePhone, now, uid } from '../util.ts';
 
 export const driverRow = (id: string) => get<any>('SELECT d.*, u.name, u.phone, u.email, u.status, u.created_at, u.last_seen_at FROM drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ?', id);
@@ -24,7 +25,7 @@ export function registerDriver(app: FastifyInstance) {
     const proved = messenger.available().sms; taken(); if (proved) { if (!b.code) throw bad('CODE_REQUIRED', 'أدخل الرمز المرسل إلى هاتفك'); verifyOtp(b.phone, b.code, req.ip); }
     const id = uid('drv'); const hash = await hashPassword(b.password);
     tx(() => { const h = taken(); if (h) run('UPDATE users SET phone = NULL WHERE id = ?', h.id); run("INSERT INTO users (id, role, phone, phone_verified, password_hash, name, status, created_at) VALUES (?, 'driver', ?, ?, ?, ?, 'pending', ?)", id, phone, proved ? 1 : 0, hash, b.name.trim(), now()); run("INSERT INTO drivers (user_id, vehicle, approval) VALUES (?, ?, 'pending')", id, b.vehicle); });
-    audit({ id, name: b.name, role: 'driver', ip: req.ip }, { action: 'driver.apply', entity: 'driver', entityId: id }); emit({ type: 'driver.applied', actorId: id, payload: { name: b.name } });
+    audit({ id, name: b.name, role: 'driver', ip: req.ip }, { action: 'driver.apply', entity: 'driver', entityId: id }); emit({ type: 'driver.applied', actorId: id, payload: { name: b.name } }); alertAdmins('drivers', { title: 'طلب انضمام سائق', body: b.name, url: '/drivers', tag: `apply-${id}`, about: id });
     return { ok: true };
   });
 

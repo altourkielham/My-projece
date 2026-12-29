@@ -4,6 +4,8 @@ import { useToast } from '@shared/components/ui';
 import { img, useConfig } from '@shared/client';
 import type { Section } from '@shared/types';
 
+/** Page that lists the stores of a section. */
+export const listOf = (t: Section) => (t.link.type === 'partners' ? `/section/${t.id}` : `/restaurants?kind=${t.link.kind || t.kind}`);
 export function useOpenSection() {
   const nav = useNavigate(); const toast = useToast(); const all = useConfig().config.sections;
   return (t: Section) => {
@@ -11,7 +13,7 @@ export function useOpenSection() {
     if (all.some((x) => x.parentId === t.id)) return nav(`/section/${t.id}`);
     if (t.link.type === 'partner' && t.link.partnerId) return nav(`/r/${t.link.partnerId}`);
     if (t.link.type === 'url' && t.link.url) return window.open(t.link.url, '_blank', 'noopener');
-    nav(`/restaurants?kind=${t.link.kind || t.kind}`);
+    nav(listOf(t));
   };
 }
 /** Section tiles exactly as arranged by the admin. */

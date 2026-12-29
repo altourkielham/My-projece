@@ -4,18 +4,15 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { api, logout, patchUser, useConfig, useQuery, useUser } from '@shared/client';
 import { testCode } from '@shared/Login';
 import { Chat } from '@shared/components/Chat';
-import { SessionsCard, PasswordCard } from '@shared/components/Security';
+import { NoticesPage } from '@shared/components/Notices';
+import { DeleteAccountCard, SessionsCard, PasswordCard } from '@shared/components/Security';
 import { Empty, Field, QueryState, useAction } from '@shared/components/ui';
 import { PushCard } from '@shared/push';
-import { timeAgo } from '@shared/utils';
 import { AddressModal } from '../components/Address';
 import { dropPending, usePending } from '../cart';
 
 const Gate = ({ next, text, icon }: { next: string; text: string; icon?: React.ReactNode }) => <Empty icon={icon} text={text}><Link className="btn" to={`/login?next=${next}`}>دخول</Link></Empty>;
-export function NotificationsPage() {
-  const u = useUser(); const { run } = useAction(); const q = useQuery<{ notifications: { id: string; title: string; body: string; at: number; read: boolean }[] }>(u ? '/api/me/notifications' : null, { on: ['order.', 'delivery.', 'public.notice', 'complaint.'] }); if (!u) return <Gate next="/notifications" icon={<Bell size={40} />} text="سجّل الدخول لعرض الإشعارات" />; const list = q.data?.notifications ?? [];
-  return <><div className="row between" style={{ marginBottom: 12 }}><h2>الإشعارات</h2>{list.some((n) => !n.read) && <button className="btn sm ghost" onClick={() => run(async () => { await api('POST', '/api/me/notifications/read'); await q.refetch(); })}>تحديد الكل كمقروء</button>}</div><QueryState q={q} />{q.data && (list.length ? <div className="col">{list.map((n) => <div key={n.id} className="card flat" style={n.read ? undefined : { background: 'color-mix(in srgb, var(--brand) 8%, var(--surface))' }}><b>{n.title}</b><div className="small">{n.body}</div><div className="hint">{timeAgo(n.at)}</div></div>)}</div> : <Empty icon={<Bell size={36} />} text="لا توجد إشعارات" />)}</>;
-}
+export function NotificationsPage() { return useUser() ? <NoticesPage /> : <Gate next="/notifications" icon={<Bell size={40} />} text="سجّل الدخول لعرض الإشعارات" />; }
 /** Proves the number on the account with a text-message code; from then on that number opens this account and nobody else can claim it. */
 function VerifyPhone() {
   const u = useUser()!; const sms = useConfig().settings.auth.sms; const { run, busy } = useAction(); const [f, setF] = useState({ code: '', password: '' }); const [sent, setSent] = useState(false); const [test, setTest] = useState(''); const [tg, setTg] = useState(false);
@@ -35,7 +32,7 @@ export function ProfilePage({ theme }: { theme: { theme: string; toggle: () => v
       <div className="card col"><Link to="/favorites" className="row"><Heart size={18} />المفضلة</Link><Link to="/offers" className="row"><Tag size={18} />العروض والخصومات</Link><Link to="/support" className="row"><Headphones size={18} />التواصل مع الدعم</Link><button className="row" style={row} onClick={() => setAddr(true)}><MapPin size={18} />عناويني</button><button className="row" style={row} onClick={theme.toggle}>{theme.theme === 'dark' ? <Sun size={18} /> : <Moon size={18} />}الوضع {theme.theme === 'dark' ? 'النهاري' : 'الليلي'}</button></div>
       <PushCard text="فعّلها لتعرف حالة طلبك والتطبيق مغلق." />
       {!u.isGuest && <><PasswordCard /><SessionsCard /></>}
-      <button className="btn danger" onClick={() => { if (pending && !window.confirm('لديك طلب لم يتأكد بعد، ولن يُرسل بعد الخروج. متابعة؟')) return; if (u.isGuest && !window.confirm('أنت ضيف: بعد الخروج لن تستطيع العودة إلى طلباتك. متابعة؟')) return; dropPending(); logout().then(() => nav('/')); }}><LogOut size={18} />تسجيل الخروج</button>{addr && <AddressModal onClose={() => setAddr(false)} />}
+      <button className="btn danger" onClick={() => { if (pending && !window.confirm('لديك طلب لم يتأكد بعد، ولن يُرسل بعد الخروج. متابعة؟')) return; if (u.isGuest && !window.confirm('أنت ضيف: بعد الخروج لن تستطيع العودة إلى طلباتك. متابعة؟')) return; dropPending(); logout().then(() => nav('/')); }}><LogOut size={18} />تسجيل الخروج</button><div className="row between wrap"><Link className="link-btn" to="/privacy">سياسة الخصوصية</Link><DeleteAccountCard warn="يُحذف اسمك ورقمك وعناوينك ورسائلك فوراً، ولن تستطيع رؤية طلباتك السابقة." /></div>{addr && <AddressModal onClose={() => setAddr(false)} />}
     </div>
   );
 }

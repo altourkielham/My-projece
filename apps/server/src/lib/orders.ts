@@ -6,7 +6,9 @@ import { type AuthUser } from '../auth.ts';
 import { openState } from './hours.ts';
 import { getSettings } from './settings.ts';
 import { unitPrice } from './catalog.ts';
+import { addNotice } from './notices.ts';
 import { pushAdmins, pushFreeDrivers, pushStore, pushUser } from './push.ts';
+import { CASH } from './report.ts';
 
 export type OrderStatus = 'pending_admin' | 'new' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'completed' | 'rejected' | 'cancelled';
 export const ACTIVE: OrderStatus[] = ['pending_admin', 'new', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
@@ -45,8 +47,9 @@ export const orderView = (id: string, opts: { finance?: boolean } = {}) => seria
 function event(orderId: string, status: string, by: Actor, note = '') {
   run('INSERT INTO order_events (order_id, status, by_id, by_name, note, at) VALUES (?,?,?,?,?,?)', orderId, status, by.id, by.name, note, now());
 }
-function notify(userId: string | null, partnerId: string | null, role: string | null, title: string, body: string) {
-  run('INSERT INTO notifications (id, user_id, role, partner_id, title, body, at, topic) VALUES (?,?,?,?,?,?,?,?)', uid('n'), userId, role, partnerId, title, body, now(), role === 'admin' ? 'orders' : null);
+/** In-app notice about one order; touching it opens the order (stores: their order list). */
+function notify(userId: string | null, partnerId: string | null, role: string | null, title: string, body: string, orderId = '', about: string | null = null) {
+  addNotice({ userId, role, partnerId, title, body, topic: role === 'admin' ? 'orders' : null, url: role === 'owner' ? '/orders' : orderId ? `/orders/${orderId}` : '', about });
 }
 const touchPartner = (id: string) => run('UPDATE partners SET last_activity_at = ? WHERE id = ?', now(), id);
 
@@ -130,8 +133,8 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     event(id, 'pending_admin', sys, 'سُجّل الطلب في النظام المركزي');
     if (status === 'new') event(id, 'new', { id: null, name: 'النظام', role: 'system' }, 'أُرسل تلقائياً إلى المتجر');
     touchPartner(partner.id);
-    notify(null, null, 'admin', `طلب جديد ORD-${100000 + seq}`, `${partner.name} — ${customer.name}`);
-    notify(customer.id, null, null, 'تم استلام طلبك', `رقم الطلب ORD-${100000 + seq}`);
+    notify(null, null, 'admin', `طلب جديد ORD-${100000 + seq}`, `${partner.name} — ${customer.name}`, id, customer.id);
+    notify(customer.id, null, null, 'تم استلام طلبك', `رقم الطلب ORD-${100000 + seq}`, id);
     if (status === 'new') { notify(null, partner.id, 'owner', `طلب جديد ORD-${100000 + seq}`, `${items.length} صنف`); pushNewOrder(id, `ORD-${100000 + seq}`, partner.id, `${items.length} صنف`); }
     pushAdmins('orders', { title: status === 'new' ? `طلب جديد ORD-${100000 + seq}` : `ORD-${100000 + seq} بانتظار موافقتك`, body: partner.name, tag: `order-${id}`, url: `/orders/${id}`, urgent: status !== 'new' });
     const order = serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true });
@@ -166,11 +169,31 @@ export function appendItems(customer: AuthUser, orderId: string, lines: CartLine
   });
 }
 
+/** A manager corrects quantities or removes a line (0) while the order is still being worked on. Prices stay as the customer saw them; stock and money follow. */
+export function adminEditItems(actor: Actor, orderId: string, changesIn: { index: number; qty: number }[], reason: string) {
+  return tx(() => {
+    const o = get<any>('SELECT * FROM orders WHERE id = ?', orderId); if (!o) throw notFound('ORDER_NOT_FOUND'); if (!ACTIVE.includes(o.status)) throw conflict('ORDER_CLOSED', 'انتهى هذا الطلب ولا يمكن تعديل أصنافه');
+    const before = json<OrderItem[]>(o.items, []); const items = before.map((i) => ({ ...i })); const more = new Map<string, number>(), less = new Map<string, number>();
+    for (const c of changesIn) { const it = items[c.index]; if (!it) throw bad('BAD_ITEM'); const d = c.qty - it.qty; it.qty = c.qty; const m = d > 0 ? more : less; if (d) m.set(it.productId, (m.get(it.productId) ?? 0) + Math.abs(d)); }
+    const left = items.filter((i) => i.qty > 0); if (!left.length) throw bad('EMPTY_ORDER', 'لا يمكن إفراغ الطلب. ألغِه بدلاً من ذلك'); if (!more.size && !less.size) return;
+    if (o.stock_held) { giveBack(less); takeStock(more, (pid) => items.find((i) => i.productId === pid)!.name); }
+    const sub = left.reduce((n, i) => n + i.unitPrice * i.qty, 0); const disc = Math.min(o.discount, sub); const comm = Math.round((sub - disc) * o.commission_rate / 100);
+    run('UPDATE orders SET items = ?, subtotal = ?, discount = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(left), sub, disc, sub - disc + o.delivery_fee, comm, sub - disc - comm, o.status === 'new' ? o.updated_at : now(), orderId);
+    const say = (l: OrderItem[]) => l.map((i) => `${i.qty}× ${i.name}${i.sizeName ? ` (${i.sizeName})` : ''}`); event(orderId, 'edited', actor, reason);
+    notify(o.customer_id, null, null, 'عدّلت الإدارة طلبك', `${o.number} — ${reason}`, orderId); pushUser(o.customer_id, { title: 'عدّلت الإدارة طلبك', body: `${o.number} — ${reason}`, tag: `order-${orderId}`, url: `/orders/${orderId}` });
+    if (o.status !== 'pending_admin') { notify(null, o.partner_id, 'owner', `عُدّل الطلب ${o.number}`, reason); pushStore(o.partner_id, { title: `عُدّل الطلب ${o.number}`, body: reason, tag: `order-${orderId}`, url: '/orders', urgent: true }); }
+    emit({ type: 'order.updated', partnerId: o.status === 'pending_admin' ? null : o.partner_id, orderId, userId: o.customer_id, driverId: driverOf(orderId), payload: { number: o.number, change: 'items_edited' } });
+    audit(actor, { action: 'order.edit_items', entity: 'order', entityId: orderId, partnerId: o.partner_id, before: { items: say(before), total: o.total }, after: { items: say(left), total: sub - disc + o.delivery_fee, reason } });
+  });
+}
+
 // ======================= status transitions =======================
-/** Each order remembers whether it holds stock, so it is given back once and taken again if the order is reopened. Only what the system switched off is switched on again. */
+/** Only what the system switched off when it sold out is switched on again. */
+function giveBack(q: Map<string, number>) { for (const [pid, n] of q) run('UPDATE products SET stock = stock + ?, available = CASE WHEN auto_off = 1 AND stock + ? > 0 THEN 1 ELSE available END, auto_off = CASE WHEN stock + ? > 0 THEN 0 ELSE auto_off END WHERE id = ? AND stock IS NOT NULL', n, n, n, pid); }
+/** Each order remembers whether it holds stock, so it is given back once and taken again if the order is reopened. */
 function restoreStock(o: any) {
   if (!o.stock_held) return;
-  for (const it of json<OrderItem[]>(o.items, [])) run('UPDATE products SET stock = stock + ?, available = CASE WHEN auto_off = 1 AND stock + ? > 0 THEN 1 ELSE available END, auto_off = CASE WHEN stock + ? > 0 THEN 0 ELSE auto_off END WHERE id = ? AND stock IS NOT NULL', it.qty, it.qty, it.qty, it.productId);
+  for (const it of json<OrderItem[]>(o.items, [])) giveBack(new Map([[it.productId, it.qty]]));
   run('UPDATE orders SET stock_held = 0 WHERE id = ?', o.id);
 }
 function holdStockAgain(o: any) {
@@ -191,10 +214,10 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (to === 'accepted') { sets.push('accepted_at = ?', 'prep_minutes = ?'); vals.push(t, opts.prepMinutes ?? get<any>('SELECT prep_minutes FROM partners WHERE id = ?', o.partner_id)?.prep_minutes ?? 30); }
     if (to === 'ready') { sets.push('ready_at = ?'); vals.push(t); }
     if (to === 'out_for_delivery') { sets.push('picked_at = ?'); vals.push(t); }
-    if (to === 'completed') { sets.push('delivered_at = ?', "payment_status = CASE WHEN payment_method_id = 'pm_cash' THEN 'paid' ELSE payment_status END"); vals.push(t); }
+    if (to === 'completed') { sets.push('delivered_at = ?', `payment_status = CASE WHEN ${CASH} THEN 'paid' ELSE payment_status END`); vals.push(t); }
     if (to === 'rejected') { sets.push('reject_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
     if (to === 'cancelled') { sets.push('cancel_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
-    if (o.status === 'completed') { sets.push('delivered_at = NULL', "payment_status = CASE WHEN payment_method_id = 'pm_cash' THEN 'unpaid' ELSE payment_status END"); }
+    if (o.status === 'completed') { sets.push('delivered_at = NULL', `payment_status = CASE WHEN ${CASH} THEN 'unpaid' ELSE payment_status END`); }
     run(`UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...vals, orderId);
     event(orderId, to, actor, opts.note ?? opts.reason ?? '');
     if (to === 'rejected' || to === 'cancelled') { restoreStock(o); closeDelivery(orderId); } else holdStockAgain(o);
@@ -203,7 +226,7 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (to === 'out_for_delivery') { run("UPDATE deliveries SET status = 'picked_up', picked_at = COALESCE(picked_at, ?), delivered_at = NULL WHERE order_id = ? AND driver_id IS NOT NULL AND status != 'picked_up'", t, orderId); syncDriver(driverOf(orderId)); }
     if (to === 'completed') { run("UPDATE deliveries SET status = 'delivered', delivered_at = ? WHERE order_id = ? AND status != 'delivered'", t, orderId); syncDriver(driverOf(orderId)); }
     touchPartner(o.partner_id);
-    if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`);
+    if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`, orderId);
     if (TITLES[to] && actor.id !== o.customer_id) pushUser(o.customer_id, { title: TITLES[to], body: `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`, tag: `order-${orderId}`, url: `/orders/${orderId}` });
     if (to === 'new') { notify(null, o.partner_id, 'owner', `طلب جديد ${o.number}`, ''); pushNewOrder(orderId, o.number, o.partner_id); }
     if (to === 'cancelled' && o.status !== 'pending_admin' && actor.role !== 'owner') pushStore(o.partner_id, { title: `أُلغي الطلب ${o.number}`, body: 'لا تجهّزه', tag: `order-${orderId}`, url: '/orders', urgent: true }); // the store may be preparing it with the app closed
@@ -257,7 +280,7 @@ export function driverAccept(driver: AuthUser, orderId: string) {
     syncDriver(driver.id);
     const a: Actor = { id: driver.id, name: driver.name, role: 'driver' };
     event(orderId, 'ready', a, `قبل السائق ${driver.name} الطلب`);
-    notify(o.customer_id, null, null, 'تم تعيين سائق لطلبك', o.number); pushUser(o.customer_id, { title: 'تم تعيين سائق لطلبك', body: o.number, tag: `order-${orderId}`, url: `/orders/${orderId}` });
+    notify(o.customer_id, null, null, 'تم تعيين سائق لطلبك', o.number, orderId); pushUser(o.customer_id, { title: 'تم تعيين سائق لطلبك', body: o.number, tag: `order-${orderId}`, url: `/orders/${orderId}` });
     emit({ type: 'delivery.assigned', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId: driver.id, actorId: driver.id, payload: { number: o.number, driverName: driver.name } });
     emit({ type: 'delivery.offer_taken', orderId, payload: { by: driver.id } });
     audit(a, { action: 'delivery.accept', entity: 'order', entityId: orderId, partnerId: o.partner_id, after: { driverId: driver.id } });

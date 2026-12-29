@@ -2,6 +2,7 @@ import { Activity, Bell, Bike, Building2, FileClock, LayoutDashboard, LayoutTemp
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { logout, useConfig, useLive, useQuery, useText, useUser } from '@shared/client';
+import { useNotices } from '@shared/components/Notices';
 import { Logo } from '@shared/components/ui';
 import { notify, phoneApp, playAlert, unlockAudio } from '@shared/utils';
 import { useCan } from '../perms';
@@ -9,6 +10,7 @@ import { useCan } from '../perms';
 export default function AdminLayout({ theme }: { theme: { theme: string; toggle: () => void } }) {
   const s = useConfig().settings; const u = useUser(); const can = useCan(); const nav = useNavigate(); const notice = useText()('admin.notice', ''); const [open, setOpen] = useState(false);
   const oq = useQuery<{ total: number }>(can('orders') ? '/api/admin/orders?status=pending_admin&limit=1' : null, { on: ['order.', 'admin.order'] }); const cq = useQuery<{ complaints: { status: string }[] }>(can('customers') ? '/api/admin/complaints' : null, { on: ['complaint.'] }); const dq = useQuery<{ total: number }>(can('drivers') ? '/api/admin/drivers?state=pending&limit=1' : null, { on: ['driver.'] });
+  const mq = useQuery<{ threads: { waiting: boolean }[] }>(can('customers', 'stores') ? '/api/admin/support' : null, { on: ['support.'] }); const waiting = mq.data?.threads.filter((t) => t.waiting).length ?? 0; const unread = useNotices({ loud: (n) => !n.title.startsWith('طلب جديد') });
   const pending = oq.data?.total ?? 0; const open2 = cq.data?.complaints.filter((c) => c.status === 'open').length ?? 0;
   useEffect(() => { const h = () => unlockAudio(); window.addEventListener('pointerdown', h, { once: true }); return () => window.removeEventListener('pointerdown', h); }, []);
   useLive((e) => { if (e.type === 'order.created' || e.type === 'admin.order_pending') { playAlert(1); if (phoneApp) notify('طلب جديد', e.type === 'order.created' ? 'وصل طلب جديد إلى المنصة' : 'طلب بانتظار موافقتك'); } });
@@ -23,7 +25,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
         <div className="sec">المحتوى</div>
         {L('layouts', '/layout', <LayoutTemplate size={18} />, 'واجهة التطبيقات')}{L('offers', '/offers', <Tag size={18} />, 'العروض والكوبونات')}{L('customers stores offers', '/notify', <Megaphone size={18} />, 'إرسال إشعار')}
         <div className="sec">المتابعة</div>
-        {L('stats', '/finance', <Wallet size={18} />, 'المالية والتسويات')}{L('customers', '/complaints', <ShieldAlert size={18} />, 'الشكاوى', open2)}{L('customers stores', '/messages', <MessageSquare size={18} />, 'المحادثات')}
+        {L('stats', '/finance', <Wallet size={18} />, 'المالية والتسويات')}{L('customers', '/complaints', <ShieldAlert size={18} />, 'الشكاوى', open2)}{L('customers stores', '/messages', <MessageSquare size={18} />, 'المحادثات', waiting)}
         <div className="sec">النظام</div>
         {L('add_admins', '/admins', <UserCog size={18} />, 'المديرون والصلاحيات')}{L('audit', '/audit', <FileClock size={18} />, 'سجل العمليات')}{L('settings', '/settings', <Settings size={18} />, 'إعدادات المنصة')}{L('', '/security', <Shield size={18} />, 'حسابي والأجهزة')}
         <div className="grow" /><button className="side-btn" onClick={() => logout().then(() => nav('/login'))}><LogOut size={18} />خروج</button>
@@ -31,7 +33,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
       <div className={`scrim ${open ? 'show' : ''}`} onClick={() => setOpen(false)} />
       <div className="pmain">
         <div className="ptop"><button className="icon-btn burger" onClick={() => setOpen(true)} aria-label="القائمة"><Menu size={20} /></button><b className="grow ellipsis">إدارة {s.platformName}</b>{s.ordersPaused && <span className="badge bad">الطلبات متوقفة</span>}
-          <button className="icon-btn" onClick={theme.toggle} aria-label="تبديل الوضع">{theme.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button>{can('orders') && <button className="icon-btn" onClick={() => nav('/orders')} aria-label="طلبات بانتظار الموافقة"><Bell size={20} />{pending > 0 && <span className="dot">{pending}</span>}</button>}</div>
+          <button className="icon-btn" onClick={theme.toggle} aria-label="تبديل الوضع">{theme.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button><button className="icon-btn" onClick={() => nav('/notifications')} aria-label="الإشعارات"><Bell size={20} />{unread > 0 && <span className="dot">{unread}</span>}</button></div>
         <div className="pbody page">{notice && <div className="card notice">{notice}</div>}<Outlet /></div>
       </div>
     </div>

@@ -1,14 +1,13 @@
 import { Heart, Search, Store, Tag } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { Link, useParams, useSearchParams } from 'react-router-dom';
-import { img, useConfig, useQuery, useUser } from '@shared/client';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { img, useConfig, useQuery, useUser, withPreview } from '@shared/client';
 import { ProductImage } from '@shared/components/ProductModal';
 import { Empty, QueryState, Tabs, useMoney } from '@shared/components/ui';
 import type { Offer, Partner, Product, VendorKind } from '@shared/types';
-import { KINDS, basePrice } from '@shared/utils';
+import { KINDS, basePrice, bestDeal } from '@shared/utils';
 import { RestCard } from '../components/RestCard';
 import { Services } from '../components/Services';
-import { useFavorites } from '../data';
 
 export function OfferCard({ o }: { o: Offer }) {
   const inner = <div className="card" style={{ padding: 0, overflow: 'hidden', height: '100%' }}>{o.image ? <img src={img(o.image)} alt="" style={{ height: 120, width: '100%', objectFit: 'cover' }} /> : <div className="ph" style={{ height: 120 }}><Tag size={34} /></div>}<div style={{ padding: 12 }}><b>{o.title}</b><div className="muted small">{o.description}</div>{o.partnerName && <span className="badge" style={{ marginTop: 6 }}>{o.partnerName}</span>}{o.endsAt && <div className="hint">ينتهي {o.endsAt}</div>}</div></div>;
@@ -16,22 +15,37 @@ export function OfferCard({ o }: { o: Offer }) {
 }
 const Cards = ({ list }: { list: Partner[] }) => <div className="grid list">{list.map((r) => <RestCard key={r.id} r={r} />)}</div>;
 
-function PartnerList({ kind, title }: { kind: string; title?: React.ReactNode }) {
-  const [f, setF] = useState<'all' | 'open' | 'closed'>('all'); const [text, setText] = useState(''); const [q, setQ] = useState(''); const [n, setN] = useState(30);
-  useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(t); }, [text]); useEffect(() => setN(30), [kind, q]);
-  const pq = useQuery<{ partners: Partner[]; total: number }>(`/api/partners?limit=100${kind ? `&kind=${kind}` : ''}${q ? `&q=${encodeURIComponent(q)}` : ''}`, { on: ['public.'] }); const list = (pq.data?.partners ?? []).filter((r) => f === 'all' || (f === 'open') === r.isOpen);
-  return <>{title}<div className="search-bar"><Search size={18} color="var(--muted)" /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="ابحث بالاسم" aria-label="بحث بالاسم" /></div><Tabs value={f} onChange={setF} tabs={[{ id: 'all', label: 'الكل' }, { id: 'open', label: 'مفتوح' }, { id: 'closed', label: 'مغلق' }]} /><QueryState q={pq} />{pq.data && (list.length ? <Cards list={list.slice(0, n)} /> : <Empty icon={<Store size={36} />} text="لا توجد نتائج" />)}{list.length > n && <button className="btn ghost block" style={{ marginTop: 12 }} onClick={() => setN(n + 30)}>عرض المزيد</button>}</>;
+const PAGE = 30;
+/** One page of stores with its own request, so a longer list never reloads what is already shown. */
+function CardsPage({ path, page, onTotal }: { path: string; page: number; onTotal: (n: number) => void }) {
+  const q = useQuery<{ partners: Partner[]; total: number }>(withPreview(`${path}&limit=${PAGE}&offset=${page * PAGE}`), { on: ['public.'] }); useEffect(() => { if (q.data) onTotal(q.data.total); }, [q.data]); // eslint-disable-line
+  return <><QueryState q={q} />{q.data?.partners.map((r) => <RestCard key={r.id} r={r} />)}</>;
+}
+function Results({ path }: { path: string }) {
+  const [n, setN] = useState(1); const [total, setTotal] = useState<number | null>(null); const left = (total ?? 0) - n * PAGE;
+  return <><div className="grid list">{Array.from({ length: n }, (_, i) => <CardsPage key={i} path={path} page={i} onTotal={setTotal} />)}</div>{total === 0 && <Empty icon={<Store size={36} />} text="لا توجد نتائج" />}{left > 0 && <button className="btn ghost block" style={{ marginTop: 12 }} onClick={() => setN(n + 1)}>عرض المزيد ({left.toLocaleString('en-US')})</button>}</>;
+}
+/** `of`: kind=… or section=…, or nothing for every store. The list has no upper limit. */
+function PartnerList({ of, title }: { of: string; title?: React.ReactNode }) {
+  const [f, setF] = useState<'all' | 'open' | 'closed'>('all'); const [text, setText] = useState(''); const [q, setQ] = useState(''); useEffect(() => { const t = setTimeout(() => setQ(text.trim()), 300); return () => clearTimeout(t); }, [text]);
+  const path = `/api/partners?${of}${f === 'all' ? '' : `&open=${f === 'open' ? 1 : 0}`}${q ? `&q=${encodeURIComponent(q)}` : ''}`;
+  return <>{title}<div className="search-bar"><Search size={18} color="var(--muted)" /><input value={text} onChange={(e) => setText(e.target.value)} placeholder="ابحث بالاسم" aria-label="بحث بالاسم" /></div><Tabs value={f} onChange={setF} tabs={[{ id: 'all', label: 'الكل' }, { id: 'open', label: 'مفتوح' }, { id: 'closed', label: 'مغلق' }]} /><Results key={path} path={path} /></>;
 }
 export function PartnersPage() {
-  const [sp, setSp] = useSearchParams(); const kind = sp.get('kind') || ''; const secs = [...new Map(useConfig().config.sections.filter((s) => !s.parentId && !s.comingSoon).map((s) => [s.link.kind || s.kind, s.name])).entries()];
-  return <PartnerList kind={kind} title={<><h2 style={{ marginBottom: 12 }}>{kind ? secs.find(([k]) => k === kind)?.[1] ?? KINDS[kind as VendorKind]?.many ?? 'تصفّح' : 'تصفّح'}</h2><div className="chips"><button className={`chip ${!kind ? 'on' : ''}`} onClick={() => setSp({}, { replace: true })}>الكل</button>{secs.map(([k, n]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => setSp({ kind: k }, { replace: true })}>{n}</button>)}</div></>} />;
+  const [sp, setSp] = useSearchParams(); const all = useConfig().config.sections; const kind = sp.get('kind') || ''; const nav = useNavigate();
+  const secs = [...new Map(all.filter((s) => !s.parentId && !s.comingSoon && ['kind', 'none', 'partners'].includes(s.link.type)).map((s) => [s.link.type === 'partners' ? s.id : s.link.kind || s.kind, s])).entries()];
+  return <PartnerList of={kind ? `kind=${kind}` : ''} title={<><h2 style={{ marginBottom: 12 }}>{kind ? secs.find(([k]) => k === kind)?.[1].name ?? KINDS[kind as VendorKind]?.many ?? 'تصفّح' : 'تصفّح'}</h2><div className="chips"><button className={`chip ${!kind ? 'on' : ''}`} onClick={() => setSp({}, { replace: true })}>الكل</button>{secs.map(([k, s]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => (s.link.type === 'partners' ? nav(`/section/${s.id}`) : setSp({ kind: k }, { replace: true }))}>{s.name}</button>)}</div></>} />;
 }
-export function SectionPage() { const { id } = useParams(); const s = useConfig().config.sections.find((x) => x.id === id); if (!s) return <Empty text="القسم غير موجود"><Link className="btn" to="/">الرئيسية</Link></Empty>; return <><h2 style={{ marginBottom: 12 }}>{s.name}</h2><Services parentId={s.id} /><div style={{ height: 18 }} /><PartnerList kind={s.link.kind || s.kind} /></>; }
+export function SectionPage() { const { id } = useParams(); const s = useConfig().config.sections.find((x) => x.id === id); if (!s) return <Empty text="القسم غير موجود"><Link className="btn" to="/">الرئيسية</Link></Empty>; return <><h2 style={{ marginBottom: 12 }}>{s.name}</h2><Services parentId={s.id} /><div style={{ height: 18 }} /><PartnerList key={s.id} of={`section=${encodeURIComponent(s.id)}`} /></>; }
 export function Favorites() {
-  const u = useUser(); const { ids } = useFavorites(); const pq = useQuery<{ partners: Partner[] }>(u ? '/api/partners?limit=100' : null, { on: ['public.'] }); if (!u) return <Empty icon={<Heart size={36} />} text="سجّل الدخول لعرض مفضلتك"><Link className="btn" to="/login?next=/favorites">دخول</Link></Empty>;
-  const list = (pq.data?.partners ?? []).filter((r) => ids.includes(r.id)); return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2><QueryState q={pq} />{pq.data && (list.length ? <Cards list={list} /> : <Empty icon={<Heart size={36} />} text="لم تضف أي متجر للمفضلة بعد" />)}</>;
+  const u = useUser(); const q = useQuery<{ partners: Partner[] }>(u ? '/api/me/favorites' : null, { on: ['public.'] }); if (!u) return <Empty icon={<Heart size={36} />} text="سجّل الدخول لعرض مفضلتك"><Link className="btn" to="/login?next=/favorites">دخول</Link></Empty>;
+  return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2><QueryState q={q} />{q.data?.partners && (q.data.partners.length ? <Cards list={q.data.partners} /> : <Empty icon={<Heart size={36} />} text="لم تضف أي متجر للمفضلة بعد" />)}</>;
 }
-export function Offers() { const q = useQuery<{ offers: Offer[] }>('/api/offers', { on: ['public.catalog'] }); return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2><QueryState q={q} />{q.data && (q.data.offers.length ? <div className="grid g2">{q.data.offers.map((o) => <OfferCard key={o.id} o={o} />)}</div> : <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />)}</>; }
+export function Offers() {
+  const money = useMoney(); const q = useQuery<{ offers: Offer[]; products?: Product[] }>('/api/offers', { on: ['public.catalog'] }); const off = q.data?.products ?? [];
+  return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2><QueryState q={q} />{q.data && !q.data.offers.length && !off.length && <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />}{!!q.data?.offers.length && <div className="grid g2">{q.data.offers.map((o) => <OfferCard key={o.id} o={o} />)}</div>}
+    {!!off.length && <><div className="section-title"><h2>منتجات مخفّضة</h2></div><div className="grid g2">{off.map((p) => { const d = bestDeal(p); return <Link key={p.id} to={`/r/${p.partnerId}?p=${p.id}`} className="prod" data-deal={p.id}><ProductImage p={p} /><div className="grow"><div className="row between" style={{ gap: 6 }}><b>{p.name}</b>{d.percent > 0 && <span className="badge ok">خصم {d.percent}%</span>}</div><div className="muted small">{[p.partnerName, d.size].filter(Boolean).join(' • ')}</div><div className="price">{money(d.now)} {d.percent > 0 && <s className="muted small">{money(d.was)}</s>}</div></div></Link>; })}</div></>}</>;
+}
 export function SearchPage() {
   const money = useMoney(); const [sp, setSp] = useSearchParams(); const [text, setText] = useState(sp.get('q') || ''); const q = sp.get('q') || '';
   useEffect(() => { const t = setTimeout(() => { if (text.trim() !== q) setSp(text.trim() ? { q: text.trim() } : {}, { replace: true }); }, 350); return () => clearTimeout(t); }, [text]); // eslint-disable-line

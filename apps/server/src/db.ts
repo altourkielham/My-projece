@@ -29,6 +29,7 @@ function migrate() {
   add('products', 'auto_off', 'INTEGER NOT NULL DEFAULT 0', 'UPDATE products SET auto_off = 1 WHERE stock <= 0 AND available = 0');
   add('orders', 'stock_held', 'INTEGER NOT NULL DEFAULT 1', "UPDATE orders SET stock_held = 0 WHERE status IN ('cancelled','rejected')");
   add('notifications', 'topic', 'TEXT', "UPDATE notifications SET topic = CASE WHEN title LIKE 'طلب جديد%' THEN 'orders' ELSE 'customers' END WHERE role = 'admin'");
+  add('notifications', 'url', "TEXT NOT NULL DEFAULT ''"); add('notifications', 'about', 'TEXT'); add('users', 'notices_seen_at', 'INTEGER'); add('users', 'deleted_at', 'INTEGER');
   if (oldUnique) { // SQLite cannot drop a UNIQUE from a column, so the table is rebuilt (the documented procedure), all rows kept
     const cols = (db.prepare('PRAGMA table_info(users)').all() as any[]).map((c) => c.name).join(', ');
     db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');

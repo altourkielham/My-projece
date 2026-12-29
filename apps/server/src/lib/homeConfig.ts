@@ -2,7 +2,8 @@ import { z } from 'zod';
 import { all, get, run, tx } from '../db.ts';
 import { json, now, uid, bad, notFound } from '../util.ts';
 
-const link = z.object({ type: z.enum(['none', 'kind', 'partner', 'url']).default('none'), kind: z.string().optional(), partnerId: z.string().optional(), url: z.string().optional() });
+/** kind: every store of that kind; partners: only the stores picked here. */
+const link = z.object({ type: z.enum(['none', 'kind', 'partner', 'partners', 'url']).default('none'), kind: z.string().optional(), partnerId: z.string().optional(), partnerIds: z.array(z.string()).max(2000).optional(), url: z.string().optional() });
 export const sectionSchema = z.object({
   id: z.string().min(1), name: z.string().min(1).max(60), kind: z.string().default('restaurant'), icon: z.string().default('stores'), image: z.string().default(''),
   visible: z.boolean().default(true), comingSoon: z.boolean().default(false), order: z.number().default(0), parentId: z.string().nullable().default(null), link: link.default({ type: 'none' }),

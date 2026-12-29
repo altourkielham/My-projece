@@ -33,6 +33,11 @@ export function basePrice(p: Product) {
   if (p.sizes.length) return Math.min(...p.sizes.map((s) => sizePrice(p, s)));
   return p.discountPrice != null && p.discountPrice < p.price ? p.discountPrice : p.price;
 }
+/** The biggest reduction on a product, whichever size carries it. */
+export function bestDeal(p: Product) {
+  const rows = p.sizes.length ? p.sizes.map((s) => ({ size: s.name, was: s.price, now: sizePrice(p, s) })) : [{ size: '', was: p.price, now: basePrice(p) }];
+  const top = rows.reduce((a, b) => (1 - b.now / (b.was || 1) > 1 - a.now / (a.was || 1) ? b : a)); return { ...top, percent: top.was > top.now ? Math.round((1 - top.now / top.was) * 100) : 0 };
+}
 export function oldBasePrice(p: Product) {
   if (p.sizes.length) { const cheapest = p.sizes.reduce((a, b) => (sizePrice(p, b) < sizePrice(p, a) ? b : a)); return sizePrice(p, cheapest) < cheapest.price ? cheapest.price : null; }
   return p.discountPrice != null && p.discountPrice < p.price ? p.price : null;

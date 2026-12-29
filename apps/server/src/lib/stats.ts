@@ -37,13 +37,13 @@ export function breakdowns(from: number, to: number, partnerId?: string) {
   const byDay = all<any>(`SELECT date((o.created_at + ${offset}) / 1000, 'unixepoch') AS day, COUNT(*) AS orders, SUM(o.status = 'completed') AS completed, SUM(o.status IN ('cancelled','rejected')) AS cancelled, COALESCE(SUM(CASE WHEN o.status = 'completed' THEN o.total END),0) AS revenue FROM orders o WHERE ${w} GROUP BY day ORDER BY day`, ...p);
   return { topPartners, topProducts, byHour, byDay };
 }
-function localOffset() { const t = now(); const p = localParts(t, config.timezone); const utc = new Date(t); let diff = p.minutes - (utc.getUTCHours() * 60 + utc.getUTCMinutes()); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; return diff * 60_000; }
+export function localOffset() { const t = now(); const p = localParts(t, config.timezone); const utc = new Date(t); let diff = p.minutes - (utc.getUTCHours() * 60 + utc.getUTCMinutes()); if (diff < -720) diff += 1440; if (diff > 720) diff -= 1440; return diff * 60_000; }
 
 export function dashboard(from: number, to: number) {
   const day = startOfDay();
   const partners = all<any>('SELECT status, is_open, accepting_orders, hours, holidays FROM partners');
   const open = partners.filter((p) => openState(p, now()).open).length;
-  const users = Object.fromEntries(all<any>('SELECT role, COUNT(*) AS c FROM users WHERE is_guest = 0 GROUP BY role').map((r) => [r.role, r.c]));
+  const users = Object.fromEntries(all<any>('SELECT role, COUNT(*) AS c FROM users WHERE is_guest = 0 AND deleted_at IS NULL GROUP BY role').map((r) => [r.role, r.c]));
   const drivers = get<any>("SELECT SUM(online = 1 AND busy = 0) AS available, SUM(online = 1 AND busy = 1) AS busy, SUM(online = 0) AS offline, COUNT(*) AS total FROM drivers WHERE approval = 'approved'")!;
   return {
     users: { ...users, guests: get<any>('SELECT COUNT(*) AS c FROM users WHERE is_guest = 1')!.c, total: Object.values(users).reduce((a: number, b) => a + Number(b), 0) }, online: onlineCounts(),
@@ -59,12 +59,4 @@ export function systemHealth() {
   const t = performance.now(); let dbOk = true; try { get('SELECT 1'); } catch { dbOk = false; } const dbMs = performance.now() - t; const m = process.memoryUsage();
   const size = (f: string) => { try { return statSync(f).size; } catch { return 0; } };
   return { uptimeSec: Math.round(process.uptime()), cpuPercent: cpuPct, rssMb: Math.round(m.rss / 1048576), heapMb: Math.round(m.heapUsed / 1048576), eventLoopLagMs: Math.round(lag * 10) / 10, db: { ok: dbOk, pingMs: Math.round(dbMs * 1000) / 1000, sizeMb: Math.round(size(config.dbPath) / 104857.6) / 10, walMb: Math.round(size(config.dbPath + '-wal') / 104857.6) / 10 }, node: process.version };
-}
-export function statement(partnerId: string) {
-  // cash orders: the partner collected the money and owes the commission; other methods: the platform collected and owes the net
-  const r = get<any>(`SELECT COUNT(*) AS count, COALESCE(SUM(subtotal - discount),0) AS gross, COALESCE(SUM(commission_amount),0) AS commission, COALESCE(SUM(delivery_fee),0) AS delivery, COALESCE(SUM(partner_net),0) AS net,
-    COALESCE(SUM(CASE WHEN payment_method_id = 'pm_cash' THEN commission_amount END),0) AS owedByPartner, COALESCE(SUM(CASE WHEN payment_method_id != 'pm_cash' THEN partner_net END),0) AS owedToPartner,
-    COALESCE(SUM(CASE WHEN payment_status = 'paid' THEN total END),0) AS collected, COALESCE(SUM(CASE WHEN payment_status != 'paid' THEN total END),0) AS unpaid FROM orders WHERE partner_id = ? AND status = 'completed'`, partnerId)!;
-  const settled = get<any>('SELECT COALESCE(SUM(amount),0) AS s FROM payouts WHERE partner_id = ?', partnerId)!.s; // + paid to partner, - received from partner
-  return { ...r, settled, balance: r.owedToPartner - r.owedByPartner - settled };
 }

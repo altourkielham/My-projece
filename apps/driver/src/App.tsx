@@ -1,9 +1,11 @@
-import { Bike, Check, Clock, LogOut, MapPin, Moon, Navigation, PackageCheck, Phone, Sun, User as UserIcon } from 'lucide-react';
+import { Bell, Bike, Check, Clock, LogOut, MapPin, Moon, Navigation, PackageCheck, Phone, Sun, User as UserIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, logout, useConfig, useQuery, useText, useUser } from '@shared/client';
 import { ConnectionBar, Empty, ErrorBoundary, Logo, QueryState, Stat, StatusBadge, ToastProvider, Toggle, useAction, useMoney } from '@shared/components/ui';
-import { PasswordCard, SessionsCard } from '@shared/components/Security';
+import { NoticesPage, useNotices } from '@shared/components/Notices';
+import { PrivacyPage } from '@shared/components/Privacy';
+import { DeleteAccountCard, PasswordCard, SessionsCard } from '@shared/components/Security';
 import Login from '@shared/Login';
 import { PushCard, pushOn, usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
@@ -26,10 +28,10 @@ function useLocationSharing(on: boolean) {
 }
 
 function Layout({ theme }: { theme: { theme: string; toggle: () => void } }) {
-  const s = useConfig().settings; const notice = useText()('driver.notice', '');
+  const s = useConfig().settings; const notice = useText()('driver.notice', ''); const nav = useNavigate(); const unread = useNotices();
   useEffect(() => { const h = () => unlockAudio(); window.addEventListener('pointerdown', h, { once: true }); return () => window.removeEventListener('pointerdown', h); }, []);
   const L = (to: string, icon: React.ReactNode, label: string) => <NavLink to={to} end className={({ isActive }) => (isActive ? 'active' : '')}>{icon}<span>{label}</span></NavLink>;
-  return <div className="shell"><header className="topbar"><div className="in"><div className="brand"><Logo src={s.platformLogo} name={s.platformName} /><span>{s.platformName} للسائقين</span></div><div className="grow" /><button className="icon-btn" onClick={theme.toggle} aria-label="تبديل الوضع">{theme.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button></div></header>
+  return <div className="shell"><header className="topbar"><div className="in"><div className="brand"><Logo src={s.platformLogo} name={s.platformName} /><span>{s.platformName} للسائقين</span></div><div className="grow" /><button className="icon-btn" onClick={() => nav('/notifications')} aria-label="الإشعارات"><Bell size={20} />{unread > 0 && <span className="dot">{unread}</span>}</button><button className="icon-btn" onClick={theme.toggle} aria-label="تبديل الوضع">{theme.theme === 'dark' ? <Sun size={20} /> : <Moon size={20} />}</button></div></header>
     <main className="container page">{notice && <div className="card notice">{notice}</div>}<Outlet /></main>
     <nav className="bottom-nav" aria-label="التنقل" style={{ gridTemplateColumns: 'repeat(3,1fr)' }}>{L('/', <Bike size={22} />, 'التوصيل')}{L('/history', <Clock size={22} />, 'السجل')}{L('/account', <UserIcon size={22} />, 'حسابي')}</nav></div>;
 }
@@ -64,9 +66,9 @@ function History() {
   const money = useMoney(); const me = useQuery<{ driver: Driver }>('/api/driver/me', { on: ON }); const q = useQuery<{ deliveries: Order[] }>('/api/driver/deliveries?active=0', { on: ON });
   return <><h2 style={{ marginBottom: 12 }}>سجل التوصيل</h2>{me.data && <div className="grid g2"><Stat icon={<Check size={22} />} label="توصيلات مكتملة" value={me.data.driver.completed} /><Stat icon={<Clock size={22} />} label="ملغاة" value={me.data.driver.cancelled} /></div>}<div style={{ height: 12 }} /><QueryState q={q} />{q.data && (q.data.deliveries.length ? <div className="col">{q.data.deliveries.map((o) => <div key={o.id} className="card flat"><div className="row between"><b>{o.number}</b><StatusBadge s={o.status} /></div><div className="muted small">{o.partnerName} ← {o.address}</div><div className="row between small"><span>{fmtDate(o.deliveredAt ?? o.updatedAt)}</span><b>{money(o.total)}</b></div></div>)}</div> : <Empty text="لا توجد توصيلات سابقة" />)}</>;
 }
-function Account() { const u = useUser(); const nav = useNavigate(); const { run } = useAction(); return <div className="col" style={{ maxWidth: 560, margin: 'auto' }}><h2>حسابي</h2><div className="card"><b>{u?.name}</b><div className="muted small" dir="ltr">{u?.phone}</div></div><PushCard text={PUSH} /><PasswordCard /><SessionsCard /><button className="btn danger" onClick={() => run(async () => { await api('POST', '/api/driver/online', { online: false }, { timeout: 6000 }).catch(() => { /* no internet: still sign out here */ }); await logout(); nav('/login'); })}><LogOut size={18} />إنهاء الدوام والخروج</button></div>; }
+function Account() { const u = useUser(); const nav = useNavigate(); const { run } = useAction(); return <div className="col" style={{ maxWidth: 560, margin: 'auto' }}><h2>حسابي</h2><div className="card"><b>{u?.name}</b><div className="muted small" dir="ltr">{u?.phone}</div></div><PushCard text={PUSH} /><PasswordCard /><SessionsCard /><button className="btn danger" onClick={() => run(async () => { await api('POST', '/api/driver/online', { online: false }, { timeout: 6000 }).catch(() => { /* no internet: still sign out here */ }); await logout(); nav('/login'); })}><LogOut size={18} />إنهاء الدوام والخروج</button><div className="row between wrap"><NavLink className="link-btn" to="/privacy">سياسة الخصوصية</NavLink><DeleteAccountCard warn="يُحذف اسمك ورقمك فوراً ولن تستقبل طلبات بعدها." /></div></div>; }
 
 export default function App() {
   const t = useAppBoot(' للسائقين'); usePush();
-  return <ErrorBoundary><ToastProvider><ConnectionBar /><Routes><Route path="login" element={<Login app="driver" subtitle="دخول السائقين" />} /><Route element={<Guard />}><Route element={<Layout theme={t} />}><Route index element={<Work />} /><Route path="history" element={<History />} /><Route path="account" element={<Account />} /></Route></Route><Route path="*" element={<Navigate to="/" replace />} /></Routes></ToastProvider></ErrorBoundary>;
+  return <ErrorBoundary><ToastProvider><ConnectionBar /><Routes><Route path="login" element={<Login app="driver" subtitle="دخول السائقين" />} /><Route element={<Guard />}><Route element={<Layout theme={t} />}><Route index element={<Work />} /><Route path="history" element={<History />} /><Route path="account" element={<Account />} /><Route path="notifications" element={<NoticesPage />} /><Route path="privacy" element={<PrivacyPage />} /></Route></Route><Route path="*" element={<Navigate to="/" replace />} /></Routes></ToastProvider></ErrorBoundary>;
 }

@@ -61,7 +61,7 @@ export function PushCard({ text, prompt }: { text: string; prompt?: boolean }) {
 function PhoneAlerts() {
   const allowed = phoneApp!.alertsAllowed(), stays = phoneApp!.background();
   return <div className="card push-card"><div className="row" style={{ alignItems: 'flex-start' }}><span className={`push-ic ${allowed ? 'on' : ''}`}>{allowed ? <BellRing size={20} /> : <BellOff size={20} />}</span><div className="grow"><b>{allowed ? 'تنبيهات الهاتف مسموحة' : 'تنبيهات الهاتف محظورة'}</b><div className="small muted">{!allowed ? 'افتح إعدادات الهاتف ← التطبيقات ← هذا التطبيق ← الإشعارات، واسمح بها.' : stays ? 'يصلك الطلب والشاشة مطفأة ما دام التطبيق يعمل في الخلفية. لا تمسحه من قائمة التطبيقات المفتوحة.' : 'تصلك الأخبار ما دام التطبيق مفتوحاً في الخلفية، وقد يوقفه الهاتف بعد مدة.'}</div></div></div>
-    {allowed && <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => phoneApp!.notify('تنبيه تجريبي', 'تنبيهات هذا الهاتف تعمل')}>جرّب التنبيه</button>}</div>;
+    {allowed && <button className="btn sm ghost" style={{ marginTop: 10 }} onClick={() => (phoneApp!.tryAlert ?? phoneApp!.notify).call(phoneApp, 'تنبيه تجريبي', 'تنبيهات هذا الهاتف تعمل')}>جرّب التنبيه</button>}</div>;
 }
 /** True when the server already alerts this device, so the page need not raise a second notification. */
 export const pushOn = () => state === 'on';

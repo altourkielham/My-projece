@@ -19,6 +19,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Environment;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.text.InputType;
 import android.util.Base64;
@@ -199,7 +200,9 @@ public class MainActivity extends Activity {
 
     /** Everything the pages may ask of the phone. */
     private class Bridge {
-        @JavascriptInterface public void notify(String title, String body) { runOnUiThread(() -> Alerts.show(MainActivity.this, title, body)); }
+        /** The page can believe it is on view while the screen is off, so the phone decides: nothing is shown only when someone is looking at this app. */
+        @JavascriptInterface public void notify(String title, String body) { runOnUiThread(() -> { if (!front || !((PowerManager) getSystemService(POWER_SERVICE)).isInteractive()) Alerts.show(MainActivity.this, title, body); }); }
+        @JavascriptInterface public void tryAlert(String title, String body) { runOnUiThread(() -> Alerts.show(MainActivity.this, title, body)); }
         @JavascriptInterface public boolean alertsAllowed() { return Build.VERSION.SDK_INT < 24 || Alerts.manager(MainActivity.this).areNotificationsEnabled(); }
         @JavascriptInterface public void track(boolean on) { runOnUiThread(() -> MainActivity.this.track(on)); }
         /** Google signs nobody in inside an app's own page: the phone's browser does it and comes back with a ticket. */
@@ -234,6 +237,9 @@ public class MainActivity extends Activity {
     }
 
     // ---------- leaving ----------
+    private boolean front;
+    @Override protected void onResume() { super.onResume(); front = true; }
+    @Override protected void onPause() { front = false; super.onPause(); }
     @Override public void onBackPressed() {
         if (cover == null && web != null && web.canGoBack()) { web.goBack(); return; } if (cover != null) { super.onBackPressed(); return; }
         AlertDialog.Builder b = new AlertDialog.Builder(this).setMessage(BuildConfig.WORKING.isEmpty() ? "الخروج من التطبيق؟" : "الخروج؟ لن تصلك الطلبات بعد الخروج.").setPositiveButton("خروج", (d, w) -> finishAndRemoveTask()).setNegativeButton("بقاء", null);

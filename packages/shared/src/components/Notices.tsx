@@ -14,7 +14,7 @@ export function useNotices({ enabled = true, loud = () => true, screen = true }:
   const q = useList(enabled); const toast = useToast(); const seen = useRef<Set<string> | null>(null);
   useEffect(() => {
     if (!q.data) return; const list = q.data.notifications; const fresh = seen.current ? list.filter((n) => !n.read && !seen.current!.has(n.id) && loud(n)) : []; seen.current = new Set(list.map((n) => n.id)); // the first list only tells what is already known
-    if (!fresh[0]) return; if (document.hidden) { if (phoneApp || !pushOn()) notify(fresh[0].title, fresh[0].body); } else if (screen) toast(fresh[0].body ? `${fresh[0].title}: ${fresh[0].body}` : fresh[0].title);
+    if (!fresh[0]) return; if (phoneApp?.tryAlert && !document.hidden) notify(fresh[0].title, fresh[0].body); /* the phone shows it only if nobody is looking */ if (document.hidden) { if (phoneApp || !pushOn()) notify(fresh[0].title, fresh[0].body); } else if (screen) toast(fresh[0].body ? `${fresh[0].title}: ${fresh[0].body}` : fresh[0].title);
   }, [q.data]); // eslint-disable-line
   return enabled ? q.data?.unread ?? 0 : 0;
 }

@@ -162,7 +162,7 @@ export const mapsUrl = (lat: number | null | undefined, lng: number | null | und
 /** ٠-٩ and ۰-۹ to 0-9, the Arabic decimal sign and a comma to a point. */
 export const latin = (v: string) => v.replace(/[٠-٩]/g, (d) => String('٠١٢٣٤٥٦٧٨٩'.indexOf(d))).replace(/[۰-۹]/g, (d) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(d))).replace(/[٫,،]/g, '.');
 /** Present only inside the Android app (android/): what the phone does for the pages. */
-export const phoneApp = (window as unknown as { BuraqApp?: { notify(title: string, body: string): void; alertsAllowed(): boolean; background(): boolean; save(name: string, type: string, base64: string): void; /** Since 0.4 */ track?(on: boolean): void; google?(challenge: string): void } }).BuraqApp;
+export const phoneApp = (window as unknown as { BuraqApp?: { notify(title: string, body: string): void; alertsAllowed(): boolean; background(): boolean; save(name: string, type: string, base64: string): void; /** Since 0.4 */ track?(on: boolean): void; tryAlert?(title: string, body: string): void; google?(challenge: string): void } }).BuraqApp;
 
 type Spot = { coords: { latitude: number; longitude: number } }; type Watch = { ok: (p: Spot) => void; bad?: (e: { code: number }) => void; once?: boolean };
 const watches = new Map<number, Watch>(); let lastWatch = 0;
@@ -174,7 +174,7 @@ export const geo = phoneApp?.track ? { watchPosition: (ok: Watch['ok'], bad?: Wa
 /** System notification. Android only allows it through the service worker, and a refusal must never break the screen. */
 export async function notify(title: string, body: string) {
   try {
-    if (phoneApp) { if (document.hidden) phoneApp.notify(title, body); return; }
+    if (phoneApp) { if (phoneApp.tryAlert || document.hidden) phoneApp.notify(title, body); return; } // from 0.4 on the phone itself knows whether anyone is looking
     if (!('Notification' in window) || Notification.permission !== 'granted') return;
     const reg = await navigator.serviceWorker?.getRegistration(import.meta.env.BASE_URL); if (reg?.active) return void (await reg.showNotification(title, { body, tag: 'buraq', dir: 'rtl', lang: 'ar' }));
     new Notification(title, { body, dir: 'rtl', lang: 'ar' });

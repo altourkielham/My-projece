@@ -19,7 +19,7 @@ export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: P
   const [qty, setQty] = useState(edit?.qty || 1);
   const [note, setNote] = useState(edit?.note || '');
   const maxQty = p.stock ?? 99;
-  const { unit } = useMemo(() => lineUnit(p, { sizeId, optionIds }), [p, sizeId, optionIds]);
+  const { unit } = useMemo(() => lineUnit(p, { sizeId, optionIds }, qty), [p, sizeId, optionIds, qty]);
 
   const toggleOpt = (gId: string, oId: string, multiple: boolean) => {
     const g = p.optionGroups.find((x) => x.id === gId)!;
@@ -46,7 +46,7 @@ export function ProductModal({ p, kind, onAdd, onClose, edit, disabled }: { p: P
           <h4 style={{ margin: '10px 0' }}>{kt.size} <span className="badge warn">مطلوب</span></h4>
           {p.sizes.map((s) => (
             <label key={s.id} className={`opt ${sizeId === s.id ? 'on' : ''}`}>
-              <input type="radio" name="p-size" checked={sizeId === s.id} onChange={() => setSizeId(s.id)} /><span className="grow">{s.name}</span><span>{sizePrice(p, s) < s.price && <span className="old">{money(s.price)} </span>}<b className="price">{money(sizePrice(p, s))}</b></span>
+              <input type="radio" name="p-size" checked={sizeId === s.id} onChange={() => setSizeId(s.id)} /><span className="grow">{s.name}{!!s.bulkMin && !!s.bulkPrice && <span className="hint" style={{ display: 'block' }} data-bulk>{s.bulkMin} قطع أو أكثر: {money(s.bulkPrice)} للقطعة</span>}</span><span>{sizePrice(p, s) < s.price && <span className="old">{money(s.price)} </span>}<b className="price">{money(sizePrice(p, s))}</b></span>
             </label>
           ))}
         </>

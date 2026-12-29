@@ -30,14 +30,16 @@ export function partnerMenu(partnerId: string, includeHidden = false) {
 }
 
 // ---- pricing (same rules as the apps) ----
-export interface Size { id: string; name: string; price: number; salePrice?: number | null }
+/** `bulkPrice` for each piece once the order holds `bulkMin` pieces of this size in the same category (three medium pizzas of any kind, for example). */
+export interface Size { id: string; name: string; price: number; salePrice?: number | null; bulkMin?: number | null; bulkPrice?: number | null }
 export interface OptionGroup { id: string; name: string; required: boolean; multiple: boolean; options: { id: string; name: string; price: number }[] }
 const ratio = (price: number, disc: number | null) => (disc != null && price > 0 && disc < price ? disc / price : 1);
-export function unitPrice(p: { price: number; discount_price: number | null; sizes: string; option_groups: string }, sizeId: string | null, optionIds: string[]) {
+export function unitPrice(p: { price: number; discount_price: number | null; sizes: string; option_groups: string }, sizeId: string | null, optionIds: string[], together = 0) {
   const sizes = json<Size[]>(p.sizes, []); const groups = json<OptionGroup[]>(p.option_groups, []);
   let size: Size | undefined;
   if (sizes.length) { size = sizes.find((s) => s.id === sizeId); if (!size) return { error: 'SIZE_REQUIRED' as const }; }
   let unit = size ? (size.salePrice != null && size.salePrice < size.price ? size.salePrice : Math.round(size.price * ratio(p.price, p.discount_price))) : (p.discount_price != null && p.discount_price < p.price ? p.discount_price : p.price);
+  if (size?.bulkMin && size.bulkPrice && together >= size.bulkMin) unit = Math.min(unit, size.bulkPrice);
   const opts: { name: string; price: number }[] = [];
   const chosen = new Set(optionIds);
   for (const g of groups) {

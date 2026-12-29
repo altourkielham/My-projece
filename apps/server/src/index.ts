@@ -1,3 +1,5 @@
+import { exec } from 'node:child_process';
+import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
@@ -10,10 +12,11 @@ import { closePush, openPush, purgePush, remindWaiting } from './lib/push.ts';
 import { dropUnpaid, purgeReceipts } from './lib/payments.ts';
 import { endForgottenShifts, watchOrders } from './lib/watch.ts';
 import { seedInitial } from './seed.ts';
+import { ensureOwner } from './owner.ts';
 import { now } from './util.ts';
 
 export async function start(port = config.port) {
-  openDb(); seedInitial(); anchorAudit(); openPush();
+  openDb(); seedInitial(); const owner = await ensureOwner(); anchorAudit(); openPush();
   const app = await buildApp();
   await app.listen({ port, host: config.host });
   // partner/driver presence for the monitoring screen; short grace period so a flaky link doesn't spam the feed
@@ -27,10 +30,14 @@ export async function start(port = config.port) {
   const mark = setInterval(() => anchorAudit(), 5 * 60_000); mark.unref();
   const remind = setInterval(() => { for (const job of [remindWaiting, watchOrders, endForgottenShifts, dropUnpaid]) try { job(); } catch (e) { console.error(job.name, e); } }, 60_000); remind.unref();
   const stop = async () => { clearInterval(remind); clearTimeout(firstCopy); closePush(); clearInterval(daily); clearInterval(purge); clearInterval(mark); closeRealtime(); await app.close(); anchorAudit(); closeDb(); };
-  return { app, stop };
+  return { app, stop, owner };
 }
+/** Addresses other devices on the same Wi-Fi can use. */
+export const lanUrls = (port = config.port) => Object.entries(networkInterfaces()).filter(([n]) => !/docker|veth|br-|vEthernet|VirtualBox|VMware|utun/i.test(n)).flatMap(([, a]) => a ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => `http://${a.address}:${port}`);
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
-  const s = await start();
-  console.log(`BURAQ server on http://localhost:${config.port} — db: ${config.dbPath}${config.devOutbox ? ' — DEV OUTBOX ON (test only)' : ''}`);
+  process.umask(0o077); // the database, photos of transfers and backups are readable by this account only
+  const s = await start().catch((e) => { if (e?.code === 'EADDRINUSE') { console.error(`\n  المنفذ ${config.port} مشغول: براق يعمل في نافذة أخرى. أغلقها ثم أعد المحاولة.\n`); process.exit(1); } throw e; }); const u = `http://localhost:${config.port}`; const lan = config.env === 'production' ? [] : lanUrls();
+  console.log(`\n  براق يعمل${config.devOutbox ? ' — DEV OUTBOX ON (test only)' : ''}\n  المدير   ${u}/admin/\n  الزبون   ${u}/\n  المتجر   ${u}/partner/\n  السائق   ${u}/driver/\n${lan.length ? `\n  من الهاتف (على شبكة Wi-Fi نفسها): ${lan.join('  أو  ')}\n` : ''}\n  البيانات محفوظة في: ${config.dbPath}\n${{ exists: '', created: '  أُنشئ حساب المالك من ملفك الخاص. احذف الملف الآن، فلم تعد هناك حاجة إليه.\n', missing: '  لا يوجد حساب مالك بعد. ضع ملفك الخاص buraq-owner في هذا المجلد أو في مجلد التنزيلات ثم أعد التشغيل.\n' }[s.owner]}  للإيقاف: Ctrl+C\n`);
+  if (process.env.BURAQ_OPEN === '1' && process.platform === 'win32') exec(`start "" ${u}/admin/`);
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { s.stop().then(() => process.exit(0)); });
 }

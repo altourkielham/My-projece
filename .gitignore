@@ -7,3 +7,4 @@ test-output/
 *.db-shm
 .env
 backups/
+buraq-owner*

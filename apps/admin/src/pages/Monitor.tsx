@@ -1,7 +1,7 @@
-import { Banknote, Bike, Building2, Download, Percent, Receipt, Server, ShieldCheck, Timer, TrendingUp, Users } from 'lucide-react';
+import { Banknote, Bike, Building2, ChevronLeft, Download, Percent, Receipt, Server, ShieldCheck, Timer, TrendingUp, Users } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, download, useQuery, useUser } from '@shared/client';
+import { api, download, useConfig, useQuery, useUser } from '@shared/client';
 import { Columns, Rank } from '@shared/components/Reports';
 import { Empty, Field, Modal, Pager, QueryState, Stat, Tabs, useAction, useMoney, useToast, useToday } from '@shared/components/ui';
 import type { LiveEvent, PartnerName } from '@shared/types';
@@ -13,12 +13,17 @@ const DAY = 86_400_000; export const dayStart = (iso: string) => new Date(`${iso
 interface Health { uptimeSec: number; cpuPercent: number; rssMb: number; eventLoopLagMs: number; db: { ok: boolean; pingMs: number; sizeMb: number } }
 const HealthCard = ({ h }: { h: Health }) => <div className="card"><b className="row"><Server size={18} />حالة الخادم وقاعدة البيانات</b><div className="pill-row" style={{ marginTop: 10 }}><span className={`badge ${h.db.ok ? 'ok' : 'bad'}`}>قاعدة البيانات {h.db.ok ? 'تعمل' : 'متوقفة'} ({h.db.pingMs} مللي ثانية)</span><span className="badge">الحجم {h.db.sizeMb}MB</span><span className={`badge ${h.cpuPercent > 80 ? 'bad' : ''}`}>المعالج {h.cpuPercent}%</span><span className="badge">الذاكرة {h.rssMb}MB</span><span className="badge">يعمل منذ {Math.floor(h.uptimeSec / 3600)}س {Math.floor((h.uptimeSec % 3600) / 60)}د</span></div></div>;
 
+/** Shown to the owner until both are done: they protect the account and let customers pay by transfer. */
+function OwnerTodo() {
+  const u = useUser(); const cfg = useConfig(); if (!u?.isSuper) return null; const l = [!u.totpEnabled && { to: '/security', t: 'فعّل المصادقة الثنائية', s: 'رمز من هاتفك مع كلمة المرور، فلا يدخل أحد لوحتك حتى لو عرفها' }, !!cfg.paymentMethods.length && !cfg.paymentMethods.some((m) => m.kind !== 'cash') && { to: '/settings', t: 'اكتب رقم حساب شام كاش', s: 'حتى يستطيع الزبائن الدفع به' }].filter(Boolean) as { to: string; t: string; s: string }[]; if (!l.length) return null;
+  return <div className="card" data-owner-todo style={{ marginBottom: 14, borderColor: 'var(--warn)' }}><b>بقي عليك</b>{l.map((x) => <Link key={x.to} to={x.to} className="row" style={{ marginTop: 10 }}><ShieldCheck size={20} style={{ color: 'var(--warn)', flex: 'none' }} /><span className="grow"><b>{x.t}</b><span className="small muted" style={{ display: 'block' }}>{x.s}</span></span><ChevronLeft size={18} /></Link>)}</div>;
+}
 export function StatsPage() {
   const can = useCan(); const u = useUser(); const money = useMoney(); const { run, busy } = useAction(); const [d, setD] = useState<string>('30'); const day = useToday(); const today = new Date().toLocaleDateString('en-CA'); const [r, setR] = useState({ from: today, to: today });
   const qs = useMemo(() => { if (d === 'c') return `from=${dayStart(r.from)}&to=${dayStart(r.to) + DAY}`; return `from=${day - (Number(d) - 1) * DAY}`; }, [d, r, day]);
   const q = useQuery<any>(can('stats') ? `/api/admin/stats?${qs}` : null, { on: ['order.', 'delivery.', 'presence.', 'driver.'], poll: 30_000 });
   if (!can('stats')) return <Empty text={`أهلاً ${u?.name}. اختر من القائمة ما لديك صلاحية له.`} />; if (!q.data) return <QueryState q={q} skeleton={5} />; const s = q.data.stats; const g = s.range;
-  return <>
+  return <><OwnerTodo />
     <div className="row between wrap" style={{ marginBottom: 12 }}><h2>لوحة الإحصائيات</h2><button className="btn ghost" disabled={busy} onClick={() => run(() => download(`/api/admin/stats/export?${qs}`, 'buraq-stats.xlsx'))}><Download size={16} />تصدير Excel</button></div>
     <div className="grid g3"><Stat icon={<Users size={22} />} label="مستخدمون مسجلون" value={s.users.total} sub={`${s.users.customer ?? 0} زبون • ${s.users.guests} ضيف`} /><Stat icon={<Users size={22} />} label="متصلون الآن" value={s.online.total} sub={`${s.online.customer} زبون • ${s.online.owner} متجر • ${s.online.driver} سائق`} /><Stat icon={<Building2 size={22} />} label="متاجر مفتوحة" value={s.partners.open} sub={`${s.partners.closed} مغلق • ${s.partners.suspended} معلّق`} /><Stat icon={<Bike size={22} />} label="سائقون متاحون" value={s.drivers.available} sub={`${s.drivers.busy} مشغول • ${s.drivers.offline} خارج الدوام`} />
       <Stat icon={<Receipt size={22} />} label="طلبات اليوم" value={s.today.total} sub={`الأسبوع ${s.week.total} • الشهر ${s.month.total}`} /><Stat icon={<TrendingUp size={22} />} label="قيد التنفيذ الآن" value={s.month.active} /></div>

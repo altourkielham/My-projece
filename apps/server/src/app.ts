@@ -9,6 +9,7 @@ import { config } from './config.ts';
 import { audit } from './audit.ts';
 import { actorOf, authenticateToken, type AuthUser } from './auth.ts';
 import { HttpError, forbidden } from './util.ts';
+import { shield } from './shield.ts';
 import { registerAuth } from './routes/auth.ts';
 import { registerPublic } from './routes/public.ts';
 import { registerCustomer } from './routes/customer.ts';
@@ -21,8 +22,8 @@ import { registerPush } from './routes/push.ts';
 declare module 'fastify' { interface FastifyRequest { user: AuthUser | null } }
 
 export async function buildApp() {
-  const app = Fastify({ logger: false, bodyLimit: 12 * 1024 * 1024, trustProxy: process.env.TRUST_PROXY || 'loopback' });
-  await app.register(cors, { origin: config.corsOrigins.includes('*') ? true : config.corsOrigins, allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-preview-token', 'x-app'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] });
+  const app = Fastify({ logger: false, bodyLimit: 1024 * 1024, requestTimeout: 300_000, trustProxy: process.env.TRUST_PROXY || 'loopback' });
+  await app.register(cors, { origin: !config.corsOrigins.length ? false : config.corsOrigins.includes('*') ? true : config.corsOrigins, allowedHeaders: ['content-type', 'authorization', 'idempotency-key', 'x-preview-token', 'x-app'], methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'] });
   await app.register(compress, { encodings: ['gzip'], threshold: 1024, zlibOptions: { level: 5 } }); // matters on 2G/3G
   await app.register(fastifyStatic, { root: config.uploadsDir, prefix: '/uploads/', decorateReply: false, maxAge: '7d', immutable: true });
 
@@ -31,6 +32,7 @@ export async function buildApp() {
     const h = req.headers.authorization;
     req.user = h?.startsWith('Bearer ') ? authenticateToken(h.slice(7)) : null;
   });
+  shield(app);
 
   app.setErrorHandler((err: any, req: FastifyRequest, reply: FastifyReply) => {
     if (err instanceof HttpError) {

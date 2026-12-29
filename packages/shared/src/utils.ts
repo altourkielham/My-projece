@@ -148,11 +148,14 @@ export const KIND_TEXT: Record<VendorKind, { ingredients: string; ingredientsHin
   clothes: { ingredients: 'الخامة والتفاصيل', ingredientsHint: 'قطن 100%، غسيل على 30°…', size: 'المقاس', sizes: 'المقاسات وأسعارها', sizeHint: 'مثال: S، M، L، XL', optionsHint: 'مثال: «اللون»: أسود، أبيض، كحلي (مجاني)' },
 };
 
+type Picked = { snapshot: Product; sizeId: string | null; qty: number };
+/** Pieces of the same size in the same category count together towards a quantity price. */
+export const together = (lines: Picked[], l: Picked) => { const of = (x: Picked) => { const s = x.snapshot.sizes.find((z) => z.id === x.sizeId); return s ? `${x.snapshot.categoryId}|${s.name}` : ''; }; const k = of(l); return k ? lines.reduce((n, x) => n + (of(x) === k ? x.qty : 0), 0) : 0; };
 /** Unit price of a configured product (mirrors the server, which always has the final word). */
-export function lineUnit(p: Product, l: { sizeId: string | null; optionIds: string[] }) {
-  const size = p.sizes.find((s) => s.id === l.sizeId); let unit = size ? sizePrice(p, size) : basePrice(p); const opts: { name: string; price: number }[] = [];
+export function lineUnit(p: Product, l: { sizeId: string | null; optionIds: string[] }, pieces = 0) {
+  const size = p.sizes.find((s) => s.id === l.sizeId); let unit = size ? sizePrice(p, size) : basePrice(p); const missing = size?.bulkMin && size.bulkPrice && size.bulkPrice < unit ? size.bulkMin - pieces : 0; if (size?.bulkPrice && missing <= 0 && size.bulkMin && pieces >= size.bulkMin) unit = Math.min(unit, size.bulkPrice); const opts: { name: string; price: number }[] = [];
   for (const g of p.optionGroups) for (const o of g.options) if (l.optionIds.includes(o.id)) { unit += o.price; opts.push({ name: o.name, price: o.price }); }
-  return { unit, sizeName: size?.name || '', opts };
+  return { unit, sizeName: size?.name || '', opts, bulk: missing > 0 ? { missing, price: size!.bulkPrice!, min: size!.bulkMin! } : null };
 }
 export const mapsUrl = (lat: number | null | undefined, lng: number | null | undefined, text = '') => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(lat != null && lng != null ? `${lat},${lng}` : text)}`;
 

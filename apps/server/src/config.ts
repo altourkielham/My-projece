@@ -1,19 +1,22 @@
-import { mkdirSync } from 'node:fs';
+import { existsSync, mkdirSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = dirname(fileURLToPath(import.meta.url));
 export const ROOT = resolve(here, '..');
+/** Outside the project folder, so downloading a newer version never leaves the data behind. A database already inside the project stays where it is. */
+export const DATA = process.env.BURAQ_DATA || (existsSync(resolve(ROOT, 'data/buraq.db')) ? resolve(ROOT, 'data') : resolve(homedir(), 'BuraqData'));
 
 /** All settings come from environment variables so the same code runs for production and the isolated test database. */
 export const config = {
   port: Number(process.env.PORT || 4000),
   host: process.env.HOST || '0.0.0.0',
-  dbPath: process.env.BURAQ_DB || resolve(ROOT, 'data/buraq.db'),
-  uploadsDir: process.env.BURAQ_UPLOADS || resolve(ROOT, 'data/uploads'),
+  dbPath: process.env.BURAQ_DB || resolve(DATA, 'buraq.db'),
+  uploadsDir: process.env.BURAQ_UPLOADS || resolve(DATA, 'uploads'),
   /** Photos of money transfers: personal, so they live outside the public uploads folder. */
-  receiptsDir: process.env.BURAQ_RECEIPTS || resolve(process.env.BURAQ_UPLOADS || resolve(ROOT, 'data/uploads'), '../receipts'),
-  backupsDir: process.env.BURAQ_BACKUPS || resolve(ROOT, 'data/backups'),
+  receiptsDir: process.env.BURAQ_RECEIPTS || resolve(process.env.BURAQ_UPLOADS || resolve(DATA, 'uploads'), '../receipts'),
+  backupsDir: process.env.BURAQ_BACKUPS || resolve(DATA, 'backups'),
   appsDir: process.env.BURAQ_APPS || resolve(ROOT, '..'),
   env: process.env.NODE_ENV || 'development',
   timezone: process.env.BURAQ_TZ || 'Asia/Damascus',
@@ -29,9 +32,14 @@ export const config = {
   pushContact: process.env.PUSH_CONTACT || 'mailto:admin@example.com',
   /** Test-only: a local stand-in for the push services. NEVER set in production. */
   pushTestOrigin: process.env.BURAQ_PUSH_TEST_ORIGIN || '',
-  corsOrigins: (process.env.BURAQ_CORS || '*').split(','),
+  /** Other sites that may call this server. None by default: the apps are served from the same address. */
+  corsOrigins: (process.env.BURAQ_CORS || '').split(',').map((s) => s.trim()).filter(Boolean),
   sessionDays: Number(process.env.BURAQ_SESSION_DAYS || 30),
-  scryptN: Number(process.env.BURAQ_SCRYPT_N || 16384),
+  /** Managers' sessions end after this many days without use. */
+  adminIdleDays: 7,
+  scryptN: Number(process.env.BURAQ_SCRYPT_N || 16384), scryptP: 5,
+  /** Multiplies the general request limits; load tests raise it. */
+  rateScale: Number(process.env.BURAQ_RATE_SCALE || 1),
   rateLimit: { maxFails: 5, windowMs: 10 * 60_000, lockMs: 10 * 60_000 },
 };
 mkdirSync(dirname(config.dbPath), { recursive: true });

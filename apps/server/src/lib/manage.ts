@@ -94,7 +94,7 @@ export function deleteCategory(actor: Actor, id: string, partnerId?: string) {
 }
 
 // ---------- products ----------
-const size = z.object({ id: z.string().min(1), name: z.string().min(1).max(60), price: money, salePrice: money.nullable().optional() });
+const size = z.object({ id: z.string().min(1), name: z.string().min(1).max(60), price: money, salePrice: money.nullable().optional(), bulkMin: z.number().int().min(2).max(99).nullable().optional(), bulkPrice: money.nullable().optional() });
 const group = z.object({ id: z.string().min(1), name: z.string().min(1).max(60), required: z.boolean(), multiple: z.boolean(), options: z.array(z.object({ id: z.string().min(1), name: z.string().min(1).max(60), price: money })).max(50) });
 export const productFields = z.object({
   categoryId: z.string().nullable(), name: z.string().min(1).max(120), image: imageRef, gallery: z.array(z.object({ id: z.string(), src: imageRef, label: z.string().max(60) })).max(12),
@@ -110,6 +110,7 @@ function checkProduct(partnerId: string, d: any, current?: any) {
   if (!sizes.length && !(price > 0)) throw bad('PRICE_REQUIRED', 'السعر مطلوب');
   if (disc != null && price > 0 && disc >= price) throw bad('BAD_DISCOUNT', 'سعر الخصم يجب أن يكون أقل من السعر');
   for (const s of sizes) if (s.salePrice != null && s.salePrice >= s.price) throw bad('BAD_DISCOUNT', 'سعر خصم الحجم يجب أن يكون أقل من سعره');
+  for (const s of sizes) if (!!s.bulkMin !== !!s.bulkPrice || (s.bulkPrice && s.bulkPrice >= (s.salePrice ?? s.price))) throw bad('BAD_BULK', `سعر الكمية لـ «${s.name}»: اكتب العدد والسعر معاً، والسعر أقل من سعر القطعة`);
 }
 function writeProduct(id: string, d: Record<string, any>) {
   const keys = Object.keys(d).filter((k) => d[k] !== undefined); if (!keys.length) return;
@@ -175,7 +176,7 @@ export function bulkPrice(actor: Actor, data: unknown, ownPartnerId?: string) {
   return tx(() => {
     const rows = all<any>(`SELECT * FROM products WHERE ${where.join(' AND ')}`, ...p);
     for (const r of rows) {
-      const sizes = json<any[]>(r.sizes, []).map((s) => { const [price, salePrice] = pair(s.price, s.salePrice, `${r.name} ${s.name}`); return { ...s, price, salePrice }; }); const [price, sale] = pair(r.price, r.discount_price, r.name);
+      const sizes = json<any[]>(r.sizes, []).map((s) => { const [price, salePrice] = pair(s.price, s.salePrice, `${r.name} ${s.name}`); if (!s.bulkPrice) return { ...s, price, salePrice }; const b = f(s.bulkPrice, `${r.name} ${s.name}`); return { ...s, price, salePrice, bulkPrice: b < (salePrice ?? price) ? b : exact(s.bulkPrice) }; }); const [price, sale] = pair(r.price, r.discount_price, r.name);
       run('UPDATE products SET price = ?, discount_price = ?, sizes = ?, updated_at = ? WHERE id = ?', price, sale, JSON.stringify(sizes), now(), r.id);
     }
     audit(actor, { action: 'product.bulk_price', entity: 'product', partnerId: ownPartnerId ?? d.partnerId ?? null, after: { count: rows.length, mode: d.mode, value: d.value, categoryId: d.categoryId }, before: { sample: rows.slice(0, 20).map((r) => ({ name: r.name, price: r.price })) } });

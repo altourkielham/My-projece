@@ -17,6 +17,7 @@ CREATE TABLE IF NOT EXISTS users (
   partner_id TEXT,
   totp_secret TEXT,
   totp_enabled INTEGER NOT NULL DEFAULT 0,
+  totp_step INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   created_by TEXT,
   last_login_at INTEGER,

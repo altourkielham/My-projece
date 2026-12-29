@@ -8,7 +8,7 @@ import { copyText, fileToDataUrl, latin } from '@shared/utils';
 const mmss = (ms: number) => { const t = Math.max(0, Math.ceil(ms / 1000)); return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`; };
 function CopyRow({ label, value, copy }: { label: string; value: string; copy: string }) {
   const toast = useToast();
-  return <button type="button" className="copy-row" onClick={async () => toast((await copyText(copy)) ? `نُسخ: ${label}` : 'اضغط مطولاً على الرقم لنسخه', 'ok')} aria-label={`نسخ ${label}`}><span className="grow"><span className="muted small">{label}</span><b dir="auto">{value}</b></span><Copy size={18} /></button>;
+  return <button type="button" className="copy-row" onClick={async () => toast((await copyText(copy)) ? `نُسخ: ${label}` : 'اضغط مطولاً على الرقم لنسخه', 'ok')} aria-label={`نسخ ${label}`}><span className="grow"><span className="muted small">{label}</span><b><bdi>{value}</bdi></b></span><Copy size={18} /></button>;
 }
 /** Paying an order by transfer: where to send it, the transaction number, and what happens next. No password or wallet login is ever asked for. */
 export function PayCard({ o, refresh }: { o: Order; refresh: () => Promise<void> }) {

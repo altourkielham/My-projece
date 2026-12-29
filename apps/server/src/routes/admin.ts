@@ -40,7 +40,7 @@ export function identity(role: 'owner' | 'driver' | 'admin', b: { email?: string
 
 export function registerAdmin(app: FastifyInstance) {
   // ----- uploads (images/video are checked by content, not by name) -----
-  app.post('/api/uploads', { preHandler: needAuth('owner', 'admin') }, async (req) => {
+  app.post('/api/uploads', { bodyLimit: 12 * 1024 * 1024, preHandler: needAuth('owner', 'admin') }, async (req) => {
     const b = z.object({ dataUrl: z.string().max(11_000_000) }).parse(req.body); const m = /^data:[\w/+.-]+;base64,(.+)$/s.exec(b.dataUrl); if (!m) throw bad('BAD_FILE', 'ملف غير صالح');
     const buf = Buffer.from(m[1], 'base64'); const t = MAGIC.find((x) => x[2](buf)); if (!t) throw bad('BAD_FILE_TYPE', 'الأنواع المسموحة: JPG وPNG وWebP وGIF وMP4');
     if (t[1] === 'image' && buf.length > 5_000_000) throw new HttpError(413, 'TOO_LARGE', 'الصورة أكبر من 5MB');
@@ -68,7 +68,7 @@ export function registerAdmin(app: FastifyInstance) {
     const uidv = uid('own'); run("INSERT INTO users (id, role, email, phone, phone_verified, email_verified, password_hash, name, permissions, partner_id, created_at, created_by) VALUES (?, 'owner', ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)", uidv, ident.email, ident.phone, hash, o.name, JSON.stringify(ownerPerms(o.permissions)), partnerId, now(), req.user!.id);
     run('UPDATE partners SET owner_user_id = ? WHERE id = ?', uidv, partnerId); audit(act(req), { action: 'owner.create', entity: 'user', entityId: uidv, partnerId, after: { name: o.name, email: ident.email, phone: ident.phone } }); return uidv;
   }
-  const prepOwner = async (o: z.infer<typeof ownerBody>) => { const i = identity('owner', o); if (!i.email && !i.phone) throw bad('IDENTITY_REQUIRED', 'أدخل بريداً أو رقم هاتف لصاحب المتجر'); checkPasswordStrength(o.password); return { i, hash: await hashPassword(o.password) }; };
+  const prepOwner = async (o: z.infer<typeof ownerBody>) => { const i = identity('owner', o); if (!i.email && !i.phone) throw bad('IDENTITY_REQUIRED', 'أدخل بريداً أو رقم هاتف لصاحب المتجر'); checkPasswordStrength(o.password, { staff: true, not: [i.email, i.phone] }); return { i, hash: await hashPassword(o.password) }; };
   /** Create a partner, ready-made categories and (optionally) the owner's account in one atomic step. */
   app.post('/api/admin/partners', stores, async (req) => {
     const { owner, categories, ...data } = z.object({ owner: ownerBody.optional(), categories: z.array(z.string().min(1).max(60)).max(30).optional() }).passthrough().parse(req.body);
@@ -81,7 +81,7 @@ export function registerAdmin(app: FastifyInstance) {
   app.patch('/api/admin/partners/:id/owner', stores, async (req) => {
     const id = (req.params as any).id; const cur = ownerOf(id); if (!cur) throw notFound('OWNER_NOT_FOUND');
     const b = z.object({ name: z.string().min(1).max(80).optional(), email: z.string().optional(), phone: z.string().optional(), password: z.string().optional(), permissions: z.record(z.string(), z.boolean()).optional(), status: z.enum(['active', 'suspended']).optional() }).parse(req.body);
-    const i = identity('owner', b, cur.id); if (b.password) checkPasswordStrength(b.password); const hash = b.password ? await hashPassword(b.password) : null;
+    const i = identity('owner', b, cur.id); if (b.password) checkPasswordStrength(b.password, { staff: true, not: [i.email, i.phone] }); const hash = b.password ? await hashPassword(b.password) : null;
     run('UPDATE users SET name = COALESCE(?, name), email = COALESCE(?, email), phone = COALESCE(?, phone), password_hash = COALESCE(?, password_hash), permissions = COALESCE(?, permissions), status = COALESCE(?, status) WHERE id = ?', b.name ?? null, i.email, i.phone, hash, b.permissions ? JSON.stringify(ownerPerms({ ...cur.permissions, ...b.permissions })) : null, b.status ?? null, cur.id);
     if (hash || b.status === 'suspended') revokeAllSessions(cur.id); else dropSessionCache();
     audit(act(req), { action: 'owner.update', entity: 'user', entityId: cur.id, partnerId: id, before: { name: cur.name, permissions: cur.permissions, status: cur.status }, after: { name: b.name, permissions: b.permissions, status: b.status, credentialsChanged: !!hash } });

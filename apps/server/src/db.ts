@@ -30,6 +30,7 @@ function migrate() {
   add('orders', 'stock_held', 'INTEGER NOT NULL DEFAULT 1', "UPDATE orders SET stock_held = 0 WHERE status IN ('cancelled','rejected')");
   add('notifications', 'topic', 'TEXT', "UPDATE notifications SET topic = CASE WHEN title LIKE 'طلب جديد%' THEN 'orders' ELSE 'customers' END WHERE role = 'admin'");
   add('notifications', 'url', "TEXT NOT NULL DEFAULT ''"); add('notifications', 'about', 'TEXT'); add('users', 'notices_seen_at', 'INTEGER'); add('users', 'deleted_at', 'INTEGER');
+  add('users', 'totp_step', 'INTEGER NOT NULL DEFAULT 0');
   for (const c of ['account', 'holder', 'qr']) add('payment_methods', c, "TEXT NOT NULL DEFAULT ''"); add('partners', 'free_from', 'INTEGER NOT NULL DEFAULT 0');
   add('orders', 'payment_ref', 'TEXT'); add('orders', 'payment_proof', "TEXT NOT NULL DEFAULT ''"); add('orders', 'payment_note', "TEXT NOT NULL DEFAULT ''"); add('orders', 'payment_at', 'INTEGER'); add('orders', 'paid_amount', 'INTEGER NOT NULL DEFAULT 0');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_payref ON orders(payment_ref) WHERE payment_ref IS NOT NULL; CREATE INDEX IF NOT EXISTS idx_orders_pay ON orders(payment_status, status)');

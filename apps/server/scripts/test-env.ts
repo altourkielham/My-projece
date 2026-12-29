@@ -3,16 +3,15 @@
  *  npm run demo -- --reset start from a clean test database
  *  npm run demo -- --keys  the same test data, but with the message and Google keys from .env: codes are really sent */
 import { existsSync, readFileSync, rmSync } from 'node:fs';
-import { networkInterfaces } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { parseEnv } from 'node:util';
 import { fileURLToPath } from 'node:url';
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..'); const dir = process.env.BURAQ_TEST_DIR || join(root, 'data', 'test'); const port = Number(process.env.PORT || 4000);
 if (process.argv.includes('--reset') && existsSync(join(dir, 'test.db'))) for (const f of ['test.db', 'test.db-wal', 'test.db-shm', 'test.db.audit-anchors']) rmSync(join(dir, f), { force: true });
-Object.assign(process.env, { BURAQ_DB: join(dir, 'test.db'), BURAQ_UPLOADS: join(dir, 'uploads'), BURAQ_BACKUPS: join(dir, 'backups'), BURAQ_DEV_OUTBOX: '1', NODE_ENV: 'test' });
+Object.assign(process.env, { BURAQ_DB: join(dir, 'test.db'), BURAQ_UPLOADS: join(dir, 'uploads'), BURAQ_BACKUPS: join(dir, 'backups'), BURAQ_DEV_OUTBOX: '1', NODE_ENV: 'test', BURAQ_RATE_SCALE: process.env.BURAQ_RATE_SCALE || '20' });
 const KEYS = ['SMSGATE_USERNAME', 'SMSGATE_PASSWORD', 'SMSGATE_URL', 'TELEGRAM_GATEWAY_TOKEN', 'SMS_WEBHOOK_URL', 'MESSAGE_WEBHOOK_TOKEN', 'GOOGLE_CLIENT_ID']; const envFile = resolve(root, '../../.env'); const real = process.argv.includes('--keys'); // nothing else is ever read from .env here
 if (real && existsSync(envFile)) { const e = parseEnv(readFileSync(envFile, 'utf8')); for (const k of KEYS) if (e[k]) process.env[k] = e[k]; }
-const { start } = await import('../src/index.ts'); const { get, run, tx } = await import('../src/db.ts'); const { hashPassword } = await import('../src/auth.ts');
+const { lanUrls, start } = await import('../src/index.ts'); const { get, run, tx } = await import('../src/db.ts'); const { hashPassword } = await import('../src/auth.ts');
 const s = await start(port); const now = Date.now();
 const PASS = { admin: 'Admin-2026', store: 'Store-2026', driver: 'Driver-2026', customer: 'Zaboun-2026' };
 if (!get("SELECT 1 FROM users WHERE id = 'test_admin'")) {
@@ -25,13 +24,13 @@ if (!get("SELECT 1 FROM users WHERE id = 'test_admin'")) {
     run("INSERT INTO users (id, role, email, phone, password_hash, name, created_at) VALUES ('test_customer','customer','zaboun@buraq.test','+963933000003',?,'زبون تجريبي',?)", h.c, now);
   });
 }
-const u = `http://localhost:${port}`; const lan = Object.entries(networkInterfaces()).filter(([n]) => !/docker|veth|br-|vEthernet|VirtualBox|VMware|utun/i.test(n)).flatMap(([, a]) => a ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => a.address); const sends = !!(process.env.SMSGATE_USERNAME || process.env.TELEGRAM_GATEWAY_TOKEN || process.env.SMS_WEBHOOK_URL);
+const u = `http://localhost:${port}`; const lan = lanUrls(port); const sends = !!(process.env.SMSGATE_USERNAME || process.env.TELEGRAM_GATEWAY_TOKEN || process.env.SMS_WEBHOOK_URL);
 console.log(`
   بيئة براق التجريبية تعمل (بيانات اختبار معزولة)
   الزبون   ${u}/          zaboun@buraq.test   ${PASS.customer}
   المتجر   ${u}/partner/  0933000001          ${PASS.store}
   السائق   ${u}/driver/   0933000002          ${PASS.driver}
   المدير   ${u}/admin/    admin@buraq.test    ${PASS.admin}
-${lan.length ? `\n  من الهاتف (على شبكة Wi-Fi نفسها): ${lan.map((a) => `http://${a}:${port}`).join('  أو  ')}\n` : ''}${real ? `  الرسائل: ${sends ? 'حقيقية، تُرسل إلى الأرقام فعلاً' : 'لا يوجد مفتاح رسائل في .env (npm run keys)'}\n` : ''}  للإيقاف: Ctrl+C
+${lan.length ? `\n  من الهاتف (على شبكة Wi-Fi نفسها): ${lan.join('  أو  ')}\n` : ''}${real ? `  الرسائل: ${sends ? 'حقيقية، تُرسل إلى الأرقام فعلاً' : 'لا يوجد مفتاح رسائل في .env (npm run keys)'}\n` : ''}  للإيقاف: Ctrl+C
 `);
 for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { s.stop().then(() => process.exit(0)); });

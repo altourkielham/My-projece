@@ -5,7 +5,7 @@ import { HttpError, bad, conflict, forbidden, json, notFound, now, uid } from '.
 import { type AuthUser } from '../auth.ts';
 import { openState } from './hours.ts';
 import { getSettings } from './settings.ts';
-import { unitPrice } from './catalog.ts';
+import { unitPrice, type Size } from './catalog.ts';
 import { addNotice, alertAdmins } from './notices.ts';
 import { pushAdmins, pushFreeDrivers, pushStore, pushUser } from './push.ts';
 import { CASH } from './report.ts';
@@ -63,16 +63,19 @@ const touchPartner = (id: string) => run('UPDATE partners SET last_activity_at =
 // ======================= placing an order =======================
 export interface PlaceInput { partnerId: string; lines: CartLineIn[]; address: string; addressLat?: number | null; addressLng?: number | null; zone?: string; paymentMethodId: string; note?: string; couponCode?: string; expectedTotal?: number; idempotencyKey?: string }
 
-export function priceLines(partnerId: string, lines: CartLineIn[]) {
+export function priceLines(partnerId: string, lines: CartLineIn[], already: OrderItem[] = []) {
   if (!lines.length) throw bad('EMPTY_CART', 'السلة فارغة');
   if (lines.length > getSettings().maxOrderItems) throw bad('TOO_MANY_ITEMS');
-  const items: OrderItem[] = []; const qtyBy = new Map<string, number>();
+  const items: OrderItem[] = []; const qtyBy = new Map<string, number>(); const rows = new Map<string, any>(); const row = (id: string) => { if (!rows.has(id)) rows.set(id, get<any>('SELECT * FROM products WHERE id = ?', id)); return rows.get(id); };
+  // pieces of the same size in the same category count together towards the quantity price, goods already in the order included
+  const together = new Map<string, number>(); const same = (p: any, size: string) => `${p.category_id}|${size}`; const count = (p: any, size: string | undefined, n: number) => { if (p && size) together.set(same(p, size), (together.get(same(p, size)) ?? 0) + n); }; const sizeOf = (p: any, id?: string | null) => (p && id ? json<Size[]>(p.sizes, []).find((s) => s.id === id)?.name : undefined);
+  for (const l of lines) count(row(l.productId), sizeOf(row(l.productId), l.sizeId), Math.floor(Number(l.qty)) || 0); for (const i of already) count(row(i.productId), i.sizeName, i.qty);
   for (const l of lines) {
     const qty = Math.floor(Number(l.qty)); if (!(qty >= 1 && qty <= 99)) throw bad('BAD_QTY');
-    const p = get<any>('SELECT * FROM products WHERE id = ?', l.productId);
+    const p = row(l.productId);
     if (!p || p.partner_id !== partnerId) throw bad('PRODUCT_NOT_FOUND', 'منتج غير موجود في هذا المتجر');
     if (!p.available || p.hidden) throw conflict('UNAVAILABLE', `«${p.name}» غير متوفر حالياً`, { productId: p.id });
-    const price = unitPrice(p, l.sizeId ?? null, l.optionIds ?? []);
+    const price = unitPrice(p, l.sizeId ?? null, l.optionIds ?? [], together.get(same(p, sizeOf(p, l.sizeId) ?? '')) ?? 0);
     if (price.error !== undefined) throw bad(price.error as string, price.error === 'SIZE_REQUIRED' ? `اختر الحجم لـ «${p.name}»` : (price as any).group ? `اختر من «${(price as any).group}»` : `تغيّرت خيارات «${p.name}»، عدّله في السلة ثم أكّد`);
     items.push({ productId: p.id, name: p.name, sizeName: price.sizeName, options: price.options, qty, unitPrice: price.unit, note: String(l.note ?? '').slice(0, 200) });
     qtyBy.set(p.id, (qtyBy.get(p.id) ?? 0) + qty);
@@ -164,7 +167,7 @@ export function appendItems(customer: AuthUser, orderId: string, lines: CartLine
     if (!getSettings().editWindowMinutes || !['pending_admin', 'new'].includes(o.status) || editWindowLeft(o) <= 0) throw conflict('EDIT_WINDOW_CLOSED', 'انتهت مهلة إضافة الأصناف');
     const st = getSettings(); if (st.ordersPaused) throw new HttpError(503, 'ORDERS_PAUSED', st.pauseMessage); if (o.payment_status !== 'unpaid') throw conflict('ORDER_PAID', 'دُفع هذا الطلب، أنشئ طلباً جديداً');
     const os = openState(get<any>('SELECT * FROM partners WHERE id = ?', o.partner_id), now()); if (!os.open) throw conflict('PARTNER_CLOSED', 'المتجر مغلق حالياً', { reason: os.reason });
-    const { items, qtyBy, subtotal } = priceLines(o.partner_id, lines);
+    const { items, qtyBy, subtotal } = priceLines(o.partner_id, lines, json<OrderItem[]>(o.items, []));
     if (json<OrderItem[]>(o.items, []).length + items.length > st.maxOrderItems) throw bad('TOO_MANY_ITEMS', 'عدد الأصناف كبير جداً');
     takeStock(qtyBy, (pid) => items.find((i) => i.productId === pid)!.name);
     const merged = [...json<OrderItem[]>(o.items, []), ...items]; const sub = o.subtotal + subtotal;

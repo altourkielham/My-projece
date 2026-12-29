@@ -19,7 +19,7 @@ export function registerDriver(app: FastifyInstance) {
   /** Public join request: account stays "pending" until an admin approves it. */
   app.post('/api/driver/apply', async (req) => {
     const b = z.object({ name: z.string().min(2).max(80), phone: z.string(), password: z.string(), vehicle: z.string().max(60).default(''), code: z.string().max(10).optional() }).parse(req.body);
-    const phone = normalizePhone(b.phone); if (!phone) throw bad('BAD_PHONE', 'رقم الهاتف غير صالح'); checkPasswordStrength(b.password);
+    const phone = normalizePhone(b.phone); if (!phone) throw bad('BAD_PHONE', 'رقم الهاتف غير صالح'); checkPasswordStrength(b.password, { staff: true, not: [phone] });
     const taken = () => { const h = get<any>("SELECT id, phone_verified FROM users WHERE phone = ? AND role = 'driver'", phone); if (h && (h.phone_verified || !proved)) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً'); return h; };
     // nobody can apply with somebody else's number once text messages are on (without a gateway the manager checks it by phone)
     const proved = messenger.available().sms; taken(); if (proved) { if (!b.code) throw bad('CODE_REQUIRED', 'أدخل الرمز المرسل إلى هاتفك'); verifyOtp(b.phone, b.code, req.ip); }

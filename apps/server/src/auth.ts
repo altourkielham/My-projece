@@ -6,7 +6,7 @@ import { audit, type Actor } from './audit.ts';
 import { cleanPerms } from './perms.ts';
 import { HttpError, bad, cleanCode, conflict, forbidden, isEmail, json, normalizePhone, now, sha256, uid } from './util.ts';
 
-const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: { N: number }) => Promise<Buffer>;
+const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number, opts: { N: number; p?: number }) => Promise<Buffer>;
 
 export interface AuthUser { id: string; role: 'customer' | 'owner' | 'driver' | 'admin'; name: string; email: string | null; phone: string | null; status: string; isSuper: boolean; isGuest: boolean; permissions: Record<string, boolean>; partnerId: string | null; totpEnabled: boolean; phoneVerified: boolean; hasPassword: boolean; sessionId?: string }
 
@@ -18,18 +18,27 @@ export const publicUser = (u: AuthUser, extra: Record<string, unknown> = {}) => 
 // ---------- passwords ----------
 export async function hashPassword(pw: string): Promise<string> {
   const salt = randomBytes(16);
-  const h = await scrypt(pw, salt, 64, { N: config.scryptN });
-  return `s1$${config.scryptN}$${salt.toString('base64')}$${h.toString('base64')}`;
+  const h = await scrypt(pw, salt, 64, { N: config.scryptN, p: config.scryptP });
+  return `s2$${config.scryptN}$${config.scryptP}$${salt.toString('base64')}$${h.toString('base64')}`;
 }
 export async function verifyPassword(pw: string, stored: string | null): Promise<boolean> {
-  if (!stored) { await scrypt(pw, Buffer.alloc(16), 64, { N: config.scryptN }); return false; } // constant-ish time
-  const [v, n, salt, hash] = stored.split('$');
-  if (v !== 's1') return false;
-  const h = await scrypt(pw, Buffer.from(salt, 'base64'), 64, { N: Number(n) });
+  if (!stored) { await scrypt(pw, Buffer.alloc(16), 64, { N: config.scryptN, p: config.scryptP }); return false; } // constant-ish time
+  const f = stored.split('$'); if (f[0] === 's1') f.splice(2, 0, '1'); else if (f[0] !== 's2') return false;
+  const [, n, p, salt, hash] = f;
+  const h = await scrypt(pw, Buffer.from(salt, 'base64'), 64, { N: Number(n), p: Number(p) });
   const want = Buffer.from(hash, 'base64');
   return want.length === h.length && timingSafeEqual(want, h);
 }
-export function checkPasswordStrength(pw: string) { if (typeof pw !== 'string' || pw.length < 8) throw bad('WEAK_PASSWORD', 'كلمة المرور يجب ألا تقل عن 8 أحرف'); }
+/** Stored with an older, faster setting: replaced after the next correct sign-in, when the password is known. */
+export const isOldHash = (stored: string) => !stored.startsWith(`s2$${config.scryptN}$${config.scryptP}$`);
+const COMMON = new Set('password password1 password12 password123 passw0rd qwertyui qwerty12 qwerty123 qwerty1234 qwertyuiop asdfghjk asdfghjkl zxcvbnm1 1q2w3e4r 1q2w3e4r5t abcd1234 abcd12345 1234abcd abc12345 abc123456 aa123456 aa12345678 a1234567 a12345678 iloveyou admin123 admin1234 admin2024 admin2025 admin2026 welcome1 letmein1 syria123 syria2024 syria2025 syria2026 damascus damascus1 buraq123 buraq1234 buraq2025 buraq2026 maestro1 maestro123'.split(' '));
+/** Length, the passwords everyone tries first, and the account's own details; people who run the platform also need letters and digits together. */
+export function checkPasswordStrength(pw: string, o: { staff?: boolean; not?: (string | null | undefined)[] } = {}) {
+  if (typeof pw !== 'string' || pw.length < 8) throw bad('WEAK_PASSWORD', 'كلمة المرور يجب ألا تقل عن 8 أحرف'); if (pw.length > 200) throw bad('WEAK_PASSWORD', 'كلمة المرور طويلة جداً');
+  const p = pw.toLowerCase(); const digits = pw.replace(/\D/g, ''); const row = '01234567890123456789 98765432109876543210'; const own = (o.not ?? []).filter(Boolean).map((x) => x!.toLowerCase());
+  if (COMMON.has(p) || new Set(p).size < 3 || (/^\d+$/.test(p) && row.includes(p)) || own.some((x) => p === x || p === x.split('@')[0] || (x.startsWith('+') && digits.length === pw.length && x.endsWith(digits.replace(/^0+/, ''))))) throw bad('WEAK_PASSWORD', 'كلمة المرور سهلة التخمين، اختر غيرها');
+  if (o.staff && !(/\p{L}/u.test(pw) && /\d/.test(pw))) throw bad('WEAK_PASSWORD', 'كلمة المرور لهذا الحساب يجب أن تحتوي على حروف وأرقام');
+}
 
 // ---------- sessions ----------
 const sessionCache = new Map<string, { user: AuthUser; exp: number }>();
@@ -45,11 +54,11 @@ export function authenticateToken(token: string): AuthUser | null {
   const h = sha256(token); const t = now();
   const c = sessionCache.get(h);
   if (c && c.exp > t) return c.user;
-  const s = get<any>('SELECT s.id AS sid, s.expires_at, s.revoked_at, s.last_seen_at, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?', h);
-  if (!s || s.revoked_at || s.expires_at < t || s.status !== 'active') { sessionCache.delete(h); return null; }
+  const s = get<any>('SELECT s.id AS sid, s.expires_at, s.revoked_at, s.last_seen_at AS used_at, u.* FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?', h);
+  if (!s || s.revoked_at || s.expires_at < t || s.status !== 'active' || (s.role === 'admin' && t - s.used_at > config.adminIdleDays * 86_400_000)) { sessionCache.delete(h); return null; }
   const user = { ...toAuthUser(s), sessionId: s.sid };
   sessionCache.set(h, { user, exp: t + CACHE_MS });
-  if (t - s.last_seen_at > 60_000) { run('UPDATE sessions SET last_seen_at = ? WHERE id = ?', t, s.sid); run('UPDATE users SET last_seen_at = ? WHERE id = ?', t, s.id); }
+  if (t - s.used_at > 60_000) { run('UPDATE sessions SET last_seen_at = ? WHERE id = ?', t, s.sid); run('UPDATE users SET last_seen_at = ? WHERE id = ?', t, s.id); }
   return user;
 }
 export function dropSessionCache() { sessionCache.clear(); }
@@ -66,20 +75,21 @@ export function checkLocked(key: string) {
   const r = get<any>('SELECT * FROM login_attempts WHERE key = ?', key);
   if (r && r.locked_until > now()) throw new HttpError(429, 'TOO_MANY_ATTEMPTS', 'محاولات كثيرة، أعد المحاولة بعد قليل', { retryAfterSec: Math.ceil((r.locked_until - now()) / 1000) });
 }
-export function recordFail(key: string, max?: number) {
+/** true when this very failure closed the door. */
+export function recordFail(key: string, max?: number): boolean {
   const t = now(); const { windowMs, lockMs } = config.rateLimit; const maxFails = max ?? config.rateLimit.maxFails;
-  tx(() => {
+  return tx(() => {
     const r = get<any>('SELECT * FROM login_attempts WHERE key = ?', key);
-    if (!r || t - r.first_at > windowMs) { run('INSERT OR REPLACE INTO login_attempts (key, fails, first_at, locked_until) VALUES (?,?,?,0)', key, 1, t); return; }
+    if (!r || t - r.first_at > windowMs) { run('INSERT OR REPLACE INTO login_attempts (key, fails, first_at, locked_until) VALUES (?,?,?,0)', key, 1, t); return false; }
     const fails = r.fails + 1;
-    run('UPDATE login_attempts SET fails = ?, locked_until = ? WHERE key = ?', fails, fails >= maxFails ? t + lockMs : 0, key);
+    run('UPDATE login_attempts SET fails = ?, locked_until = ? WHERE key = ?', fails, fails >= maxFails ? t + lockMs : 0, key); return fails === maxFails;
   });
 }
 export const clearFails = (key: string) => run('DELETE FROM login_attempts WHERE key = ?', key);
 /** One key per account however the identifier was typed (spaces, dashes, +963…), plus a wider ceiling across all addresses. */
 export const passwordLock = (row: any, identifier: string, ip: string) => {
   const who = row?.id ?? normalizePhone(identifier) ?? identifier.trim().toLowerCase().slice(0, 120); const near = `pw:${who}|${ip}`; const far = `pw:${who}`;
-  return { check: () => { checkLocked(near); checkLocked(far); }, fail: () => { recordFail(near); recordFail(far, config.rateLimit.maxFails * 10); }, clear: () => { clearFails(near); clearFails(far); } };
+  return { check: () => { checkLocked(near); checkLocked(far); }, fail: () => { const a = recordFail(near), b = recordFail(far, config.rateLimit.maxFails * 10); return a || b; }, clear: () => { clearFails(near); clearFails(far); } };
 };
 /** Before changing what an account is signed in with: the password again, or (accounts without one) a sign-in from the last 15 minutes. A borrowed open session is not enough. */
 export async function confirmIdentity(u: AuthUser, password: string | undefined) {
@@ -187,6 +197,11 @@ export function totpCode(secret: string, atMs = now()) {
   return String(((h.readUInt32BE(o) & 0x7fffffff) % 1_000_000)).padStart(6, '0');
 }
 export const verifyTotp = (secret: string, code: string) => [-1, 0, 1].some((w) => totpCode(secret, now() + w * 30_000) === cleanCode(code));
+/** For signing in: each code works once, so one seen over a shoulder is useless. */
+export function useTotp(userId: string, secret: string, code: string) {
+  const step = Math.floor(now() / 30_000); const w = [-1, 0, 1].find((x) => totpCode(secret, now() + x * 30_000) === cleanCode(code)); if (w === undefined) return false;
+  return changes(run('UPDATE users SET totp_step = ? WHERE id = ? AND totp_step < ?', step + w, userId, step + w)) > 0;
+}
 
 // ---------- user helpers ----------
 /** The account of this app when there is one; otherwise the same person's account elsewhere, so the answer can be "wrong app" rather than "wrong password". */

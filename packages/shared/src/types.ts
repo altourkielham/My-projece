@@ -20,7 +20,7 @@ export interface Partner {
 }
 export interface Owner { id: string; name: string; email: string | null; phone: string | null; status: string; permissions: Record<string, boolean>; lastLoginAt: number | null; lastSeenAt: number | null; connected: boolean }
 export interface Category { id: string; partnerId: string; name: string; order: number; visible: boolean }
-export interface SizeOpt { id: string; name: string; price: number; salePrice?: number | null }
+export interface SizeOpt { id: string; name: string; price: number; salePrice?: number | null; bulkMin?: number | null; bulkPrice?: number | null }
 export interface OptionItem { id: string; name: string; price: number }
 export interface OptionGroup { id: string; name: string; required: boolean; multiple: boolean; options: OptionItem[] }
 export interface ProductImage { id: string; src: string; label: string }

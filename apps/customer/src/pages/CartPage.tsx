@@ -27,7 +27,7 @@ export default function CartPage() {
   if (!cart.lines.length) return <Empty icon={<ShoppingBag size={40} />} text="سلتك فارغة"><Link to="/restaurants" className="btn">تصفّح المتاجر</Link></Empty>;
   if (!r) return pq.error?.status === 404 ? <Empty text="هذا المتجر لم يعد متاحاً"><button className="btn" onClick={() => C.clear()}>إفراغ السلة</button></Empty> : <QueryState q={pq} />;
 
-  const local = cart.lines.reduce((s, l) => s + lineUnit(l.snapshot, l, together(cart.lines, l)).unit * l.qty, 0); const changed = quote && quote.subtotal !== local; const fresh = (l: CartLine) => pq.data!.products.find((p) => p.id === l.productId) ?? l.snapshot;
+  const local = cart.lines.reduce((s, l) => s + lineUnit(l.snapshot, l, together(cart.lines, l)).unit * l.qty, 0); const changed = quote && pricedFor === body && quote.subtotal !== local; const fresh = (l: CartLine) => pq.data!.products.find((p) => p.id === l.productId) ?? l.snapshot;
   const methods = cfg.paymentMethods.filter((m) => r.paymentMethodIds.includes(m.id)); const chosen = methods.some((m) => m.id === pm) ? pm : methods[0]?.id ?? ''; const transfer = (methods.find((m) => m.id === chosen)?.kind ?? 'cash') !== 'cash'; const needContact = !!user && (!user.phone || !user.name || user.name === 'ضيف');
   const syncSnapshots = () => cart.lines.forEach((l) => { const f = fresh(l); if (f !== l.snapshot) C.add(r.id, { ...l, snapshot: f }, l.key); });
 

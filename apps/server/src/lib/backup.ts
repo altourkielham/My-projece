@@ -29,7 +29,8 @@ async function* entries(dbFile: string): AsyncGenerator<Buffer> {
     let s; try { s = statSync(path); } catch { return; } if (!s.isFile()) return; yield header(name, s.size, s.mtimeMs); let sent = 0;
     for await (const c of createReadStream(path, { end: Math.max(0, s.size - 1) })) { if (sent >= s.size) break; sent += (c as Buffer).length; yield c as Buffer; } if (sent !== s.size) throw new Error(`${name} changed while being copied`); if (s.size % 512) yield Buffer.alloc(512 - (s.size % 512));
   }
-  yield* file(dbFile, './buraq.db'); yield header('./uploads/', 0, Date.now(), true); for (const f of readdirSync(config.uploadsDir)) if (/^[\w.-]{1,80}$/.test(f)) yield* file(join(config.uploadsDir, f), `./uploads/${f}`); yield Buffer.alloc(1024);
+  yield* file(dbFile, './buraq.db'); yield header('./uploads/', 0, Date.now(), true); for (const f of readdirSync(config.uploadsDir)) if (/^[\w.-]{1,80}$/.test(f)) yield* file(join(config.uploadsDir, f), `./uploads/${f}`);
+  yield header('./receipts/', 0, Date.now(), true); for (const f of readdirSync(config.receiptsDir)) if (/^[\w.-]{1,80}$/.test(f)) yield* file(join(config.receiptsDir, f), `./receipts/${f}`); yield Buffer.alloc(1024);
 }
 export function fullBackup() {
   const dir = mkdtempSync(join(tmpdir(), 'buraq-full-')); const f = join(dir, 'buraq.db'); const clean = () => rmSync(dir, { recursive: true, force: true });

@@ -26,7 +26,7 @@ export function RestCard({ r }: { r: Partner }) {
           <div className="row wrap" style={{ marginTop: 4, gap: 6 }}>
             <span className={`badge ${open ? 'ok' : 'bad'}`}>{open ? 'مفتوح' : closedText(r)}</span>
             <span className="badge"><Clock size={12} />{r.prepMinutes} د</span>
-            <span className="badge">{r.deliveryFee ? `توصيل ${r.deliveryFee.toLocaleString('en-US')}` : 'توصيل مجاني'}</span>
+            <span className="badge">{r.zones.length ? 'توصيل حسب المنطقة' : r.deliveryFee ? `توصيل ${r.deliveryFee.toLocaleString('en-US')}` : 'توصيل مجاني'}</span>
           </div>
         </div>
       </Link>

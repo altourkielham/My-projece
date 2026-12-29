@@ -7,20 +7,21 @@ export interface Settings {
   supportPhone: string; supportEmail: string; defaultDeliveryFee: number;
   cancelWindowMinutes: number; editWindowMinutes: number; cancelAfterAccept: boolean;
   ordersPaused: boolean; pauseMessage: string; dispatchMode: 'broadcast' | 'manual';
-  maxOrderItems: number; /** Empty: the built-in text below. */ privacyText: string;
+  maxOrderItems: number; /** Minutes to send a transfer before an unpaid order is cancelled; 0 = never. */ payMinutes: number; /** Hours after delivery in which a customer may report a bad item; 0 = off. */ returnHours: number; /** Empty: the built-in text below. */ privacyText: string;
 }
 export const DEFAULT_SETTINGS: Settings = {
   platformName: 'براق', platformLogo: 'brand/logo.jpg', tagline: 'اطلب أي شيء… يصلك كالبرق', brandColor: '#F26A1B',
   currencyCode: 'SYP', currencySymbol: 'ل.س', defaultCommission: 10, autoSendOrders: true,
   supportPhone: '', supportEmail: '', defaultDeliveryFee: 0,
   cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false,
-  ordersPaused: false, pauseMessage: 'الطلبات متوقفة مؤقتاً، نعود قريباً.', dispatchMode: 'broadcast', maxOrderItems: 60, privacyText: '',
+  ordersPaused: false, pauseMessage: 'الطلبات متوقفة مؤقتاً، نعود قريباً.', dispatchMode: 'broadcast', maxOrderItems: 60, payMinutes: 30, returnHours: 24, privacyText: '',
 };
 /** What the platform really stores and shows, in plain words. The owner can replace it from the settings. */
 export const PRIVACY = `ما الذي نحفظه
 • حسابك: الاسم ورقم الهاتف والبريد إن أدخلته، وكلمة المرور مشفّرة لا يستطيع أحد قراءتها.
 • عناوينك التي تحفظها، وموقعك على الخريطة إن اخترت إضافته.
 • طلباتك وتقييماتك ورسائلك للدعم.
+• إن دفعت بتحويل: رقم العملية وصورة الإيصال إن أرفقتها. تُحذف الصورة بعد ثلاثة أشهر من انتهاء الطلب، ولا نطلب أبداً كلمة سر محفظتك.
 • الأجهزة التي دخلت منها ووقت الدخول، لحماية حسابك.
 
 من يرى بياناتك

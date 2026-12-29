@@ -11,6 +11,8 @@ export const config = {
   host: process.env.HOST || '0.0.0.0',
   dbPath: process.env.BURAQ_DB || resolve(ROOT, 'data/buraq.db'),
   uploadsDir: process.env.BURAQ_UPLOADS || resolve(ROOT, 'data/uploads'),
+  /** Photos of money transfers: personal, so they live outside the public uploads folder. */
+  receiptsDir: process.env.BURAQ_RECEIPTS || resolve(process.env.BURAQ_UPLOADS || resolve(ROOT, 'data/uploads'), '../receipts'),
   backupsDir: process.env.BURAQ_BACKUPS || resolve(ROOT, 'data/backups'),
   appsDir: process.env.BURAQ_APPS || resolve(ROOT, '..'),
   env: process.env.NODE_ENV || 'development',
@@ -35,3 +37,4 @@ export const config = {
 mkdirSync(dirname(config.dbPath), { recursive: true });
 mkdirSync(config.uploadsDir, { recursive: true });
 mkdirSync(config.backupsDir, { recursive: true });
+mkdirSync(config.receiptsDir, { recursive: true });

@@ -2,18 +2,19 @@
 export type Role = 'customer' | 'owner' | 'driver' | 'admin';
 export type VendorKind = 'restaurant' | 'store' | 'grocery' | 'pharmacy' | 'beauty' | 'clothes';
 export interface User { id: string; role: Role; name: string; email: string | null; phone: string | null; status: string; isSuper: boolean; isGuest: boolean; permissions: Record<string, boolean>; partnerId: string | null; totpEnabled: boolean; phoneVerified: boolean; hasPassword: boolean }
-export interface PublicSettings { platformName: string; platformLogo: string; tagline: string; brandColor: string; currencyCode: string; currencySymbol: string; supportPhone: string; supportEmail: string; ordersPaused: boolean; pauseMessage: string; cancelWindowMinutes: number; editWindowMinutes: number; cancelAfterAccept: boolean; auth: { sms: boolean; email: boolean; test: boolean; google: string } }
+export interface PublicSettings { platformName: string; platformLogo: string; tagline: string; brandColor: string; currencyCode: string; currencySymbol: string; supportPhone: string; supportEmail: string; ordersPaused: boolean; pauseMessage: string; cancelWindowMinutes: number; editWindowMinutes: number; cancelAfterAccept: boolean; payMinutes: number; returnHours: number; auth: { sms: boolean; email: boolean; test: boolean; google: string } }
 export interface Settings extends PublicSettings { defaultCommission: number; autoSendOrders: boolean; defaultDeliveryFee: number; dispatchMode: 'broadcast' | 'manual'; privacyText: string }
 export interface PartnerName { id: string; name: string; kind: VendorKind; logo: string; color: string; status: string; parentId: string | null }
 export interface Section { id: string; name: string; kind: string; icon: string; image: string; visible: boolean; comingSoon: boolean; order: number; parentId: string | null; link: { type: 'none' | 'kind' | 'partner' | 'partners' | 'url'; kind?: string; partnerId?: string; partnerIds?: string[]; url?: string } }
-export interface Banner { id: string; title: string; subtitle: string; mediaType: 'image' | 'video'; media: string; showText: boolean; link: { type: 'none' | 'partner' | 'url'; partnerId: string; url: string }; active: boolean; startsAt: string; endsAt: string; order: number }
+export interface Banner { id: string; title: string; subtitle: string; mediaType: 'image' | 'video'; media: string; showText: boolean; link: { type: 'none' | 'partner' | 'product' | 'url'; partnerId: string; productId: string; productName: string; url: string }; place: 'top' | 'middle' | 'lists' | 'popup'; active: boolean; startsAt: string; endsAt: string; order: number }
 export interface HomeConfig { sections: Section[]; banners: Banner[]; featuredPartnerIds: string[]; featuredProductIds: string[]; partnerOrder: Record<string, string[]>; hiddenPartnerIds: string[]; texts: Record<string, string> }
-export interface PaymentMethod { id: string; name: string; kind: string; details: string; active?: boolean }
+/** cash: paid at the door. Anything else is sent to the platform's account first and confirmed by a manager. */
+export interface PaymentMethod { id: string; name: string; kind: string; details: string; active?: boolean; account?: string; holder?: string; qr?: string }
 export interface AppConfig { settings: PublicSettings; config: HomeConfig; version: number; preview: boolean; paymentMethods: PaymentMethod[] }
 export interface DayHours { open: boolean; from: string; to: string }
 export interface Partner {
   id: string; kind: VendorKind; name: string; description: string; logo: string; cover: string; color: string; color2: string; phone: string; address: string; lat: number | null; lng: number | null;
-  hours: DayHours[]; holidays: string[]; zones: { name: string; fee: number }[]; deliveryFee: number; minOrder: number; prepMinutes: number; status: 'active' | 'suspended'; manualOpen: boolean; acceptingOrders: boolean;
+  hours: DayHours[]; holidays: string[]; zones: { name: string; fee: number }[]; deliveryFee: number; minOrder: number; /** Goods worth this much are delivered free; 0 = no such offer. */ freeFrom: number; prepMinutes: number; status: 'active' | 'suspended'; manualOpen: boolean; acceptingOrders: boolean;
   isOpen: boolean; closedReason: string; parentId: string | null; featured: boolean; sortOrder: number; paymentMethodIds: string[]; rating: number; ratingCount: number;
   commissionRate?: number | null; ownerUserId?: string | null; createdAt?: number; lastActivityAt?: number | null; owner?: Owner | null;
 }
@@ -30,7 +31,7 @@ export type OrderStatus = 'pending_admin' | 'new' | 'accepted' | 'preparing' | '
 export interface OrderItem { productId: string; name: string; sizeName: string; options: { name: string; price: number }[]; qty: number; unitPrice: number; note: string }
 export interface Order {
   id: string; number: string; customerId: string; customerName: string; customerPhone: string; partnerId: string; partnerName: string; status: OrderStatus; items: OrderItem[]; subtotal: number; discount: number; couponCode: string; deliveryFee: number; total: number;
-  commissionRate?: number; commissionAmount?: number; partnerNet?: number; paymentMethodId: string; paymentStatus: string; address: string; addressLat: number | null; addressLng: number | null; zone: string; note: string; prepMinutes: number | null; rejectReason: string; cancelReason: string; rated: boolean;
+  commissionRate?: number; commissionAmount?: number; partnerNet?: number; paymentMethodId: string; paymentStatus: 'unpaid' | 'review' | 'paid' | 'refund' | 'refunded'; paymentKind?: string; paymentName?: string; payTo?: { account: string; holder: string; qr: string; details: string }; paymentRef?: string; paymentNote?: string; hasReceipt?: boolean; paidAmount?: number; payBefore?: number | null; address: string; addressLat: number | null; addressLng: number | null; zone: string; note: string; prepMinutes: number | null; rejectReason: string; cancelReason: string; rated: boolean;
   createdAt: number; updatedAt: number; acceptedAt: number | null; readyAt: number | null; pickedAt: number | null; deliveredAt: number | null; driverId?: string | null; driverName?: string | null; driverPhone?: string | null; deliveryStatus?: string | null;
   timeline?: { status: string; byName: string; note: string; at: number }[]; partnerAddress?: string; partnerPhone?: string; partnerLat?: number | null; partnerLng?: number | null;
 }

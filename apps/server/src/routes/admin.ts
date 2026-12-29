@@ -21,6 +21,7 @@ const MAGIC: [string, string, (b: Buffer) => boolean][] = [
   ['jpg', 'image', (b) => b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff],
   ['png', 'image', (b) => b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))],
   ['webp', 'image', (b) => b.subarray(0, 4).toString() === 'RIFF' && b.subarray(8, 12).toString() === 'WEBP'],
+  ['gif', 'image', (b) => /^GIF8[79]a$/.test(b.subarray(0, 6).toString('latin1'))],
   ['mp4', 'video', (b) => b.subarray(4, 8).toString() === 'ftyp'],
 ];
 export const act = (req: FastifyRequest) => actorOf(req.user, req.ip);
@@ -41,7 +42,7 @@ export function registerAdmin(app: FastifyInstance) {
   // ----- uploads (images/video are checked by content, not by name) -----
   app.post('/api/uploads', { preHandler: needAuth('owner', 'admin') }, async (req) => {
     const b = z.object({ dataUrl: z.string().max(11_000_000) }).parse(req.body); const m = /^data:[\w/+.-]+;base64,(.+)$/s.exec(b.dataUrl); if (!m) throw bad('BAD_FILE', 'ملف غير صالح');
-    const buf = Buffer.from(m[1], 'base64'); const t = MAGIC.find((x) => x[2](buf)); if (!t) throw bad('BAD_FILE_TYPE', 'الأنواع المسموحة: JPG وPNG وWebP وMP4');
+    const buf = Buffer.from(m[1], 'base64'); const t = MAGIC.find((x) => x[2](buf)); if (!t) throw bad('BAD_FILE_TYPE', 'الأنواع المسموحة: JPG وPNG وWebP وGIF وMP4');
     if (t[1] === 'image' && buf.length > 5_000_000) throw new HttpError(413, 'TOO_LARGE', 'الصورة أكبر من 5MB');
     const name = `${createHash('sha256').update(buf).digest('hex').slice(0, 24)}.${t[0]}`; const f = join(config.uploadsDir, name); if (!existsSync(f)) writeFileSync(f, buf);
     return { ok: true, url: `/uploads/${name}`, bytes: buf.length };

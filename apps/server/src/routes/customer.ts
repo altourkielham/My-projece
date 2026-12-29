@@ -3,18 +3,21 @@ import { z } from 'zod';
 import { needAuth } from '../app.ts';
 import { actorOf } from '../auth.ts';
 import { audit } from '../audit.ts';
-import { all, get, run } from '../db.ts';
+import { all, get, run, tx } from '../db.ts';
 import { ORDER_SELECT, appendItems, customerCancel, editWindowLeft, cancelWindowLeft, placeOrder, serializeOrder } from '../lib/orders.ts';
-import { bad, conflict, notFound, now, uid } from '../util.ts';
+import { bad, conflict, json, notFound, now, uid } from '../util.ts';
 import { eventsSince, lastEventId } from '../realtime.ts';
 import { emit } from '../realtime.ts';
 import { getSettings } from '../lib/settings.ts';
 import { publishedConfig } from '../lib/homeConfig.ts';
 import { listPartners } from '../lib/listing.ts';
 import { alertAdmins, noticeFilter, startsRun } from '../lib/notices.ts';
+import { receipt, submitProof } from '../lib/payments.ts';
 
 const line = z.object({ productId: z.string(), sizeId: z.string().nullable().optional(), optionIds: z.array(z.string()).max(40).optional(), qty: z.number().int().min(1).max(99), note: z.string().max(200).optional() });
 
+const PROBLEM = { damaged: 'صنف تالف', wrong: 'صنف خاطئ', missing: 'صنف ناقص', expired: 'صنف منتهي الصلاحية' };
+const returnLeft = (o: any) => (o.status === 'completed' && o.delivered_at ? Math.max(0, o.delivered_at + getSettings().returnHours * 3_600_000 - now()) : 0);
 export function registerCustomer(app: FastifyInstance) {
   const auth = { preHandler: needAuth('customer') };
 
@@ -34,8 +37,11 @@ export function registerCustomer(app: FastifyInstance) {
     const r = get<any>(`${ORDER_SELECT} WHERE o.id = ? AND o.customer_id = ?`, (req.params as any).id, req.user!.id); if (!r) throw notFound('ORDER_NOT_FOUND');
     const raw = get<any>('SELECT * FROM orders WHERE id = ?', r.id);
     const drv = r.driver_id ? get<any>('SELECT lat, lng, last_location_at FROM drivers WHERE user_id = ?', r.driver_id) : null;
-    return { ok: true, order: serializeOrder(r, { timeline: true }), cancelLeftMs: Math.max(0, cancelWindowLeft(raw)), editLeftMs: Math.max(0, editWindowLeft(raw)), driverLocation: drv && ['assigned', 'picked_up'].includes(r.delivery_status) ? { lat: drv.lat, lng: drv.lng, at: drv.last_location_at } : null };
+    return { ok: true, order: serializeOrder(r, { timeline: true, pay: true }), cancelLeftMs: Math.max(0, cancelWindowLeft(raw)), returnLeftMs: returnLeft(raw), problem: get('SELECT id, status, reply FROM complaints WHERE order_number = ? AND customer_id = ? AND subject LIKE ? ORDER BY at DESC LIMIT 1', raw.number, req.user!.id, 'استرجاع%') ?? null, editLeftMs: Math.max(0, editWindowLeft(raw)), driverLocation: drv && ['assigned', 'picked_up'].includes(r.delivery_status) ? { lat: drv.lat, lng: drv.lng, at: drv.last_location_at } : null };
   });
+  /** The customer sent the money: transaction number, and a photo of the receipt if they have one. */
+  app.post('/api/orders/:id/payment', auth, async (req) => { const b = z.object({ ref: z.string().min(1).max(60), image: z.string().max(4_500_000).optional() }).parse(req.body); return { ok: true, order: submitProof(req.user!, (req.params as any).id, b) }; });
+  app.get('/api/orders/:id/receipt', auth, async (req, reply) => { const f = receipt((req.params as any).id, req.user!.id); return reply.header('cache-control', 'private, no-store').type(f.type).send(f.data); });
   app.post('/api/orders/:id/cancel', auth, async (req) => { const b = z.object({ reason: z.string().max(200).optional() }).parse(req.body ?? {}); return { ok: true, order: customerCancel(req.user!, (req.params as any).id, b.reason ?? '') }; });
   app.post('/api/orders/:id/items', auth, async (req) => { const b = z.object({ lines: z.array(line).min(1).max(40) }).parse(req.body); return { ok: true, order: appendItems(req.user!, (req.params as any).id, b.lines as any, String(req.headers['idempotency-key'] || '').slice(0, 80) || undefined) }; });
   app.post('/api/orders/:id/rate', auth, async (req) => {
@@ -53,8 +59,8 @@ export function registerCustomer(app: FastifyInstance) {
     const { items, subtotal } = priceLines(p.id, b.lines as any);
     let discount = 0; let couponError = '';
     if (b.couponCode?.trim()) { const c = get<any>('SELECT * FROM coupons WHERE code = ? AND active = 1', b.couponCode.trim()); if (!c || (c.partner_id && c.partner_id !== p.id)) couponError = 'كوبون غير صالح'; else if (subtotal < c.min_order) couponError = `الحد الأدنى ${c.min_order}`; else discount = Math.min(subtotal, c.type === 'percent' ? Math.round(subtotal * c.value / 100) : c.value); }
-    let fee = 0; try { fee = deliveryFeeFor(p, b.zone); } catch { fee = p.delivery_fee; }
-    return { ok: true, items, subtotal, discount, couponError, deliveryFee: fee, total: subtotal - discount + fee, minOrder: p.min_order };
+    let fee = 0; try { fee = deliveryFeeFor(p, b.zone, subtotal - discount); } catch { fee = p.delivery_fee; }
+    return { ok: true, items, subtotal, discount, couponError, deliveryFee: fee, total: subtotal - discount + fee, minOrder: p.min_order, freeFrom: p.free_from };
   });
 
   // ----- addresses -----
@@ -92,6 +98,17 @@ export function registerCustomer(app: FastifyInstance) {
     alertAdmins('customers', { title: 'شكوى جديدة', body: b.subject, url: '/complaints', tag: `complaint-${id}`, about: req.user!.id });
     emit({ type: 'complaint.created', userId: req.user!.id, partnerId: o?.partner_id ?? null, payload: { subject: b.subject } });
     return { ok: true, id };
+  });
+  /** A damaged, wrong, missing or expired item of a delivered order, within the hours set by the manager. One open request per order. */
+  app.post('/api/orders/:id/problem', auth, async (req) => {
+    const b = z.object({ reason: z.enum(['damaged', 'wrong', 'missing', 'expired']), items: z.array(z.number().int().min(0).max(500)).min(1).max(100), body: z.string().trim().max(600).default('') }).parse(req.body); const u = req.user!;
+    const o = get<any>('SELECT * FROM orders WHERE id = ? AND customer_id = ?', (req.params as any).id, u.id); if (!o) throw notFound('ORDER_NOT_FOUND'); if (o.status !== 'completed' || returnLeft(o) <= 0) throw conflict('RETURN_CLOSED', 'انتهت مهلة الاسترجاع. تواصل مع الدعم');
+    return tx(() => {
+      if (get("SELECT 1 FROM complaints WHERE order_number = ? AND customer_id = ? AND subject LIKE 'استرجاع%' AND status != 'resolved'", o.number, u.id)) throw conflict('ALREADY_REPORTED', 'طلبك وصلنا ونعمل عليه');
+      const all_ = json<any[]>(o.items, []); const names = [...new Set(b.items)].flatMap((i) => (all_[i] ? [`${all_[i].qty}× ${all_[i].name}${all_[i].sizeName ? ` (${all_[i].sizeName})` : ''}`] : [])); if (!names.length) throw bad('BAD_ITEM', 'اختر الصنف');
+      const subject = `استرجاع أو استبدال: ${PROBLEM[b.reason]}`; const id = uid('cmp'); run('INSERT INTO complaints (id, customer_id, partner_id, order_number, subject, body, at) VALUES (?,?,?,?,?,?,?)', id, u.id, o.partner_id, o.number, subject, `${names.join('، ')}${b.body ? `\n${b.body}` : ''}`, now());
+      alertAdmins('customers', { title: subject, body: `${o.number} — ${names.join('، ')}`, url: '/complaints', tag: `complaint-${id}`, urgent: true, about: u.id }); emit({ type: 'complaint.created', userId: u.id, partnerId: o.partner_id, payload: { subject } }); return { ok: true, id };
+    });
   });
   app.get('/api/me/complaints', auth, async (req) => ({ ok: true, complaints: all<any>('SELECT id, subject, body, status, reply, at, order_number AS orderNumber FROM complaints WHERE customer_id = ? ORDER BY at DESC', req.user!.id) }));
   app.get('/api/me/support', auth, async (req) => ({ ok: true, messages: all<any>('SELECT id, from_role AS "from", from_name AS fromName, text, at FROM messages WHERE thread = ? ORDER BY at', `cust:${req.user!.id}`) }));

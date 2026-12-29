@@ -6,6 +6,7 @@ import { ProductImage } from '@shared/components/ProductModal';
 import { Empty, QueryState, Tabs, useMoney } from '@shared/components/ui';
 import type { Offer, Partner, Product, VendorKind } from '@shared/types';
 import { KINDS, basePrice, bestDeal } from '@shared/utils';
+import { AdCarousel } from '../components/AdCarousel';
 import { RestCard } from '../components/RestCard';
 import { Services } from '../components/Services';
 
@@ -34,16 +35,16 @@ function PartnerList({ of, title }: { of: string; title?: React.ReactNode }) {
 export function PartnersPage() {
   const [sp, setSp] = useSearchParams(); const all = useConfig().config.sections; const kind = sp.get('kind') || ''; const nav = useNavigate();
   const secs = [...new Map(all.filter((s) => !s.parentId && !s.comingSoon && ['kind', 'none', 'partners'].includes(s.link.type)).map((s) => [s.link.type === 'partners' ? s.id : s.link.kind || s.kind, s])).entries()];
-  return <PartnerList of={kind ? `kind=${kind}` : ''} title={<><h2 style={{ marginBottom: 12 }}>{kind ? secs.find(([k]) => k === kind)?.[1].name ?? KINDS[kind as VendorKind]?.many ?? 'تصفّح' : 'تصفّح'}</h2><div className="chips"><button className={`chip ${!kind ? 'on' : ''}`} onClick={() => setSp({}, { replace: true })}>الكل</button>{secs.map(([k, s]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => (s.link.type === 'partners' ? nav(`/section/${s.id}`) : setSp({ kind: k }, { replace: true }))}>{s.name}</button>)}</div></>} />;
+  return <PartnerList of={kind ? `kind=${kind}` : ''} title={<><h2 style={{ marginBottom: 12 }}>{kind ? secs.find(([k]) => k === kind)?.[1].name ?? KINDS[kind as VendorKind]?.many ?? 'تصفّح' : 'تصفّح'}</h2><div className="chips"><button className={`chip ${!kind ? 'on' : ''}`} onClick={() => setSp({}, { replace: true })}>الكل</button>{secs.map(([k, s]) => <button key={k} className={`chip ${kind === k ? 'on' : ''}`} onClick={() => (s.link.type === 'partners' ? nav(`/section/${s.id}`) : setSp({ kind: k }, { replace: true }))}>{s.name}</button>)}</div><AdCarousel place="lists" /></>} />;
 }
-export function SectionPage() { const { id } = useParams(); const s = useConfig().config.sections.find((x) => x.id === id); if (!s) return <Empty text="القسم غير موجود"><Link className="btn" to="/">الرئيسية</Link></Empty>; return <><h2 style={{ marginBottom: 12 }}>{s.name}</h2><Services parentId={s.id} /><div style={{ height: 18 }} /><PartnerList key={s.id} of={`section=${encodeURIComponent(s.id)}`} /></>; }
+export function SectionPage() { const { id } = useParams(); const s = useConfig().config.sections.find((x) => x.id === id); if (!s) return <Empty text="القسم غير موجود"><Link className="btn" to="/">الرئيسية</Link></Empty>; return <><h2 style={{ marginBottom: 12 }}>{s.name}</h2><Services parentId={s.id} /><div style={{ height: 18 }} /><AdCarousel place="lists" /><PartnerList key={s.id} of={`section=${encodeURIComponent(s.id)}`} /></>; }
 export function Favorites() {
   const u = useUser(); const q = useQuery<{ partners: Partner[] }>(u ? '/api/me/favorites' : null, { on: ['public.'] }); if (!u) return <Empty icon={<Heart size={36} />} text="سجّل الدخول لعرض مفضلتك"><Link className="btn" to="/login?next=/favorites">دخول</Link></Empty>;
   return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2><QueryState q={q} />{q.data?.partners && (q.data.partners.length ? <Cards list={q.data.partners} /> : <Empty icon={<Heart size={36} />} text="لم تضف أي متجر للمفضلة بعد" />)}</>;
 }
 export function Offers() {
   const money = useMoney(); const q = useQuery<{ offers: Offer[]; products?: Product[] }>('/api/offers', { on: ['public.catalog'] }); const off = q.data?.products ?? [];
-  return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2><QueryState q={q} />{q.data && !q.data.offers.length && !off.length && <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />}{!!q.data?.offers.length && <div className="grid g2">{q.data.offers.map((o) => <OfferCard key={o.id} o={o} />)}</div>}
+  return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2><AdCarousel place="lists" /><QueryState q={q} />{q.data && !q.data.offers.length && !off.length && <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />}{!!q.data?.offers.length && <div className="grid g2">{q.data.offers.map((o) => <OfferCard key={o.id} o={o} />)}</div>}
     {!!off.length && <><div className="section-title"><h2>منتجات مخفّضة</h2></div><div className="grid g2">{off.map((p) => { const d = bestDeal(p); return <Link key={p.id} to={`/r/${p.partnerId}?p=${p.id}`} className="prod" data-deal={p.id}><ProductImage p={p} /><div className="grow"><div className="row between" style={{ gap: 6 }}><b>{p.name}</b>{d.percent > 0 && <span className="badge ok">خصم {d.percent}%</span>}</div><div className="muted small">{[p.partnerName, d.size].filter(Boolean).join(' • ')}</div><div className="price">{money(d.now)} {d.percent > 0 && <s className="muted small">{money(d.was)}</s>}</div></div></Link>; })}</div></>}</>;
 }
 export function SearchPage() {

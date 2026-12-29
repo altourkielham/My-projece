@@ -78,6 +78,7 @@ export async function trackUpload<T>(work: () => Promise<T>): Promise<T> { uploa
 export async function uploadImage(dataUrl: string): Promise<string> { if (!dataUrl.startsWith('data:')) return dataUrl; return (await api<{ url: string }>('POST', '/api/uploads', { dataUrl }, { timeout: 90_000 })).url; }
 /** Server uploads, bundled pictures and absolute links all resolve here. */
 export const img = (src: string) => (!src || /^(data:|blob:|https?:)/.test(src) ? src : src.startsWith('/uploads/') ? BASE + src : import.meta.env.BASE_URL + src.replace(/^\.?\//, ''));
+export async function fileUrl(path: string) { const r = await fetch(BASE + path, { headers: { authorization: `Bearer ${token()}` } }); if (!r.ok) throw new ApiError(r.status, 'FILE', 'تعذّر فتح الملف'); return URL.createObjectURL(await r.blob()); }
 export async function download(path: string, name: string) { const r = await fetch(BASE + path, { headers: { authorization: `Bearer ${token()}` } }); if (!r.ok) throw new ApiError(r.status, 'EXPORT', 'تعذّر التصدير'); const blob = await r.blob();
   if (phoneApp) { const url = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(f.error); f.readAsDataURL(blob); }); return phoneApp.save(name, blob.type || 'application/octet-stream', url.slice(url.indexOf(',') + 1)); } // web views ignore download links
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); }
@@ -130,7 +131,7 @@ export function useQuery<T = any>(path: string | null, o: { on?: string[]; poll?
 }
 
 // ---------- platform config ----------
-const FALLBACK: AppConfig = { settings: { platformName: 'براق', platformLogo: 'brand/logo.jpg', tagline: 'اطلب أي شيء… يصلك كالبرق', brandColor: '#F26A1B', currencyCode: 'SYP', currencySymbol: 'ل.س', supportPhone: '', supportEmail: '', ordersPaused: false, pauseMessage: '', cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, auth: { sms: false, email: false, test: false, google: '' } }, config: { sections: [], banners: [], featuredPartnerIds: [], featuredProductIds: [], partnerOrder: {}, hiddenPartnerIds: [], texts: {} }, version: 0, preview: false, paymentMethods: [] };
+const FALLBACK: AppConfig = { settings: { platformName: 'براق', platformLogo: 'brand/logo.jpg', tagline: 'اطلب أي شيء… يصلك كالبرق', brandColor: '#F26A1B', currencyCode: 'SYP', currencySymbol: 'ل.س', supportPhone: '', supportEmail: '', ordersPaused: false, pauseMessage: '', cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, payMinutes: 30, returnHours: 24, auth: { sms: false, email: false, test: false, google: '' } }, config: { sections: [], banners: [], featuredPartnerIds: [], featuredProductIds: [], partnerOrder: {}, hiddenPartnerIds: [], texts: {} }, version: 0, preview: false, paymentMethods: [] };
 const cfg = store<AppConfig>(FALLBACK);
 /** Added to layout-dependent requests, so a preview shows the draft everywhere. */
 export const withPreview = (path: string) => (PV ? `${path}${path.includes('?') ? '&' : '?'}preview=${encodeURIComponent(PV)}` : path);

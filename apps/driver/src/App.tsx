@@ -44,7 +44,7 @@ function Delivery({ o, refresh }: { o: Order; refresh: () => void }) {
     <Place title={`الاستلام من ${o.partnerName}`} text={o.partnerAddress ?? ''} phone={o.partnerPhone} lat={o.partnerLat} lng={o.partnerLng} on={!picked} />
     <Place title={`التسليم إلى ${o.customerName}`} text={`${o.address}${o.zone ? ` (${o.zone})` : ''}`} phone={o.customerPhone} lat={o.addressLat} lng={o.addressLng} on={picked} />
     <div style={{ margin: '10px 0' }}>{o.items.map((i, k) => <div key={k} className="small"><b>{i.qty}×</b> {i.name} <span className="muted">{i.sizeName}</span></div>)}{o.note && <div className="small">📝 {o.note}</div>}</div>
-    <div className="row between card flat"><span>{cash ? 'حصّل من الزبون' : 'مدفوع مسبقاً'}</span><b className="price" style={{ fontSize: '1.2rem' }}>{cash ? money(o.total) : money(0)}</b></div>
+    <div className="row between card flat"><span>{cash ? 'حصّل من الزبون' : `مدفوع مسبقاً${o.paymentName && o.paymentKind !== 'cash' ? ` عبر ${o.paymentName}` : ''}، لا تأخذ مالاً`}</span><b className="price" style={{ fontSize: '1.2rem' }}>{cash ? money(o.total) : money(0)}</b></div>
     {picked ? <button className="btn ok block" style={{ marginTop: 12 }} disabled={busy} onClick={() => window.confirm(cash ? `هل سلّمت الطلب وحصّلت ${money(o.total)}؟` : 'هل سلّمت الطلب؟') && step('deliver', 'تم التسليم')}><Check size={18} />سلّمت الطلب</button> : <button className="btn block" style={{ marginTop: 12 }} disabled={busy} onClick={() => step('pickup', 'استلمت الطلب')}><PackageCheck size={18} />استلمت الطلب من المتجر</button>}</div>;
 }
 

@@ -41,7 +41,7 @@ export function registerPartner(app: FastifyInstance) {
 
   app.get(`${base}/me`, guard(), async (req) => { const id = pid(req); return { ok: true, partner: serializePartner(M.getPartnerRow(id)), ...partnerMenu(id, true), permissions: req.user!.permissions }; });
   app.patch(`${base}/me`, guard(), async (req) => {
-    const allowed = M.partnerFields.pick({ name: true, description: true, logo: true, cover: true, color: true, color2: true, phone: true, address: true, lat: true, lng: true, minOrder: true, deliveryFee: true, manualOpen: true, acceptingOrders: true, hours: true, holidays: true, zones: true, prepMinutes: true }).strict().parse(req.body);
+    const allowed = M.partnerFields.pick({ name: true, description: true, logo: true, cover: true, color: true, color2: true, phone: true, address: true, lat: true, lng: true, minOrder: true, deliveryFee: true, freeFrom: true, manualOpen: true, acceptingOrders: true, hours: true, holidays: true, zones: true, prepMinutes: true }).strict().parse(req.body);
     if (['hours', 'holidays', 'prepMinutes'].some((k) => k in allowed) && req.user!.permissions.hours === false) throw forbidden('PERMISSION_DENIED');
     return { ok: true, partner: serializePartner(M.getPartnerRow((M.updatePartner(act(req), pid(req), allowed)).id)) };
   });

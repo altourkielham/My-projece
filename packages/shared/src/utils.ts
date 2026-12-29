@@ -1,4 +1,4 @@
-import type { Partner, Product, SizeOpt, VendorKind } from './types';
+import type { Order, Partner, Product, SizeOpt, VendorKind } from './types';
 
 export const uid = (p = 'id') => `${p}_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 
@@ -43,6 +43,7 @@ export function oldBasePrice(p: Product) {
   return p.discountPrice != null && p.discountPrice < p.price ? p.price : null;
 }
 
+export const rawDataUrl = (f: File) => new Promise<string>((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result)); r.onerror = () => no(r.error); r.readAsDataURL(f); });
 /** Resize + compress an uploaded image to a data URL (keeps high resolution but bounded). */
 export function fileToDataUrl(file: File, maxSide = 1000, quality = 0.82): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -83,11 +84,23 @@ export function playAlert(times = 3) {
 
 export const STATUS_LABEL: Record<string, string> = {
   pending_admin: 'بانتظار موافقة المدير', new: 'طلب جديد', accepted: 'مقبول', preparing: 'قيد التجهيز',
-  ready: 'جاهز', out_for_delivery: 'في الطريق', completed: 'مكتمل', rejected: 'مرفوض', cancelled: 'ملغي', edited: 'تعديل',
+  ready: 'جاهز', out_for_delivery: 'في الطريق', completed: 'مكتمل', rejected: 'مرفوض', cancelled: 'ملغي', edited: 'تعديل', payment: 'الدفع',
 };
 export const STATUS_TONE: Record<string, string> = {
   pending_admin: 'warn', new: 'info', accepted: 'info', preparing: 'warn', ready: 'ok', out_for_delivery: 'info', completed: 'ok', rejected: 'bad', cancelled: 'bad',
 };
+
+export const PAY_LABEL: Record<string, string> = { unpaid: 'غير مدفوع', review: 'بانتظار تأكيد التحويل', paid: 'مدفوع', refund: 'سيُعاد المبلغ', refunded: 'أُعيد المبلغ' };
+/** An order waiting for a transfer is not "waiting for the manager's approval": say what it is waiting for. */
+export function orderState(o: Pick<Order, 'status' | 'paymentKind' | 'paymentStatus'>): [string, string] {
+  if (o.status === 'pending_admin' && o.paymentKind && o.paymentKind !== 'cash') return o.paymentStatus === 'review' ? ['نتأكد من التحويل', 'info'] : ['بانتظار الدفع', 'warn'];
+  return [STATUS_LABEL[o.status] || o.status, STATUS_TONE[o.status] || ''];
+}
+/** Works on plain http too (trial over Wi-Fi), where the clipboard interface does not exist. */
+export async function copyText(v: string) {
+  try { await navigator.clipboard.writeText(v); return true; } catch { /* older way below */ }
+  const t = document.createElement('textarea'); t.value = v; t.style.cssText = 'position:fixed;opacity:0'; document.body.appendChild(t); t.select(); let ok = false; try { ok = document.execCommand('copy'); } catch { /* */ } t.remove(); return ok;
+}
 
 /** Browsers block audio until a user gesture; call once on first interaction. */
 export function unlockAudio() {

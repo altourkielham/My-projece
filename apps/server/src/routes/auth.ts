@@ -1,5 +1,6 @@
 import type { FastifyInstance, FastifyRequest } from 'fastify';
 import { z } from 'zod';
+import { forgetReceipts } from '../lib/payments.ts';
 import { needAuth } from '../app.ts';
 import { audit } from '../audit.ts';
 import { APP_ROLE, actorOf, authenticateToken, checkLocked, checkPasswordStrength, clearFails, confirmIdentity, createCustomer, createSession, findUserByIdentifier, hashPassword, listSessions, mergeGuest, messenger, newTotpSecret, passwordLock, publicUser, recordFail, requestOtp, revokeAllSessions, revokeSession, toAuthUser, verifyGoogleIdToken, verifyOtp, verifyPassword, verifyTotp, dropSessionCache, voidResets } from '../auth.ts';
@@ -190,7 +191,8 @@ export function registerAuth(app: FastifyInstance) {
     const u = req.user!; const b = z.object({ password: z.string().optional() }).parse(req.body ?? {}); await confirmIdentity(u, b.password);
     tx(() => {
       if (get("SELECT 1 FROM orders WHERE customer_id = ? AND status NOT IN ('completed','rejected','cancelled')", u.id) || get("SELECT 1 FROM deliveries WHERE driver_id = ? AND status IN ('assigned','picked_up')", u.id)) throw conflict('HAS_ACTIVE', 'لديك طلب لم ينتهِ بعد. احذف الحساب بعد اكتماله أو إلغائه');
-      const gone = 'حساب محذوف'; revokeAllSessions(u.id); purge(u.id);
+      if (get("SELECT 1 FROM orders WHERE customer_id = ? AND payment_status = 'refund'", u.id)) throw conflict('REFUND_DUE', 'لك مبلغ بانتظار الإعادة. احذف الحساب بعد أن تستلمه');
+      const gone = 'حساب محذوف'; revokeAllSessions(u.id); purge(u.id); forgetReceipts(u.id);
       run("UPDATE orders SET customer_name = ?, customer_phone = '', address = '—', address_lat = NULL, address_lng = NULL, note = '' WHERE customer_id = ?", gone, u.id); run('UPDATE order_events SET by_name = ? WHERE by_id = ?', gone, u.id); run('UPDATE reviews SET customer_name = ? WHERE order_id IN (SELECT id FROM orders WHERE customer_id = ?)', gone, u.id);
       run("UPDATE complaints SET subject = 'شكوى من حساب محذوف', body = '', reply = '' WHERE customer_id = ?", u.id); run("UPDATE drivers SET online = 0, busy = 0, lat = NULL, lng = NULL, last_location_at = NULL, vehicle = '', approval = 'rejected' WHERE user_id = ?", u.id);
       run("UPDATE users SET name = ?, phone = NULL, email = NULL, phone_verified = 0, email_verified = 0, google_sub = NULL, password_hash = NULL, status = 'suspended', deleted_at = ? WHERE id = ?", gone, now(), u.id);

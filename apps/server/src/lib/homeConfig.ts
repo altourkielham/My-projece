@@ -10,7 +10,9 @@ export const sectionSchema = z.object({
 });
 export const bannerSchema = z.object({
   id: z.string().min(1), title: z.string().max(80).default(''), subtitle: z.string().max(140).default(''), mediaType: z.enum(['image', 'video']).default('image'), media: z.string().default(''),
-  showText: z.boolean().default(true), link: z.object({ type: z.enum(['none', 'partner', 'url']).default('none'), partnerId: z.string().default(''), url: z.string().default('') }).default({ type: 'none', partnerId: '', url: '' }),
+  showText: z.boolean().default(true), link: z.object({ type: z.enum(['none', 'partner', 'product', 'url']).default('none'), partnerId: z.string().default(''), productId: z.string().default(''), productName: z.string().max(160).default(''), url: z.string().default('') }).default({ type: 'none', partnerId: '', productId: '', productName: '', url: '' }),
+  /** top: big moving strip at the top of the home screen; middle: between its sections; lists: above the lists of stores and offers; popup: once when the app opens. */
+  place: z.enum(['top', 'middle', 'lists', 'popup']).default('top'),
   active: z.boolean().default(true), startsAt: z.string().default(''), endsAt: z.string().default(''), order: z.number().default(0),
 });
 export const homeConfigSchema = z.object({

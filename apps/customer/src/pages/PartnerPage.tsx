@@ -1,4 +1,4 @@
-import { ArrowRight, Clock, Heart, MapPin, Phone, ShoppingBag, Star, Timer } from 'lucide-react';
+import { ArrowRight, Clock, Heart, MapPin, Phone, ShoppingBag, Star, Timer, Zap } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { ProductImage, ProductModal } from '@shared/components/ProductModal';
@@ -53,6 +53,7 @@ export default function PartnerPage() {
             <div><MapPin size={18} color="var(--brand)" />{r.address || 'العنوان غير محدد'}</div>
             {r.phone && <div><Phone size={18} color="var(--brand)" /><a href={`tel:${r.phone}`} dir="ltr">{r.phone}</a></div>}
             <div><ShoppingBag size={18} color="var(--brand)" />توصيل: {r.zones.length ? `حسب المنطقة (${money(Math.min(...r.zones.map((z) => z.fee)))}+)` : r.deliveryFee ? money(r.deliveryFee) : 'مجاني'}{r.minOrder ? ` • حد أدنى ${money(r.minOrder)}` : ''}</div>
+            {r.freeFrom > 0 && <div data-free><Zap size={18} color="var(--brand)" />توصيل مجاني للطلب من {money(r.freeFrom)}</div>}
           </div>
           <details style={{ marginTop: 10 }}><summary className="small muted" style={{ cursor: 'pointer' }}>أوقات العمل الأسبوعية</summary>
             <div className="grid" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(180px,1fr))', gap: 4, marginTop: 8 }}>{r.hours.map((h, i) => <div key={i} className="small row between"><b>{DAYS[i]}</b><span>{h.open ? `${h.from} – ${h.to}` : 'مغلق'}</span></div>)}</div>
@@ -61,8 +62,8 @@ export default function PartnerPage() {
 
         {offers.length > 0 && <><div className="section-title"><h2>العروض الخاصة</h2></div><div className="chips" style={{ gap: 12 }}>{offers.map((o) => <div key={o.id} style={{ width: 260, flex: 'none' }}><OfferCard o={{ ...o, partnerId: null }} /></div>)}</div></>}
 
-        <div className="cat-nav"><div className="chips">{cats.map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => goCat(c.id)}>{c.name}</button>)}</div></div>
-        {cats.map((c) => {
+        <div className="cat-nav"><div className="chips">{cats.filter((c) => products.some((p) => p.categoryId === c.id)).map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => goCat(c.id)}>{c.name}</button>)}</div></div>
+        {cats.filter((c) => products.some((p) => p.categoryId === c.id)).map((c) => {
           const list = products.filter((p) => p.categoryId === c.id);
           return (
             <section key={c.id} id={`cat-${c.id}`} style={{ scrollMarginTop: 120 }}>
@@ -82,7 +83,7 @@ export default function PartnerPage() {
             </section>
           );
         })}
-        {!cats.length && <Empty text="لم تُضف المنتجات بعد" />}
+        {!products.length && <Empty text="لم تُضف المنتجات بعد" />}
 
         {branches.length > 0 && <><div className="section-title"><h2>الفروع</h2></div><div className="col">{branches.map((b) => <Link key={b.id} to={`/r/${b.id}`} className="card flat row between"><b>{b.name}</b><span className="muted small">{b.address}</span></Link>)}</div></>}
         <div className="section-title"><h2>{text('customer.reviewsTitle', 'التقييمات')}</h2></div>

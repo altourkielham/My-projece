@@ -26,7 +26,7 @@ export default function CustomerLayout({ theme }: { theme: { theme: string; togg
   const loc = useLocation();
   const address = useAddress();
   const [addrOpen, setAddrOpen] = useState(false);
-  const unread = useNotices({ enabled: !!user, loud: (n) => n.title !== 'تم استلام طلبك' });
+  const unread = useNotices({ enabled: !!user, loud: (n) => !['تم استلام طلبك', 'أكمل الدفع ليبدأ طلبك'].includes(n.title) });
   const cnt = cart.lines.reduce((s, l) => s + l.qty, 0);
   const item = (to: string, icon: React.ReactNode, label: string, end = false, badge = 0) => (
     <NavLink to={to} end={end} {...(to === '/cart' ? { 'data-cart-target': '' } : {})} className={({ isActive }) => (isActive ? 'active' : '')}>{icon}<span>{label}</span>{badge > 0 && <i key={badge} className="cnt" style={{ fontStyle: 'normal' }}>{badge}</i>}</NavLink>

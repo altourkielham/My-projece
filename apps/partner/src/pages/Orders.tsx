@@ -1,24 +1,24 @@
 import { Check, ChefHat, PackageCheck, Receipt, ShoppingBag, TrendingUp, X } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, useConfig, useQuery } from '@shared/client';
+import { api, useQuery } from '@shared/client';
 import { Rank } from '@shared/components/Reports';
 import { Empty, Modal, QueryState, Stat, StatusBadge, Tabs, Toggle, useAction, useMoney, useToast, useToday } from '@shared/components/ui';
 import { PushCard } from '@shared/push';
 import type { Order } from '@shared/types';
-import { timeAgo } from '@shared/utils';
+import { PAY_LABEL, timeAgo } from '@shared/utils';
 import { useMe, useSave } from '../ctx';
 
 const REASONS = ['ضغط كبير حالياً', 'الصنف غير متوفر', 'خارج نطاق التوصيل', 'سبب آخر']; const ON = ['order.', 'delivery.'];
 export function OrderCard({ o, refresh }: { o: Order; refresh: () => Promise<void> }) {
-  const money = useMoney(); const toast = useToast(); const { me } = useMe(); const { run, busy } = useAction(); const pm = useConfig().paymentMethods.find((p) => p.id === o.paymentMethodId); const [m, setM] = useState<'acc' | 'rej' | null>(null); const [mins, setMins] = useState(me.partner.prepMinutes); const [reason, setReason] = useState(REASONS[0]); const [other, setOther] = useState('');
+  const money = useMoney(); const toast = useToast(); const { me } = useMe(); const { run, busy } = useAction(); const [m, setM] = useState<'acc' | 'rej' | null>(null); const [mins, setMins] = useState(me.partner.prepMinutes); const [reason, setReason] = useState(REASONS[0]); const [other, setOther] = useState('');
   const go = (to: string, extra: object = {}, ok?: string) => run(async () => { try { await api('POST', `/api/partner/orders/${o.id}/status`, { to, ...extra }); setM(null); } finally { await refresh(); } }, ok);
   const next = { accepted: ['preparing', 'بدء التجهيز', <ChefHat size={16} />], preparing: ['ready', 'الطلب جاهز', <PackageCheck size={16} />], ready: o.driverId ? null : ['completed', 'سلّمته بنفسي', <Check size={16} />] }[o.status as string] as [string, string, React.ReactNode] | null | undefined;
   return (
     <div className={`card order-card ${o.status === 'new' ? 'new' : ''}`} data-order={o.number}>
       <div className="row between"><b style={{ fontSize: '1.1rem' }}>{o.number}</b><StatusBadge s={o.status} /></div><div className="muted small">{o.customerName} • <a href={`tel:${o.customerPhone}`} dir="ltr">{o.customerPhone}</a> • {timeAgo(o.createdAt)}</div>
       <div style={{ margin: '8px 0' }}>{o.items.map((i, k) => <div key={k}><b>{i.qty}× {i.name}</b> <span className="muted small">{[i.sizeName, ...i.options.map((x) => x.name)].filter(Boolean).join(' • ')}</span>{i.note && <div className="small" style={{ color: 'var(--warn)' }}>📝 {i.note}</div>}</div>)}</div>
-      {o.note && <div className="small">ملاحظة الطلب: {o.note}</div>}<div className="small muted">{o.address}{o.zone && ` (${o.zone})`}</div><div className="row between" style={{ marginTop: 8 }}><span className="small">{pm?.name} • {o.paymentStatus === 'paid' ? 'مدفوع' : 'غير مدفوع'}</span><b className="price">{money(o.total)}</b></div>
+      {o.note && <div className="small">ملاحظة الطلب: {o.note}</div>}<div className="small muted">{o.address}{o.zone && ` (${o.zone})`}</div><div className="row between" style={{ marginTop: 8 }}><span className="small">{o.paymentName} • {o.paymentKind !== 'cash' && o.paymentStatus === 'paid' ? <span className="badge ok">مدفوع للمنصة، لا تستلم مالاً</span> : PAY_LABEL[o.paymentStatus]}</span><b className="price">{money(o.total)}</b></div>
       {(o.rejectReason || o.cancelReason) && <div className="small" style={{ color: 'var(--bad)' }}>السبب: {o.rejectReason || o.cancelReason}</div>}{o.status === 'ready' && <div className="small">{o.driverName ? `السائق: ${o.driverName} — بانتظار الاستلام` : 'بانتظار سائق'}</div>}{o.status === 'out_for_delivery' && <div className="small">مع السائق {o.driverName}</div>}
       {o.status === 'new' && <div className="row" style={{ marginTop: 10 }}><button className="btn ok grow" disabled={busy} onClick={() => setM('acc')}><Check size={18} />قبول</button><button className="btn danger" disabled={busy} onClick={() => setM('rej')}><X size={18} />رفض</button></div>}
       {next && <div className="row" style={{ marginTop: 10 }}><button className="btn grow" disabled={busy} onClick={() => go(next[0])}>{next[2]}{next[1]}</button>{['accepted', 'preparing'].includes(o.status) && <button className="btn line" disabled={busy} onClick={() => setM('rej')}>إلغاء</button>}</div>}

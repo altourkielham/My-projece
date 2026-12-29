@@ -1,7 +1,8 @@
 import { Children, cloneElement, Component, createContext, isValidElement, useContext, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Camera, ChevronDown, ChevronUp, GripVertical, Star, WifiOff, X } from 'lucide-react';
-import { fileToDataUrl, STATUS_LABEL, STATUS_TONE } from '../utils';
-import { img, trackUpload, uploadImage, useConfig, useConnection, useUploading } from '../client';
+import type { Order } from '../types';
+import { fileToDataUrl, orderState, rawDataUrl, STATUS_LABEL, STATUS_TONE } from '../utils';
+import { fileUrl, img, trackUpload, uploadImage, useConfig, useConnection, useUploading } from '../client';
 import { EnhanceModal } from './Enhancer';
 
 // ---- toast ----
@@ -67,7 +68,7 @@ export function SaveButton({ busy, children, onClick, className = 'btn block' }:
 /** Start of the current day; moves on by itself after midnight while the page stays open. */
 export function useToday() { const now = () => new Date().setHours(0, 0, 0, 0); const [d, set] = useState(now); useEffect(() => { const t = setInterval(() => set(now()), 20_000); return () => clearInterval(t); }, []); return d; }
 
-export function ImageUpload({ value, onChange, label = 'ارفع صورة', ratio = 'auto', max = 1000, enhance = false }: { value: string; onChange: (v: string) => void; label?: string; ratio?: string; max?: number; enhance?: boolean }) {
+export function ImageUpload({ value, onChange, label = 'ارفع صورة', ratio = 'auto', max = 1000, enhance = false, moving = false }: { value: string; onChange: (v: string) => void; label?: string; ratio?: string; max?: number; enhance?: boolean; /** Keep a moving picture (GIF) as it is: resizing would freeze it. */ moving?: boolean }) {
   const ref = useRef<HTMLInputElement>(null);
   const toast = useToast();
   const [fixing, setFixing] = useState(false);
@@ -80,7 +81,7 @@ export function ImageUpload({ value, onChange, label = 'ارفع صورة', rati
       {value ? <img src={img(value)} alt="" /> : <div><Camera size={28} /><div className="small">{label}</div></div>}
       {busy && <div className="up-busy">جارٍ الرفع…</div>}
       <input ref={ref} type="file" accept="image/*" hidden onChange={async (e) => {
-        const f = e.target.files?.[0]; e.target.value = ''; if (f) await send(() => fileToDataUrl(f, max));
+        const f = e.target.files?.[0]; e.target.value = ''; if (!f) return; if (moving && f.type === 'image/gif') { if (f.size > 5_000_000) return toast('الصورة المتحركة أكبر من 5MB. استعمل فيديو قصيراً بدلاً منها', 'bad'); return void (await send(() => rawDataUrl(f))); } await send(() => fileToDataUrl(f, max));
       }} />
       {value && <button type="button" className="btn sm danger" style={{ position: 'absolute', top: 8, insetInlineStart: 8 }} onClick={(e) => { e.stopPropagation(); onChange(''); }}>إزالة</button>}
       {value && enhance && <button type="button" className="btn sm" style={{ position: 'absolute', top: 8, insetInlineEnd: 8 }} onClick={(e) => { e.stopPropagation(); setFixing(true); }}>✨ تحسين</button>}
@@ -94,6 +95,13 @@ export function Empty({ icon, text, children }: { icon?: ReactNode; text: string
   return <div className="empty">{icon && <div className="ico">{icon}</div>}<div>{text}</div>{children && <div style={{ marginTop: 12 }}>{children}</div>}</div>;
 }
 
+export const OrderBadge = ({ o }: { o: Order }) => { const [label, tone] = orderState(o); return <span className={`badge ${tone}`}>{label}</span>; };
+/** A picture only its owner may see: read with the session, never through a public address. */
+export function PrivateImage({ path, alt }: { path: string; alt: string }) {
+  const [src, setSrc] = useState(''); const [bad, setBad] = useState(false);
+  useEffect(() => { let on = true, url = ''; fileUrl(path).then((u) => { url = u; if (on) setSrc(u); else URL.revokeObjectURL(u); }).catch(() => on && setBad(true)); return () => { on = false; if (url) URL.revokeObjectURL(url); }; }, [path]);
+  return bad ? <div className="small muted">تعذّر عرض الصورة</div> : src ? <a href={src} target="_blank" rel="noreferrer"><img src={src} alt={alt} style={{ maxWidth: '100%', maxHeight: 420, borderRadius: 14, display: 'block' }} /></a> : <div className="skel" />;
+}
 export const StatusBadge = ({ s }: { s: string }) => <span className={`badge ${STATUS_TONE[s] || ''}`}>{STATUS_LABEL[s] || s}</span>;
 
 export function Stat({ icon, label, value, sub }: { icon: ReactNode; label: string; value: ReactNode; sub?: string }) {

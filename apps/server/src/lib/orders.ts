@@ -6,7 +6,7 @@ import { type AuthUser } from '../auth.ts';
 import { openState } from './hours.ts';
 import { getSettings } from './settings.ts';
 import { unitPrice } from './catalog.ts';
-import { addNotice } from './notices.ts';
+import { addNotice, alertAdmins } from './notices.ts';
 import { pushAdmins, pushFreeDrivers, pushStore, pushUser } from './push.ts';
 import { CASH } from './report.ts';
 
@@ -26,23 +26,30 @@ export interface OrderItem { productId: string; name: string; sizeName: string; 
 export interface CartLineIn { productId: string; sizeId?: string | null; optionIds?: string[]; qty: number; note?: string }
 
 /** Commission and store net appear only when `finance` is asked for (managers, and owners allowed to see money): never to customers or drivers. */
-export function serializeOrder(r: any, opts: { timeline?: boolean; finance?: boolean } = {}) {
+export function serializeOrder(r: any, opts: { timeline?: boolean; finance?: boolean; pay?: boolean } = {}) {
   const o: any = {
     id: r.id, number: r.number, customerId: r.customer_id, customerName: r.customer_name, customerPhone: r.customer_phone, partnerId: r.partner_id, status: r.status, items: json(r.items, []),
     subtotal: r.subtotal, discount: r.discount, couponCode: r.coupon_code, deliveryFee: r.delivery_fee, total: r.total,
     paymentMethodId: r.payment_method_id, paymentStatus: r.payment_status, address: r.address, addressLat: r.address_lat, addressLng: r.address_lng, zone: r.zone, note: r.note, prepMinutes: r.prep_minutes,
     rejectReason: r.reject_reason, cancelReason: r.cancel_reason, rated: !!r.rated, createdAt: r.created_at, updatedAt: r.updated_at, acceptedAt: r.accepted_at, readyAt: r.ready_at, pickedAt: r.picked_at, deliveredAt: r.delivered_at,
   };
+  if (r.pm_kind !== undefined) { o.paymentKind = r.pm_kind ?? 'cash'; o.paymentName = r.pm_name ?? ''; }
+  // transfer details: for the paying customer and the managers only
+  if (opts.pay && r.pm_kind && r.pm_kind !== 'cash') Object.assign(o, { payTo: { account: r.pm_account, holder: r.pm_holder, qr: r.pm_qr, details: r.pm_details }, paymentRef: r.payment_ref ?? '', paymentNote: r.payment_note, hasReceipt: !!r.payment_proof, paidAmount: r.paid_amount, payBefore: r.status === 'pending_admin' && r.payment_status === 'unpaid' && getSettings().payMinutes ? Math.max(r.created_at, r.payment_at ?? 0) + getSettings().payMinutes * 60_000 : null });
   if (opts.finance) Object.assign(o, { commissionRate: r.commission_rate, commissionAmount: r.commission_amount, partnerNet: r.partner_net });
   if (r.partner_name !== undefined) o.partnerName = r.partner_name;
   if (r.driver_id !== undefined) { o.driverId = r.driver_id; o.driverName = r.driver_name ?? null; o.driverPhone = r.driver_phone ?? null; o.deliveryStatus = r.delivery_status ?? null; }
   if (opts.timeline) o.timeline = all<any>('SELECT status, by_name AS byName, note, at FROM order_events WHERE order_id = ? ORDER BY id', r.id);
   return o;
 }
-export const ORDER_SELECT = `SELECT o.*, p.name AS partner_name, d.driver_id, du.name AS driver_name, du.phone AS driver_phone, d.status AS delivery_status
-  FROM orders o JOIN partners p ON p.id = o.partner_id LEFT JOIN deliveries d ON d.order_id = o.id LEFT JOIN users du ON du.id = d.driver_id`;
+export const ORDER_SELECT = `SELECT o.*, p.name AS partner_name, d.driver_id, du.name AS driver_name, du.phone AS driver_phone, d.status AS delivery_status, m.kind AS pm_kind, m.name AS pm_name, m.account AS pm_account, m.holder AS pm_holder, m.qr AS pm_qr, m.details AS pm_details
+  FROM orders o JOIN partners p ON p.id = o.partner_id LEFT JOIN payment_methods m ON m.id = o.payment_method_id LEFT JOIN deliveries d ON d.order_id = o.id LEFT JOIN users du ON du.id = d.driver_id`;
 
-export const orderView = (id: string, opts: { finance?: boolean } = {}) => serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true, ...opts });
+/** Paid by a transfer before the store prepares it (anything that is not cash at the door). */
+export const customerPays = (o: any) => (get<any>('SELECT kind FROM payment_methods WHERE id = ?', o.payment_method_id)?.kind ?? 'cash') !== 'cash';
+/** A change may not push a transferred order above what was received. */
+export const covered = (o: any, total: number) => { if (['paid', 'review'].includes(o.payment_status) && customerPays(o) && total > (o.paid_amount || o.total)) throw conflict('ABOVE_PAID', 'الزبون حوّل مبلغاً أقل من الإجمالي الجديد. لا يمكن رفع قيمة طلب مدفوع بتحويل'); };
+export const orderView = (id: string, opts: { finance?: boolean; pay?: boolean } = {}) => serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true, ...opts });
 
 function event(orderId: string, status: string, by: Actor, note = '') {
   run('INSERT INTO order_events (order_id, status, by_id, by_name, note, at) VALUES (?,?,?,?,?,?)', orderId, status, by.id, by.name, note, now());
@@ -82,9 +89,10 @@ function applyCoupon(code: string, partnerId: string, subtotal: number) {
   return { discount: d, code: c.code };
 }
 
-export function deliveryFeeFor(partner: any, zone: string | undefined) {
-  const zones = json<{ name: string; fee: number }[]>(partner.zones, []);
-  if (zones.length) { const z = zones.find((x) => x.name === zone); if (!z) throw bad('ZONE_REQUIRED', 'اختر منطقة التوصيل'); return z.fee; }
+/** `goods`: the price of the products after discount; from the store's own threshold upwards delivery is free. */
+export function deliveryFeeFor(partner: any, zone: string | undefined, goods = 0) {
+  const zones = json<{ name: string; fee: number }[]>(partner.zones, []); const z = zones.find((x) => x.name === zone); if (zones.length && !z) throw bad('ZONE_REQUIRED', 'اختر منطقة التوصيل');
+  if (partner.free_from > 0 && goods >= partner.free_from) return 0; if (z) return z.fee;
   return partner.delivery_fee || getSettings().defaultDeliveryFee || 0;
 }
 
@@ -105,7 +113,7 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     // idempotency: a retry of the same request returns the same order, never a duplicate
     if (input.idempotencyKey) {
       const ex = get<any>('SELECT * FROM orders WHERE customer_id = ? AND idempotency_key = ?', customer.id, input.idempotencyKey);
-      if (ex) return { order: serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, ex.id), { timeline: true }), replayed: true };
+      if (ex) return { order: serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, ex.id), { timeline: true, pay: true }), replayed: true };
     }
     if (st.ordersPaused) throw new HttpError(503, 'ORDERS_PAUSED', st.pauseMessage);
     const partner = get<any>('SELECT * FROM partners WHERE id = ?', input.partnerId); if (!partner) throw bad('PARTNER_NOT_FOUND');
@@ -115,7 +123,7 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     const { items, qtyBy, subtotal } = priceLines(partner.id, input.lines);
     if (subtotal < partner.min_order) throw bad('MIN_ORDER', `الحد الأدنى للطلب ${partner.min_order}`, { minOrder: partner.min_order });
     const { discount, code } = applyCoupon(input.couponCode ?? '', partner.id, subtotal);
-    const fee = deliveryFeeFor(partner, input.zone);
+    const fee = deliveryFeeFor(partner, input.zone, subtotal - discount);
     const total = subtotal - discount + fee;
     if (input.expectedTotal != null && Math.round(input.expectedTotal) !== total) throw conflict('PRICE_CHANGED', 'تغيّرت الأسعار منذ إضافة المنتجات للسلة', { total, subtotal, discount, deliveryFee: fee });
     // atomic stock reservation
@@ -124,7 +132,7 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     const rate = partner.commission_rate ?? st.defaultCommission;
     const commission = Math.round((subtotal - discount) * rate / 100);
     const seq = nextCounter('order'); const id = uid('ord'); const t = now();
-    const status: OrderStatus = st.autoSendOrders ? 'new' : 'pending_admin';
+    const transfer = pm.kind !== 'cash'; const status: OrderStatus = st.autoSendOrders && !transfer ? 'new' : 'pending_admin';
     run(`INSERT INTO orders (id, number, customer_id, partner_id, status, items, subtotal, discount, coupon_code, delivery_fee, total, commission_rate, commission_amount, partner_net, payment_method_id,
          customer_name, customer_phone, address, address_lat, address_lng, zone, note, idempotency_key, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
       id, `ORD-${100000 + seq}`, customer.id, partner.id, status, JSON.stringify(items), subtotal, discount, code, fee, total, rate, commission, subtotal - discount - commission, pm.id,
@@ -133,13 +141,13 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     event(id, 'pending_admin', sys, 'سُجّل الطلب في النظام المركزي');
     if (status === 'new') event(id, 'new', { id: null, name: 'النظام', role: 'system' }, 'أُرسل تلقائياً إلى المتجر');
     touchPartner(partner.id);
-    notify(null, null, 'admin', `طلب جديد ORD-${100000 + seq}`, `${partner.name} — ${customer.name}`, id, customer.id);
-    notify(customer.id, null, null, 'تم استلام طلبك', `رقم الطلب ORD-${100000 + seq}`, id);
+    notify(null, null, 'admin', `طلب جديد ORD-${100000 + seq}`, `${partner.name} — ${customer.name}${transfer ? ` — بانتظار تحويل ${pm.name}` : ''}`, id, customer.id);
+    notify(customer.id, null, null, transfer ? 'أكمل الدفع ليبدأ طلبك' : 'تم استلام طلبك', `رقم الطلب ORD-${100000 + seq}`, id); if (transfer) event(id, 'payment', { id: null, name: 'النظام', role: 'system' }, `بانتظار تحويل المبلغ عبر ${pm.name}`);
     if (status === 'new') { notify(null, partner.id, 'owner', `طلب جديد ORD-${100000 + seq}`, `${items.length} صنف`); pushNewOrder(id, `ORD-${100000 + seq}`, partner.id, `${items.length} صنف`); }
-    pushAdmins('orders', { title: status === 'new' ? `طلب جديد ORD-${100000 + seq}` : `ORD-${100000 + seq} بانتظار موافقتك`, body: partner.name, tag: `order-${id}`, url: `/orders/${id}`, urgent: status !== 'new' });
-    const order = serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true });
+    if (!transfer) pushAdmins('orders', { title: status === 'new' ? `طلب جديد ORD-${100000 + seq}` : `ORD-${100000 + seq} بانتظار موافقتك`, body: partner.name, tag: `order-${id}`, url: `/orders/${id}`, urgent: status !== 'new' });
+    const order = serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true, pay: true });
     emit({ type: 'order.created', partnerId: status === 'new' ? partner.id : null, orderId: id, userId: customer.id, payload: { number: order.number, status, total, partnerName: partner.name } });
-    if (status === 'pending_admin') emit({ type: 'admin.order_pending', orderId: id, userId: customer.id, payload: { number: order.number, partnerName: partner.name } });
+    if (status === 'pending_admin' && !transfer) emit({ type: 'admin.order_pending', orderId: id, userId: customer.id, payload: { number: order.number, partnerName: partner.name } });
     audit(sys, { action: 'order.create', entity: 'order', entityId: id, partnerId: partner.id, after: { number: order.number, total, items: items.length, status } });
     return { order, replayed: false };
   });
@@ -152,20 +160,20 @@ export const cancelWindowLeft = (o: any) => o.created_at + getSettings().cancelW
 export function appendItems(customer: AuthUser, orderId: string, lines: CartLineIn[], key?: string) {
   return tx(() => {
     const o = get<any>('SELECT * FROM orders WHERE id = ? AND customer_id = ?', orderId, customer.id); if (!o) throw notFound('ORDER_NOT_FOUND');
-    if (key) { const r = run('INSERT OR IGNORE INTO request_keys (key, at) VALUES (?,?)', `append:${orderId}:${key}`, now()); if (changes(r) === 0) return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true }); }
+    if (key) { const r = run('INSERT OR IGNORE INTO request_keys (key, at) VALUES (?,?)', `append:${orderId}:${key}`, now()); if (changes(r) === 0) return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true, pay: true }); }
     if (!getSettings().editWindowMinutes || !['pending_admin', 'new'].includes(o.status) || editWindowLeft(o) <= 0) throw conflict('EDIT_WINDOW_CLOSED', 'انتهت مهلة إضافة الأصناف');
-    const st = getSettings(); if (st.ordersPaused) throw new HttpError(503, 'ORDERS_PAUSED', st.pauseMessage); if (o.payment_status === 'paid') throw conflict('ORDER_PAID', 'الطلب مدفوع، أنشئ طلباً جديداً');
+    const st = getSettings(); if (st.ordersPaused) throw new HttpError(503, 'ORDERS_PAUSED', st.pauseMessage); if (o.payment_status !== 'unpaid') throw conflict('ORDER_PAID', 'دُفع هذا الطلب، أنشئ طلباً جديداً');
     const os = openState(get<any>('SELECT * FROM partners WHERE id = ?', o.partner_id), now()); if (!os.open) throw conflict('PARTNER_CLOSED', 'المتجر مغلق حالياً', { reason: os.reason });
     const { items, qtyBy, subtotal } = priceLines(o.partner_id, lines);
     if (json<OrderItem[]>(o.items, []).length + items.length > st.maxOrderItems) throw bad('TOO_MANY_ITEMS', 'عدد الأصناف كبير جداً');
     takeStock(qtyBy, (pid) => items.find((i) => i.productId === pid)!.name);
     const merged = [...json<OrderItem[]>(o.items, []), ...items]; const sub = o.subtotal + subtotal;
-    const comm = Math.round((sub - o.discount) * o.commission_rate / 100);
-    run('UPDATE orders SET items = ?, subtotal = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(merged), sub, sub - o.discount + o.delivery_fee, comm, sub - o.discount - comm, now(), orderId);
+    const comm = Math.round((sub - o.discount) * o.commission_rate / 100); const store = get<any>('SELECT free_from FROM partners WHERE id = ?', o.partner_id)!; const fee = store.free_from > 0 && sub - o.discount >= store.free_from ? 0 : o.delivery_fee;
+    run('UPDATE orders SET items = ?, subtotal = ?, delivery_fee = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(merged), sub, fee, sub - o.discount + fee, comm, sub - o.discount - comm, now(), orderId);
     event(orderId, o.status, { id: customer.id, name: customer.name, role: 'customer' }, `أضاف العميل ${items.length} صنف`);
     emit({ type: 'order.updated', partnerId: o.status === 'new' ? o.partner_id : null, orderId, userId: customer.id, payload: { number: o.number, change: 'items_added' } });
     audit({ id: customer.id, name: customer.name, role: 'customer' }, { action: 'order.append', entity: 'order', entityId: orderId, partnerId: o.partner_id, after: { added: items.length, subtotal: sub } });
-    return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true });
+    return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true, pay: true });
   });
 }
 
@@ -177,7 +185,7 @@ export function adminEditItems(actor: Actor, orderId: string, changesIn: { index
     for (const c of changesIn) { const it = items[c.index]; if (!it) throw bad('BAD_ITEM'); const d = c.qty - it.qty; it.qty = c.qty; const m = d > 0 ? more : less; if (d) m.set(it.productId, (m.get(it.productId) ?? 0) + Math.abs(d)); }
     const left = items.filter((i) => i.qty > 0); if (!left.length) throw bad('EMPTY_ORDER', 'لا يمكن إفراغ الطلب. ألغِه بدلاً من ذلك'); if (!more.size && !less.size) return;
     if (o.stock_held) { giveBack(less); takeStock(more, (pid) => items.find((i) => i.productId === pid)!.name); }
-    const sub = left.reduce((n, i) => n + i.unitPrice * i.qty, 0); const disc = Math.min(o.discount, sub); const comm = Math.round((sub - disc) * o.commission_rate / 100);
+    const sub = left.reduce((n, i) => n + i.unitPrice * i.qty, 0); const disc = Math.min(o.discount, sub); const comm = Math.round((sub - disc) * o.commission_rate / 100); covered(o, sub - disc + o.delivery_fee);
     run('UPDATE orders SET items = ?, subtotal = ?, discount = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(left), sub, disc, sub - disc + o.delivery_fee, comm, sub - disc - comm, o.status === 'new' ? o.updated_at : now(), orderId);
     const say = (l: OrderItem[]) => l.map((i) => `${i.qty}× ${i.name}${i.sizeName ? ` (${i.sizeName})` : ''}`); event(orderId, 'edited', actor, reason);
     notify(o.customer_id, null, null, 'عدّلت الإدارة طلبك', `${o.number} — ${reason}`, orderId); pushUser(o.customer_id, { title: 'عدّلت الإدارة طلبك', body: `${o.number} — ${reason}`, tag: `order-${orderId}`, url: `/orders/${orderId}` });
@@ -210,6 +218,7 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (o.status === to) return serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, orderId), { timeline: true }); // idempotent
     if (!opts.force && !canMove(o.status, to)) throw conflict('BAD_TRANSITION', `لا يمكن الانتقال من ${o.status} إلى ${to}`, { from: o.status, to });
     if (opts.force && !['pending_admin', 'new', 'accepted', 'preparing', 'ready', 'out_for_delivery', 'completed', 'rejected', 'cancelled'].includes(to)) throw bad('BAD_STATUS');
+    const transfer = customerPays(o); if (transfer && o.status === 'pending_admin' && !['cancelled', 'rejected'].includes(to) && o.payment_status !== 'paid' && !opts.force) throw conflict('PAYMENT_REQUIRED', 'لم يتأكد وصول المبلغ بعد. أكّد الدفع أولاً');
     const t = now(); const sets: string[] = ['status = ?', 'updated_at = ?']; const vals: any[] = [to, t];
     if (to === 'accepted') { sets.push('accepted_at = ?', 'prep_minutes = ?'); vals.push(t, opts.prepMinutes ?? get<any>('SELECT prep_minutes FROM partners WHERE id = ?', o.partner_id)?.prep_minutes ?? 30); }
     if (to === 'ready') { sets.push('ready_at = ?'); vals.push(t); }
@@ -217,6 +226,8 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (to === 'completed') { sets.push('delivered_at = ?', `payment_status = CASE WHEN ${CASH} THEN 'paid' ELSE payment_status END`); vals.push(t); }
     if (to === 'rejected') { sets.push('reject_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
     if (to === 'cancelled') { sets.push('cancel_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
+    // money already sent for an order that will not happen has to go back to the customer
+    const ends = to === 'cancelled' || to === 'rejected'; const owed = transfer && ends && ['paid', 'review'].includes(o.payment_status); if (owed) sets.push("payment_status = 'refund'"); if (transfer && !ends && ['refund', 'refunded'].includes(o.payment_status)) sets.push(`payment_status = '${o.payment_status === 'refunded' ? 'unpaid' : o.paid_amount ? 'paid' : 'review'}'`);
     if (o.status === 'completed') { sets.push('delivered_at = NULL', `payment_status = CASE WHEN ${CASH} THEN 'unpaid' ELSE payment_status END`); }
     run(`UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...vals, orderId);
     event(orderId, to, actor, opts.note ?? opts.reason ?? '');
@@ -225,6 +236,7 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (to === 'ready') startDispatch(orderId, o);
     if (to === 'out_for_delivery') { run("UPDATE deliveries SET status = 'picked_up', picked_at = COALESCE(picked_at, ?), delivered_at = NULL WHERE order_id = ? AND driver_id IS NOT NULL AND status != 'picked_up'", t, orderId); syncDriver(driverOf(orderId)); }
     if (to === 'completed') { run("UPDATE deliveries SET status = 'delivered', delivered_at = ? WHERE order_id = ? AND status != 'delivered'", t, orderId); syncDriver(driverOf(orderId)); }
+    if (owed) alertAdmins('orders', { title: `أعد المبلغ إلى الزبون ${o.number}`, body: `${(o.paid_amount || o.total).toLocaleString('en-US')} ${getSettings().currencySymbol} — ${o.customer_name}${o.payment_status === 'review' ? ' — تحقق أولاً من وصوله' : ''}`, url: `/orders/${orderId}`, tag: `pay-${orderId}`, urgent: true, about: o.customer_id });
     touchPartner(o.partner_id);
     if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`, orderId);
     if (TITLES[to] && actor.id !== o.customer_id) pushUser(o.customer_id, { title: TITLES[to], body: `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`, tag: `order-${orderId}`, url: `/orders/${orderId}` });
@@ -322,7 +334,7 @@ export function driverStep(driver: AuthUser, orderId: string, step: 'pickup' | '
 export function customerCancel(customer: AuthUser, orderId: string, reason: string) {
   const o = get<any>('SELECT * FROM orders WHERE id = ? AND customer_id = ?', orderId, customer.id); if (!o) throw notFound('ORDER_NOT_FOUND');
   const st = getSettings();
-  const okStatus = ['pending_admin', 'new'].includes(o.status) || (o.status === 'accepted' && st.cancelAfterAccept);
-  if (!st.cancelWindowMinutes || !okStatus || cancelWindowLeft(o) <= 0) throw conflict('CANCEL_WINDOW_CLOSED', 'انتهت مهلة إلغاء الطلب');
+  const okStatus = ['pending_admin', 'new'].includes(o.status) || (o.status === 'accepted' && st.cancelAfterAccept); const notYetPaid = o.status === 'pending_admin' && o.payment_status === 'unpaid' && customerPays(o); // nothing has started
+  if (!notYetPaid && (!st.cancelWindowMinutes || !okStatus || cancelWindowLeft(o) <= 0)) throw conflict('CANCEL_WINDOW_CLOSED', 'انتهت مهلة إلغاء الطلب');
   return transition(orderId, 'cancelled', { id: customer.id, name: customer.name, role: 'customer' }, { reason: reason || 'ألغاه العميل' });
 }

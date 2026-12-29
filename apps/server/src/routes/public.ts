@@ -10,7 +10,7 @@ import { partnerMenu, serializePartner, serializeProduct, basePrice, KINDS } fro
 import { json, notFound, now } from '../util.ts';
 import { onlineCounts } from '../realtime.ts';
 
-export const publicSettings = () => { const s = getSettings(); return { platformName: s.platformName, platformLogo: s.platformLogo, tagline: s.tagline, brandColor: s.brandColor, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, supportPhone: s.supportPhone, supportEmail: s.supportEmail, ordersPaused: s.ordersPaused, pauseMessage: s.pauseMessage, cancelWindowMinutes: s.cancelWindowMinutes, editWindowMinutes: s.editWindowMinutes, cancelAfterAccept: s.cancelAfterAccept, auth: messenger.available() }; };
+export const publicSettings = () => { const s = getSettings(); return { platformName: s.platformName, platformLogo: s.platformLogo, tagline: s.tagline, brandColor: s.brandColor, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, supportPhone: s.supportPhone, supportEmail: s.supportEmail, ordersPaused: s.ordersPaused, pauseMessage: s.pauseMessage, cancelWindowMinutes: s.cancelWindowMinutes, editWindowMinutes: s.editWindowMinutes, cancelAfterAccept: s.cancelAfterAccept, payMinutes: s.payMinutes, returnHours: s.returnHours, auth: messenger.available() }; };
 
 export function registerPublic(app: FastifyInstance) {
   app.get('/api/health', async () => ({ ok: true, time: now() }));

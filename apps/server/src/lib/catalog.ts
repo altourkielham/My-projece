@@ -9,7 +9,7 @@ export function serializePartner(r: any, opts: { admin?: boolean } = {}) {
   const rating = get<{ avg: number | null; c: number }>('SELECT AVG(stars) AS avg, COUNT(*) AS c FROM reviews WHERE partner_id = ?', r.id);
   const p: any = {
     id: r.id, kind: r.kind, name: r.name, description: r.description, logo: r.logo, cover: r.cover, color: r.color, color2: r.color2, phone: r.phone, address: r.address, lat: r.lat, lng: r.lng,
-    hours: json(r.hours, []), holidays: json(r.holidays, []), zones: json(r.zones, []), deliveryFee: r.delivery_fee, minOrder: r.min_order, prepMinutes: r.prep_minutes,
+    hours: json(r.hours, []), holidays: json(r.holidays, []), zones: json(r.zones, []), deliveryFee: r.delivery_fee, minOrder: r.min_order, freeFrom: r.free_from, prepMinutes: r.prep_minutes,
     status: r.status, manualOpen: !!r.is_open, acceptingOrders: !!r.accepting_orders, isOpen: st.open, closedReason: st.reason, parentId: r.parent_id, featured: !!r.featured, sortOrder: r.sort_order,
     paymentMethodIds: json(r.payment_method_ids, []), rating: rating?.avg ? Math.round(rating.avg * 10) / 10 : 0, ratingCount: rating?.c ?? 0,
   };

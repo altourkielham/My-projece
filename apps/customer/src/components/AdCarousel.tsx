@@ -12,8 +12,16 @@ function Media({ ad, play }: { ad: Ad; play: boolean }) {
 }
 
 /** Wide advertising carousel (images or videos) managed by the super admin. Swipe, auto-advance, pause on touch. */
-export function AdCarousel() {
-  const ads = useConfig().config.banners;
+export const useAds = (place: Ad['place']) => useConfig().config.banners.filter((b) => (b.place ?? 'top') === place);
+/** The advert itself with its link: a store, one product, or a web address. */
+export function AdBody({ ad, play, guard }: { ad: Ad; play: boolean; guard?: (e: React.MouseEvent) => void }) {
+  const inner = <><Media ad={ad} play={play} />{ad.showText && (ad.title || ad.subtitle) && <div className="ad-text"><b>{ad.title}</b>{ad.subtitle && <span>{ad.subtitle}</span>}</div>}</>; const common = { className: `ad-slide ${play ? 'live' : ''} ${ad.showText && (ad.title || ad.subtitle) ? '' : 'bare'}`, draggable: false, onClick: guard }; const l = ad.link;
+  if ((l.type === 'partner' || l.type === 'product') && l.partnerId) return <Link to={`/r/${l.partnerId}${l.type === 'product' && l.productId ? `?p=${l.productId}` : ''}`} {...common}>{inner}</Link>;
+  if (l.type === 'url' && l.url) return <a href={l.url} target="_blank" rel="noreferrer" {...common}>{inner}</a>;
+  return <div {...common}>{inner}</div>;
+}
+export function AdCarousel({ place = 'top' }: { place?: Ad['place'] }) {
+  const ads = useAds(place);
   const [i, setI] = useState(0);
   const [drag, setDrag] = useState(0);
   const start = useRef<number | null>(null);
@@ -36,22 +44,14 @@ export function AdCarousel() {
     if (drag > 50) setI((x) => Math.min(n - 1, x + 1)); else if (drag < -50) setI((x) => Math.max(0, x - 1));
     start.current = null; setDrag(0); setTimeout(() => { paused.current = false; }, 2500);
   };
-  const wrap = (ad: Ad, children: React.ReactNode) => {
-    const common = { className: 'ad-slide', draggable: false, onClick: (e: React.MouseEvent) => { if (moved.current) e.preventDefault(); } };
-    if (ad.link.type === 'partner' && ad.link.partnerId) return <Link to={`/r/${ad.link.partnerId}`} {...common}>{children}</Link>;
-    if (ad.link.type === 'url' && ad.link.url) return <a href={ad.link.url} target="_blank" rel="noreferrer" {...common}>{children}</a>;
-    return <div {...common}>{children}</div>;
-  };
+  const guard = (e: React.MouseEvent) => { if (moved.current) e.preventDefault(); };
   return (
-    <div className="ads" aria-roledescription="carousel">
+    <div className={`ads ads-${place}`} aria-roledescription="carousel">
       <div className="ad-track" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onPointerLeave={up}
         style={{ transform: `translateX(calc(${i * 100}% + ${drag}px))`, transition: drag ? 'none' : undefined }}>
         {ads.map((ad, k) => (
           <div key={ad.id} className="ad-cell" aria-hidden={k !== i}>
-            {wrap(ad, <>
-              <Media ad={ad} play={k === i} />
-              {ad.showText && (ad.title || ad.subtitle) && <div className="ad-text"><b>{ad.title}</b>{ad.subtitle && <span>{ad.subtitle}</span>}</div>}
-            </>)}
+            <AdBody ad={ad} play={k === i} guard={guard} />
           </div>
         ))}
       </div>

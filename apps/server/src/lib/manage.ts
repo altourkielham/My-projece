@@ -15,11 +15,11 @@ const imageRef = z.string().max(2000).refine((v) => !v.startsWith('data:'), 'Ø§Ø
 export const partnerFields = z.object({
   kind: z.enum(KINDS), name: z.string().min(1).max(80), description: z.string().max(600), logo: imageRef, cover: imageRef, color: z.string().regex(/^#[0-9a-fA-F]{6}$/), color2: z.string().regex(/^#[0-9a-fA-F]{6}$/),
   phone: z.string().max(30), address: z.string().max(300), lat: z.number().min(-90).max(90).nullable(), lng: z.number().min(-180).max(180).nullable(), hours: hoursSchema, holidays: z.array(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).max(200),
-  zones: z.array(z.object({ name: z.string().min(1).max(60), fee: money })).max(100), deliveryFee: money, minOrder: money, prepMinutes: z.number().int().min(1).max(600),
+  zones: z.array(z.object({ name: z.string().min(1).max(60), fee: money })).max(100), deliveryFee: money, minOrder: money, freeFrom: money, prepMinutes: z.number().int().min(1).max(600),
   status: z.enum(['active', 'suspended']), manualOpen: z.boolean(), acceptingOrders: z.boolean(), commissionRate: z.number().min(0).max(100).nullable(), parentId: z.string().nullable(), featured: z.boolean(), sortOrder: z.number().int(),
   paymentMethodIds: z.array(z.string()).max(20),
 }).partial();
-const COLUMN: Record<string, string> = { deliveryFee: 'delivery_fee', minOrder: 'min_order', prepMinutes: 'prep_minutes', manualOpen: 'is_open', acceptingOrders: 'accepting_orders', commissionRate: 'commission_rate', parentId: 'parent_id', sortOrder: 'sort_order', paymentMethodIds: 'payment_method_ids' };
+const COLUMN: Record<string, string> = { deliveryFee: 'delivery_fee', minOrder: 'min_order', freeFrom: 'free_from', prepMinutes: 'prep_minutes', manualOpen: 'is_open', acceptingOrders: 'accepting_orders', commissionRate: 'commission_rate', parentId: 'parent_id', sortOrder: 'sort_order', paymentMethodIds: 'payment_method_ids' };
 const JSON_COLS = new Set(['hours', 'holidays', 'zones', 'paymentMethodIds']);
 const toDb = (k: string, v: any) => (JSON_COLS.has(k) ? JSON.stringify(v) : typeof v === 'boolean' ? (v ? 1 : 0) : v);
 
@@ -34,7 +34,7 @@ export function createPartner(actor: Actor, data: z.infer<typeof partnerFields>)
   if (d.parentId && !get('SELECT 1 FROM partners WHERE id = ?', d.parentId)) throw bad('PARENT_NOT_FOUND');
   return tx(() => {
     const id = uid('ptn'); const t = now();
-    run('INSERT INTO partners (id, kind, name, hours, created_at, updated_at, last_activity_at) VALUES (?,?,?,?,?,?,?)', id, d.kind, d.name, JSON.stringify(d.hours ?? defaultHours()), t, t, t);
+    run('INSERT INTO partners (id, kind, name, hours, payment_method_ids, created_at, updated_at, last_activity_at) VALUES (?,?,?,?,?,?,?,?)', id, d.kind, d.name, JSON.stringify(d.hours ?? defaultHours()), JSON.stringify(all<any>('SELECT id FROM payment_methods ORDER BY rowid').map((m) => m.id)), t, t, t);
     writePartner(id, d);
     audit(actor, { action: 'partner.create', entity: 'partner', entityId: id, partnerId: id, after: d });
     emit({ type: 'public.catalog', partnerId: id, payload: { partnerId: id, what: 'partner' } });

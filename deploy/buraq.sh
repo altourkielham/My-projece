@@ -56,7 +56,7 @@ keys() {
 
 backup() {
   need_docker; mkdir -p backups; chmod 700 backups; local f="backups/buraq-$(date +%Y%m%d-%H%M%S).tar.gz"
-  docker compose exec -T app sh -c 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; node -e "new (require(\"node:sqlite\").DatabaseSync)(process.env.BURAQ_DB).exec(\"VACUUM INTO \x27\" + process.argv[1] + \"\x27\")" "$d/buraq.db"; ln -s /data/uploads "$d/uploads"; tar -C "$d" -czhf - .' > "$f.part" || { rm -f "$f.part"; die "فشل النسخ. الأسطر أعلاه تشرح السبب."; }
+  docker compose exec -T app sh -c 'set -e; d=$(mktemp -d); trap "rm -rf $d" EXIT; node -e "new (require(\"node:sqlite\").DatabaseSync)(process.env.BURAQ_DB).exec(\"VACUUM INTO \x27\" + process.argv[1] + \"\x27\")" "$d/buraq.db"; ln -s /data/uploads "$d/uploads"; mkdir -p /data/receipts; ln -s /data/receipts "$d/receipts"; tar -C "$d" -czhf - .' > "$f.part" || { rm -f "$f.part"; die "فشل النسخ. الأسطر أعلاه تشرح السبب."; }
   gzip -t "$f.part"; mv "$f.part" "$f"; chmod 600 "$f"; say "نسخة كاملة مع الصور: $f ($(du -h "$f" | cut -f1)). انقلها إلى جهاز آخر."
 }
 
@@ -64,7 +64,7 @@ restore() {
   need_docker; local f="${1:-}"; [ -f "$f" ] || die "اكتب مسار النسخة. مثال: bash deploy/buraq.sh restore backups/buraq-….tar.gz"
   read -rp "ستعود كل البيانات إلى وقت هذه النسخة (البيانات الحالية تُحفظ جانباً). اكتب نعم للمتابعة: " ok; [ "$ok" = نعم ] || die "أُلغي."
   docker compose stop app
-  docker compose run --rm -T --no-deps app sh -c 'set -e; n=/data/restore-new; rm -rf "$n"; mkdir "$n"; trap "rm -rf $n" EXIT; tar -C "$n" -xzf -; [ -d "$n/uploads" ]; node --import tsx scripts/restore-backup.ts "$n/buraq.db"; mv /data/uploads "/data/uploads.before-restore-$(date +%Y%m%d-%H%M%S)"; mv "$n/uploads" /data/uploads' < "$f" || { docker compose start app; wait_up; die "النسخة تالفة. لم يتغير شيء."; }
+  docker compose run --rm -T --no-deps app sh -c 'set -e; n=/data/restore-new; rm -rf "$n"; mkdir "$n"; trap "rm -rf $n" EXIT; tar -C "$n" -xzf -; [ -d "$n/uploads" ]; node --import tsx scripts/restore-backup.ts "$n/buraq.db"; mv /data/uploads "/data/uploads.before-restore-$(date +%Y%m%d-%H%M%S)"; mv "$n/uploads" /data/uploads; if [ -d "$n/receipts" ]; then if [ -d /data/receipts ]; then mv /data/receipts "/data/receipts.before-restore-$(date +%Y%m%d-%H%M%S)"; fi; mv "$n/receipts" /data/receipts; fi' < "$f" || { docker compose start app; wait_up; die "النسخة تالفة. لم يتغير شيء."; }
   docker compose up -d; wait_up; say "تمت الاستعادة."
 }
 

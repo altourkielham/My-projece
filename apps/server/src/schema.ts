@@ -70,6 +70,7 @@ CREATE TABLE IF NOT EXISTS partners (
   zones TEXT NOT NULL DEFAULT '[]',
   delivery_fee INTEGER NOT NULL DEFAULT 0,
   min_order INTEGER NOT NULL DEFAULT 0,
+  free_from INTEGER NOT NULL DEFAULT 0,
   prep_minutes INTEGER NOT NULL DEFAULT 30,
   status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','suspended')),
   is_open INTEGER NOT NULL DEFAULT 1,
@@ -115,7 +116,7 @@ CREATE TABLE IF NOT EXISTS products (
 CREATE INDEX IF NOT EXISTS idx_prod_partner ON products(partner_id, category_id, sort_order);
 CREATE INDEX IF NOT EXISTS idx_prod_name ON products(name);
 
-CREATE TABLE IF NOT EXISTS payment_methods (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'cash', active INTEGER NOT NULL DEFAULT 1, details TEXT NOT NULL DEFAULT '');
+CREATE TABLE IF NOT EXISTS payment_methods (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'cash', active INTEGER NOT NULL DEFAULT 1, details TEXT NOT NULL DEFAULT '', account TEXT NOT NULL DEFAULT '', holder TEXT NOT NULL DEFAULT '', qr TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS offers (id TEXT PRIMARY KEY, partner_id TEXT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, starts_at TEXT, ends_at TEXT, sort_order INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS coupons (id TEXT PRIMARY KEY, code TEXT NOT NULL COLLATE NOCASE UNIQUE, partner_id TEXT, type TEXT NOT NULL CHECK (type IN ('percent','fixed')), value INTEGER NOT NULL, min_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0);
 
@@ -137,7 +138,8 @@ CREATE TABLE IF NOT EXISTS orders (
   commission_amount INTEGER NOT NULL DEFAULT 0,
   partner_net INTEGER NOT NULL DEFAULT 0,
   payment_method_id TEXT NOT NULL,
-  payment_status TEXT NOT NULL DEFAULT 'unpaid',
+  payment_status TEXT NOT NULL DEFAULT 'unpaid', -- unpaid | review (transfer sent, not yet checked) | paid | refund (to be given back) | refunded
+  payment_ref TEXT, payment_proof TEXT NOT NULL DEFAULT '', payment_note TEXT NOT NULL DEFAULT '', payment_at INTEGER, paid_amount INTEGER NOT NULL DEFAULT 0,
   customer_name TEXT NOT NULL DEFAULT '',
   customer_phone TEXT NOT NULL DEFAULT '',
   address TEXT NOT NULL,

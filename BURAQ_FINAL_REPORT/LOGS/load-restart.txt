@@ -1,5 +1,3 @@
-(node:11224) ExperimentalWarning: SQLite is an experimental feature and might change at any time
-(Use `node --trace-warnings ...` to show where the warning was created)
-PASS قتل الخادم مرتين أثناء 1500 طلب — 1500 مؤكد، 1500 في القاعدة، 0 مفقود، 0 مكرر، 7 ثانية
+PASS قتل الخادم مرتين أثناء 1500 طلب — 1500 مؤكد، 1500 في القاعدة، 0 مفقود، 0 مكرر، 9 ثانية
 PASS سلامة القاعدة بعد القتل — ok
 PASS سلامة سجل العمليات بعد القتل — 1500 عملية

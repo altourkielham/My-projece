@@ -1,3 +1,5 @@
+(node:1708) ExperimentalWarning: SQLite is an experimental feature and might change at any time
+(Use `node --trace-warnings ...` to show where the warning was created)
 PASS 300 زبون على متجر واحد — 300 ناجح
 PASS 300 طلب على 100 متجر — 300 ناجح
 PASS 30 ضغطة على زر التأكيد = طلب واحد — 1 إنشاء و29 إعادة لنفس الطلب

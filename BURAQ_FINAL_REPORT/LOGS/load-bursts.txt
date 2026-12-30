@@ -1,5 +1,5 @@
-{"test":"10 طلب في اللحظة نفسها","sent":10,"ok":10,"failed":0,"lost":0,"dup":0,"avgMs":31,"p95":48.4,"p99":48.4,"perSec":194,"cpuPct":78,"rssMb":141,"errors":""}
-{"test":"50 طلب في اللحظة نفسها","sent":50,"ok":50,"failed":0,"lost":0,"dup":0,"avgMs":127,"p95":203.9,"p99":213.7,"perSec":223,"cpuPct":67,"rssMb":144,"errors":""}
-{"test":"100 طلب في اللحظة نفسها","sent":100,"ok":100,"failed":0,"lost":0,"dup":0,"avgMs":170,"p95":299.6,"p99":314.2,"perSec":302,"cpuPct":85,"rssMb":147,"errors":""}
-{"test":"500 طلب في اللحظة نفسها","sent":500,"ok":500,"failed":0,"lost":0,"dup":0,"avgMs":989,"p95":1801.5,"p99":1877.6,"perSec":255,"cpuPct":83,"rssMb":164,"errors":""}
-{"test":"1000 طلب في اللحظة نفسها","sent":1000,"ok":1000,"failed":0,"lost":0,"dup":0,"avgMs":1745,"p95":3009.3,"p99":3136,"perSec":304,"cpuPct":85,"rssMb":175,"errors":""}
+{"test":"10 طلب في اللحظة نفسها","sent":10,"ok":10,"failed":0,"lost":0,"dup":0,"avgMs":25,"p95":42.8,"p99":42.8,"perSec":225,"cpuPct":112,"rssMb":156,"errors":""}
+{"test":"50 طلب في اللحظة نفسها","sent":50,"ok":50,"failed":0,"lost":0,"dup":0,"avgMs":99,"p95":168.3,"p99":171.6,"perSec":277,"cpuPct":78,"rssMb":159,"errors":""}
+{"test":"100 طلب في اللحظة نفسها","sent":100,"ok":100,"failed":0,"lost":0,"dup":0,"avgMs":200,"p95":356.2,"p99":375.9,"perSec":258,"cpuPct":77,"rssMb":162,"errors":""}
+{"test":"500 طلب في اللحظة نفسها","sent":500,"ok":500,"failed":0,"lost":0,"dup":0,"avgMs":974,"p95":1722.3,"p99":1756.8,"perSec":272,"cpuPct":85,"rssMb":183,"errors":""}
+{"test":"1000 طلب في اللحظة نفسها","sent":1000,"ok":1000,"failed":0,"lost":0,"dup":0,"avgMs":1745,"p95":3066.5,"p99":3147.2,"perSec":307,"cpuPct":81,"rssMb":196,"errors":""}

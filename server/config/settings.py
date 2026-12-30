@@ -94,7 +94,7 @@ MEDIA_ROOT = Path(env("MEDIA_ROOT", str(BASE_DIR / "var" / "media")))
 BACKUP_ROOT = Path(env("BACKUP_ROOT", str(BASE_DIR / "var" / "backups")))
 KEYS_ROOT = Path(env("KEYS_ROOT", str(BASE_DIR / "var" / "keys")))
 BACKUP_KEY = env("BACKUP_KEY", "")
-FONT_FILE = BASE_DIR / "assets" / "fonts" / "Cairo.ttf"
+FONTS_DIR = BASE_DIR / "assets" / "fonts"
 
 MAX_UPLOAD_MB = int(env("MAX_UPLOAD_MB", "50"))
 DATA_UPLOAD_MAX_MEMORY_SIZE = 5 * 1024 * 1024

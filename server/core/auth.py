@@ -60,7 +60,8 @@ class SessionTokenAuthentication(BaseAuthentication):
                            user__is_active=True).first())
         if not session:
             raise AuthenticationFailed("انتهت الجلسة، يرجى تسجيل الدخول من جديد")
-        if now - session.last_used_at > timedelta(minutes=1):
+        # فحص التنبيهات في الخلفية لا يُعد نشاطاً، كي لا يعطل إنهاء الجلسة بالخمول
+        if now - session.last_used_at > timedelta(minutes=1) and not request.META.get("HTTP_X_BACKGROUND"):
             Session.objects.filter(pk=session.pk).update(last_used_at=now)
         request.access = Access(session.user)
         request._request.access = request.access

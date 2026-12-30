@@ -34,19 +34,26 @@ def render(report, fmt):
     return {"pdf": _pdf, "xlsx": _xlsx, "docx": _docx}[fmt](report)
 
 
-def _no_fetch(url, *args, **kwargs):
-    # لا يُحمَّل أي مورد خارجي أو محلي سوى الخط المضمن
-    if url == settings.FONT_FILE.as_uri():
-        return {"file_obj": open(settings.FONT_FILE, "rb"), "mime_type": "font/ttf"}
-    raise ValueError("مورد غير مسموح")
+def _font(weight):
+    return (settings.FONTS_DIR / f"Cairo-{weight}.ttf").as_uri()
 
 
 def _pdf(report):
     from weasyprint import HTML
+    from weasyprint.urls import URLFetcher
+
+    class LocalFontsOnly(URLFetcher):
+        """لا يُحمَّل أي مورد خارجي أو محلي سوى الخط المضمن."""
+
+        def fetch(self, url, headers=None):
+            if url not in (_font("Regular"), _font("Bold")):
+                raise ValueError("مورد غير مسموح")
+            return super().fetch(url, headers)
+
     html = render_to_string("report.html", {
-        "r": report, "font": settings.FONT_FILE.as_uri(),
+        "r": report, "regular": _font("Regular"), "bold": _font("Bold"),
         "org": get_setting("organization"), "system": get_setting("system_name")})
-    return HTML(string=html, url_fetcher=_no_fetch).write_pdf()
+    return HTML(string=html, url_fetcher=LocalFontsOnly(allowed_protocols=["file"])).write_pdf()
 
 
 def _xlsx(report):
@@ -129,11 +136,12 @@ def _docx(report):
             el.set(qn(k.replace("_", ":")), v)
         parent.append(el)
 
-    def text(p, value, bold=False, size=11, color=None, align=None):
+    def text(p, value, bold=False, size=11, color=None, align=None, space=3):
         ppr = p._p.get_or_add_pPr()
         flag(ppr, "w:bidi")
         # في فقرة bidi تعني «يسار» بداية السطر أي اليمين
         p.alignment = align if align is not None else WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.space_before = p.paragraph_format.space_after = Pt(space)
         run = p.add_run(str(value))
         rpr = run._r.get_or_add_rPr()
         run.font.name = "Arial"
@@ -165,7 +173,7 @@ def _docx(report):
     if report.meta:
         table([], [[k, v] for k, v in report.meta])
     for t in report.tables:
-        text(d.add_paragraph(), t.title, bold=True, size=13, color="1B5E7B")
+        text(d.add_paragraph(), t.title, bold=True, size=13, color="1B5E7B", space=9)
         if t.rows:
             table(t.headers, t.rows)
         else:

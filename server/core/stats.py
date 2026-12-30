@@ -151,6 +151,11 @@ def build(access, period, start, end, unit=None, district=None, doc_type=None, b
     return result
 
 
+def ltr(text):
+    """عزل الاتجاه كي لا ينقلب ترتيب التاريخ داخل جملة عربية."""
+    return f"\u2066{text}\u2069"
+
+
 def to_report(r):
     head = [label for _, label in AGG_LABELS]
 
@@ -158,10 +163,10 @@ def to_report(r):
         return [[i["label"], *[i[k] for k, _ in AGG_LABELS]] for i in items]
     t = r["totals"]
     out = Report(f"تقرير إحصائي – {r['period_label']}", [
-        ("اسم الجهة", r["entity"]), ("الفترة", f"من {r['from']} إلى {r['to']}"), ("نوع الوثائق", r["doc_type_label"]),
+        ("اسم الجهة", r["entity"]), ("الفترة", f"من {ltr(r['from'])} إلى {ltr(r['to'])}"), ("نوع الوثائق", r["doc_type_label"]),
         ("أساس الاحتساب", r["basis_label"]), ("إجمالي الوثائق", t["total"]), ("المعتمدة", t["approved"]),
         ("قيد المراجعة", t["under_review"]), ("المعادة للاستكمال", t["returned"]),
-        ("تاريخ إصدار التقرير", timezone.localtime().strftime("%Y-%m-%d %H:%M"))], landscape=True)
+        ("تاريخ إصدار التقرير", ltr(timezone.localtime().strftime("%Y-%m-%d %H:%M")))], landscape=True)
     out.tables.append(Table("التفصيل حسب النوع", ["نوع الوثيقة", *head], rows(r["by_type"])))
     out.tables.append(Table("التفصيل حسب المكتب", ["المكتب", *head], rows(r["by_unit"])))
     if r["by_origin"]:
@@ -172,7 +177,7 @@ def to_report(r):
                                  for s in r["submissions"]]))
     if r["comparison"]:
         cmp = r["comparison"]
-        out.tables.append(Table(f"مقارنة بالفترة السابقة ({cmp['from']} – {cmp['to']})",
+        out.tables.append(Table(f"مقارنة بالفترة السابقة (من {ltr(cmp['from'])} إلى {ltr(cmp['to'])})",
                                 ["البند", "الفترة الحالية", "الفترة السابقة", "الفرق", "نسبة التغير"],
                                 [[x["label"], x["current"], x["previous"], x["change"],
                                   "—" if x["percent"] is None else f"{x['percent']}%"] for x in cmp["rows"]]))

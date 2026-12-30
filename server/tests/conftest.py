@@ -136,7 +136,7 @@ def png_bytes(color="red", text=None, size=(300, 200)):
     from PIL import Image, ImageDraw, ImageFont
     im = Image.new("RGB", size, color)
     if text:
-        ImageDraw.Draw(im).text((40, 40), text, fill="black", font=ImageFont.truetype(str(settings.FONT_FILE), 60))
+        ImageDraw.Draw(im).text((40, 40), text, fill="black", font=ImageFont.truetype(str(settings.FONTS_DIR / "Cairo-Bold.ttf"), 60))
     out = io.BytesIO()
     im.save(out, "PNG")
     return out.getvalue()

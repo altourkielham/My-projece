@@ -29,7 +29,7 @@ export default function PartnerPage() {
     return true;
   };
   // goods whose section was deleted still have a place; goods of a hidden section stay hidden with it
-  const shown = [...cats, { id: OTHER, name: cats.length ? 'أصناف أخرى' : 'المنتجات' }].filter((c) => products.some((p) => (p.categoryId ?? OTHER) === c.id));
+  const shown = [...cats, { id: OTHER, name: products.some((p) => p.categoryId) ? 'أصناف أخرى' : 'المنتجات' }].filter((c) => products.some((p) => (p.categoryId ?? OTHER) === c.id));
   const goCat = (cid: string) => { setCat(cid); document.getElementById(`cat-${cid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   return (

@@ -26,7 +26,7 @@ function Invite({ d, r }: { d: MyRewards; r: RewardRules }) {
 }
 function EnterCode({ done, points }: { done: () => Promise<void>; points: number }) {
   const [code, setCode] = useState(''); const { run, busy } = useAction();
-  return <form className="card" onSubmit={(e) => { e.preventDefault(); run(async () => { await api('POST', '/api/me/rewards/invite', { code }); await done(); }, 'سُجّلت الدعوة'); }}><Field label="دعاك صديق؟ اكتب رمزه" hint={points ? `تربح ${pts(points)} مع أول طلب تستلمه` : undefined}><div className="row"><input id="rw-code" className="input" dir="ltr" autoCapitalize="characters" maxLength={12} required value={code} onChange={(e) => setCode(e.target.value)} /><button className="btn" disabled={busy}>تأكيد</button></div></Field></form>;
+  return <form className="card" onSubmit={(e) => { e.preventDefault(); run(async () => { await api('POST', '/api/me/rewards/invite', { code }); await done(); }, 'سُجّلت الدعوة'); }}><Field label="دعاك صديق؟ اكتب رمزه" hint={points ? `تربح ${pts(points)} مع أول طلب تستلمه` : undefined}><div className="row"><input id="rw-code" aria-label="رمز الدعوة" className="input" dir="ltr" autoCapitalize="characters" maxLength={12} required value={code} onChange={(e) => setCode(e.target.value)} /><button className="btn" disabled={busy}>تأكيد</button></div></Field></form>;
 }
 function How({ r }: { r: RewardRules }) {
   const money = useMoney(); const way = (icon: ReactNode, text: ReactNode, n: number) => n > 0 && <div className="row way"><span className="push-ic">{icon}</span><span className="grow">{text}</span><b className="nowrap" dir="ltr">+{n.toLocaleString('en-US')}</b></div>;

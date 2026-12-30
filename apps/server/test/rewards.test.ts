@@ -101,6 +101,15 @@ test('حدود الكوبون: لكل زبون، والعدد الكلي، وا�
   const seen = async (t?: string) => (await api('GET', `/api/coupons?partnerId=${P.id}`, undefined, t)).body.coupons.map((x: any) => x.code).sort(); assert.deepEqual(await seen(), ['NEWB', 'ONCE']); assert.deepEqual(await seen(c), [], 'يرى فقط ما يستطيع استعماله');
   const cp = (await api('GET', '/api/partner/offers', undefined, P.token)).body.coupons.find((x: any) => x.code === 'ONCE'); await api('PUT', `/api/partner/coupons/${cp.id}`, { code: 'ONCE', type: 'percent', value: 10, minOrder: 0, active: true }, P.token); assert.equal((await api('GET', '/api/partner/offers', undefined, P.token)).body.coupons.find((x: any) => x.code === 'ONCE').perUser, 1, 'حفظ من نسخة قديمة لا يمحو الحدود');
 });
+test('كوبون «لأول طلب» و«مرة لكل زبون» لا يتكرر بحساب ضيف جديد على الرقم نفسه', async () => {
+  await api('POST', '/api/partner/coupons', { type: 'percent', value: 10, code: 'NEW1', newOnly: true }, P.token); await api('POST', '/api/partner/coupons', { type: 'percent', value: 10, code: 'EACH1', perUser: 1 }, P.token);
+  const guest = async (phone: string) => { const g = (await api('POST', '/api/auth/guest', {})).body.token; await api('PATCH', '/api/auth/profile', { name: 'ضيف', phone }, g); return g; }; const use = async (g: string, couponCode: string) => { const r = await order(g, P.id, big, { couponCode }); return r.status === 201 ? r.body.order.discount : r.body.message; };
+  assert.equal(await use(await guest('0999000444'), 'NEW1'), 5000); assert.equal(await use(await guest('0999000444'), 'NEW1'), 'هذا الكوبون لأول طلب فقط'); assert.equal(await use(await guest('0999000444'), 'EACH1'), 5000); assert.equal(await use(await guest('0999000444'), 'EACH1'), 'سبق أن استعملت هذا الكوبون'); assert.equal(await use(await guest('0999000555'), 'NEW1'), 5000, 'رقم آخر شخص آخر');
+});
+test('يوم انتهاء العرض بتوقيت المنصة، أينما كان الخادم', async () => {
+  const { today } = await import('../src/lib/coupons.ts'); const { config } = await import('../src/config.ts'); const was = process.env.TZ; const here = new Intl.DateTimeFormat('en-CA', { timeZone: config.timezone }).format(new Date());
+  try { for (const z of ['Pacific/Kiritimati', 'Pacific/Pago_Pago', 'UTC']) { process.env.TZ = z; assert.equal(today(), here); } } finally { if (was === undefined) delete process.env.TZ; else process.env.TZ = was; }
+});
 test('كوبون المنصة تتحمّله المنصة، وكوبون المتجر يتحمّله المتجر', async () => {
   await api('POST', '/api/admin/coupons', { code: 'PLAT', type: 'fixed', value: 10_000 }, admin); await api('POST', '/api/partner/coupons', { code: 'SHOP', type: 'fixed', value: 10_000 }, P.token); const c = await customer(); const get = async (id: string) => (await api('GET', `/api/admin/orders/${id}`, undefined, admin)).body.order;
   const b0 = (await fin()).balance; const a = await done(c, big, { couponCode: 'PLAT' }); const x = await get(a.id); assert.deepEqual([x.total, x.commissionAmount, x.partnerNet, x.discountPlatform], [40_000, 5000, 45_000, 10_000]); const b1 = (await fin()).balance; assert.equal(b1 - b0, 10_000 - 5000);

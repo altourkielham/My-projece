@@ -16,7 +16,7 @@ const B = process.env.BURAQ_URL, exe = process.argv[2], out = process.argv[3];
     } catch (e) { console.log('FAIL', app, 'انهيار', crash, e.message.split('\n')[0], bad.slice(0, 3)); }
     await c.close();
   };
-  await go('customer', '/', 'zaboun@buraq.test', 'Zaboun-2026', ['/r/rest_maestro', '/restaurants', '/offers', '/cart', '/orders', '/login']);
+  await go('customer', '/', 'zaboun@buraq.test', 'Zaboun-2026', ['/r/rest_maestro', '/restaurants', '/offers', '/cart', '/orders', '/rewards', '/login']);
   await go('partner', '/partner/', '0933000001', 'Store-2026', ['/partner/', '/partner/products', '/partner/hours']);
   await go('driver', '/driver/', '0933000002', 'Driver-2026', ['/driver/']);
   await go('admin', '/admin/', 'admin@buraq.test', 'Admin-2026', ['/admin/', '/admin/orders', '/admin/layout', '/admin/partners', '/admin/settings']);

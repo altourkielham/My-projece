@@ -46,7 +46,7 @@ export default function CartPage() {
     if (needContact) { if (!name.trim() && (!user.name || user.name === 'ضيف')) throw new Error('اكتب اسمك'); const u = await api('PATCH', '/api/auth/profile', { name: name.trim() || user.name, phone: user.phone ? undefined : phone }); patchUser(u.user); }
     if (!address?.text) { setAddr(true); return; } if (!zoneOk) throw new Error('اختر منطقة التوصيل'); if (!quote) throw new Error('ننتظر تأكيد السعر من الخادم، تحقق من الاتصال');
     try { const o = await submit('/api/orders', { ...JSON.parse(body), address: address.text, addressLat: address.lat ?? null, addressLng: address.lng ?? null, paymentMethodId: chosen, note: note.trim() || undefined, expectedTotal: quote.total }); if (o) nav(`/orders/${o.id}`, { replace: true, state: { fresh: true } }); }
-    catch (e) { const x = e as ApiError; if (x.code === 'PRICE_CHANGED' || x.code === 'OUT_OF_STOCK' || x.code === 'UNAVAILABLE') { setTick((t) => t + 1); pq.refetch(); } throw e; }
+    catch (e) { const x = e as ApiError; if (x.code === 'PRICE_CHANGED' || x.code === 'OUT_OF_STOCK' || x.code === 'UNAVAILABLE') { setTick((t) => t + 1); pq.refetch(); } if (x.code === 'PHONE_REQUIRED') patchUser({ ...user, phone: null }); throw e; }
   });
   return (
     <div style={brandStyle(r.color, r.color2)}>

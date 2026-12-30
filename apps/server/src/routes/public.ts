@@ -1,3 +1,4 @@
+import { today } from '../lib/coupons.ts';
 import type { FastifyInstance } from 'fastify';
 import { z } from 'zod';
 import { all, get } from '../db.ts';
@@ -21,7 +22,7 @@ export function registerPublic(app: FastifyInstance) {
     const pv = String(req.headers['x-preview-token'] || (req.query as any)?.preview || '');
     const preview = pv && previewTokenValid(pv);
     const cfg = preview ? draftConfig().config : publishedConfig();
-    const t = now(); const d = new Date(t).toLocaleDateString('en-CA');
+    const d = today();
     return { ok: true, preview: !!preview, settings: publicSettings(), config: { ...cfg, banners: cfg.banners.filter((b) => b.active && (!b.startsAt || b.startsAt <= d) && (!b.endsAt || b.endsAt >= d)).sort((a, b) => a.order - b.order), sections: cfg.sections.filter((s) => s.visible).sort((a, b) => a.order - b.order) }, version: publishedMeta()?.id ?? 0, paymentMethods: all<any>('SELECT id, name, kind, details FROM payment_methods WHERE active = 1') };
   });
 
@@ -44,7 +45,7 @@ export function registerPublic(app: FastifyInstance) {
 
   app.get('/api/partners/:id', async (req) => {
     const id = (req.params as any).id; const r = get<any>("SELECT * FROM partners WHERE id = ? AND status = 'active'", id); if (!r) throw notFound('PARTNER_NOT_FOUND');
-    const offers = all<any>("SELECT id, title, description, image, ends_at AS endsAt FROM offers WHERE partner_id = ? AND active = 1 AND (ends_at IS NULL OR ends_at = '' OR ends_at >= ?)", id, new Date().toLocaleDateString('en-CA'));
+    const offers = all<any>("SELECT id, title, description, image, ends_at AS endsAt FROM offers WHERE partner_id = ? AND active = 1 AND (ends_at IS NULL OR ends_at = '' OR ends_at >= ?)", id, today());
     const reviews = all<any>('SELECT customer_name AS customerName, stars, text, at FROM reviews WHERE partner_id = ? ORDER BY at DESC LIMIT 10', id);
     const branches = all<any>("SELECT id, name, address, phone FROM partners WHERE parent_id = ? AND status = 'active'", r.parent_id ?? id);
     return { ok: true, partner: serializePartner(r), ...partnerMenu(id), offers, reviews, branches: branches.filter((b) => b.id !== id) };
@@ -57,7 +58,7 @@ export function registerPublic(app: FastifyInstance) {
     return { ok: true, partners, products };
   });
 
-  app.get('/api/offers', async () => ({ ok: true, products: discounted(publishedConfig()), offers: all<any>("SELECT o.id, o.partner_id AS partnerId, o.title, o.description, o.image, o.ends_at AS endsAt, p.name AS partnerName FROM offers o LEFT JOIN partners p ON p.id = o.partner_id WHERE o.active = 1 AND (o.ends_at IS NULL OR o.ends_at = '' OR o.ends_at >= ?) AND (o.partner_id IS NULL OR p.status = 'active')", new Date().toLocaleDateString('en-CA')) }));
+  app.get('/api/offers', async () => ({ ok: true, products: discounted(publishedConfig()), offers: all<any>("SELECT o.id, o.partner_id AS partnerId, o.title, o.description, o.image, o.ends_at AS endsAt, p.name AS partnerName FROM offers o LEFT JOIN partners p ON p.id = o.partner_id WHERE o.active = 1 AND (o.ends_at IS NULL OR o.ends_at = '' OR o.ends_at >= ?) AND (o.partner_id IS NULL OR p.status = 'active')", today()) }));
   app.get('/api/privacy', async () => ({ ok: true, text: getSettings().privacyText || PRIVACY, supportPhone: getSettings().supportPhone, supportEmail: getSettings().supportEmail }));
   app.get('/api/kinds', async () => ({ ok: true, kinds: KINDS }));
 }

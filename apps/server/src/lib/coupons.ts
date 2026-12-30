@@ -1,11 +1,15 @@
 /** Coupons: one set of rules for the price shown in the cart and for the order itself. */
 import { all, get } from '../db.ts';
-import { bad } from '../util.ts';
+import { config } from '../config.ts';
+import { bad, localParts, now } from '../util.ts';
 import { getSettings } from './settings.ts';
 
-const LIVE = "status NOT IN ('cancelled','rejected')"; const today = () => new Date().toLocaleDateString('en-CA');
-const used = (code: string, userId?: string): number => get<any>(`SELECT COUNT(*) AS c FROM orders WHERE coupon_code = ? AND ${LIVE}${userId ? ' AND customer_id = ?' : ''}`, code, ...(userId ? [userId] : []))!.c;
-const hasOrdered = (userId: string) => !!get(`SELECT 1 FROM orders WHERE customer_id = ? AND ${LIVE}`, userId);
+/** The calendar day where the platform works, wherever the server stands: an offer ends at midnight there. */
+export const today = () => localParts(now(), config.timezone).date;
+const LIVE = "+status NOT IN ('cancelled','rejected')"; /** The same person is the same account or the same phone number: a new guest account does not make somebody new. */ const SAME = "(customer_id = ? OR (customer_phone = ? AND customer_phone != ''))";
+const who = (userId: string) => [userId, get<any>('SELECT phone FROM users WHERE id = ?', userId)?.phone ?? ''];
+const used = (code: string, userId?: string): number => get<any>(`SELECT COUNT(*) AS c FROM orders WHERE coupon_code = ? AND ${LIVE}${userId ? ` AND ${SAME}` : ''}`, code, ...(userId ? who(userId) : []))!.c;
+const hasOrdered = (userId: string) => !!get(`SELECT 1 FROM orders WHERE ${SAME} AND ${LIVE} LIMIT 1`, ...who(userId));
 /** Why this customer cannot use it, or ''. Without a customer (a visitor looking at prices) the personal limits are left for later. */
 function refusal(c: any, partnerId: string, userId: string | null): string {
   if (!c || !c.active || (c.partner_id && c.partner_id !== partnerId)) return 'كوبون غير صالح'; if (c.ends_at && c.ends_at < today()) return 'انتهت مدة هذا الكوبون';

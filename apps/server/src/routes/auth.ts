@@ -20,6 +20,10 @@ const appOf = (req: FastifyRequest, body?: any) => String(body?.app || req.heade
 
 const guestOf = (t?: string) => { const g = t ? authenticateToken(t) : null; return g?.isGuest ? g : null; };
 const phoneHolder = (phone: string, role = 'customer') => get<any>('SELECT * FROM users WHERE phone = ? AND role = ?', phone, role);
+/** A number typed by a guest and never confirmed is only a way to call them. It must not lock out the same person coming back on a new phone, so it moves to whoever gives it next; the old guest keeps their orders. */
+function claimPhone(phone: string | null | undefined, me: string | undefined, say: string, role = 'customer', take = true) {
+  const h = phone ? phoneHolder(phone, role) : undefined; if (!h || h.id === me) return; if (!h.is_guest || h.phone_verified) throw conflict('PHONE_EXISTS', say); if (take) { run('UPDATE users SET phone = NULL WHERE id = ?', h.id); dropSessionCache(); }
+}
 const emailHolder = (email: string, role = 'customer') => get<any>('SELECT * FROM users WHERE email = ? AND role = ?', email, role);
 /** The e-mail's real owner has just proved it (Google or a reset code). Whoever typed it in earlier without proof loses every other way in. */
 function claimByEmail(userId: string) {
@@ -54,8 +58,8 @@ export function registerAuth(app: FastifyInstance) {
     const g = guestOf(b.guestToken); const hash = await hashPassword(b.password);
     const id = tx(() => {
       if (emailHolder(email)) throw conflict('EMAIL_EXISTS', 'البريد مسجل مسبقاً');
-      const h = phone ? phoneHolder(phone) : undefined; if (h && h.id !== g?.id) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً');
-      if (h) run('UPDATE users SET phone = NULL, phone_verified = 0 WHERE id = ?', h.id); // this very guest gave the number at checkout: it follows them
+      claimPhone(phone, g?.id, 'الرقم مسجل مسبقاً');
+      if (g && phone) run('UPDATE users SET phone = NULL, phone_verified = 0 WHERE id = ? AND phone = ?', g.id, phone); // this very guest gave the number at checkout: it follows them
       return createCustomer({ name: b.name.trim(), email, phone, passwordHash: hash });
     });
     return finishLogin(req, get('SELECT * FROM users WHERE id = ?', id), 'customer', b.guestToken);
@@ -137,7 +141,7 @@ export function registerAuth(app: FastifyInstance) {
     const hash = await hashPassword(b.password);
     tx(() => {
       if (emailHolder(email)) throw conflict('EMAIL_EXISTS', 'البريد مسجل مسبقاً');
-      if (phone && (phoneHolder(phone)?.id ?? u.id) !== u.id) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً');
+      claimPhone(phone, u.id, 'الرقم مسجل مسبقاً');
       run('UPDATE users SET email = ?, phone = COALESCE(?, phone), name = ?, password_hash = ?, is_guest = 0 WHERE id = ?', email, phone, b.name.trim(), hash, u.id);
       audit(actorOf(u, req.ip), { action: 'auth.guest_upgraded', entity: 'user', entityId: u.id }); settleGifts(u.id);
     });
@@ -181,12 +185,13 @@ export function registerAuth(app: FastifyInstance) {
     const u = req.user!; const b = z.object({ name: z.string().min(1).max(80).optional(), phone: z.string().optional(), email: z.string().optional(), password: z.string().optional() }).parse(req.body);
     const phone = b.phone !== undefined ? (b.phone === '' ? null : normalizePhone(b.phone)) : undefined; if (b.phone && !phone) throw bad('BAD_PHONE');
     const email = b.email ? b.email.trim().toLowerCase() : undefined; if (email && !isEmail(email)) throw bad('BAD_EMAIL');
-    if (phone && (phoneHolder(phone, u.role)?.id ?? u.id) !== u.id) throw conflict('PHONE_EXISTS', 'الرقم مستخدم في حساب آخر');
+    claimPhone(phone, u.id, u.isGuest ? 'لهذا الرقم حساب. ادخل إليه من صفحة الدخول، أو اكتب رقماً آخر' : 'الرقم مستخدم في حساب آخر', u.role, false);
     if (email && (emailHolder(email, u.role)?.id ?? u.id) !== u.id) throw conflict('EMAIL_EXISTS', 'البريد مستخدم في حساب آخر');
     const cur = get<any>('SELECT * FROM users WHERE id = ?', u.id); const newPhone = phone !== undefined && phone !== cur.phone; const newEmail = !!email && email !== cur.email; const staff = cur.role !== 'customer';
     if (newEmail && cur.is_guest) throw bad('USE_UPGRADE', 'أنشئ حساباً دائماً أولاً');
     if (newEmail || (newPhone && (cur.phone_verified || staff))) await confirmIdentity(u, b.password); // these are ways into the account; an unproved contact number is not
     tx(() => {
+      claimPhone(phone, u.id, 'الرقم مستخدم في حساب آخر', u.role);
       run('UPDATE users SET name = COALESCE(?, name), phone = ?, phone_verified = ?, email = ?, email_verified = ? WHERE id = ?', b.name?.trim() ?? null, newPhone ? phone : cur.phone, newPhone ? (staff && phone ? 1 : 0) : cur.phone_verified, newEmail ? email : cur.email, newEmail ? 0 : cur.email_verified, u.id);
       if (newEmail) voidResets(u.id); if (newPhone && phone) settleGifts(u.id);
       if (newEmail || newPhone || (b.name && b.name.trim() !== cur.name)) audit(actorOf(u, req.ip), { action: 'auth.profile_changed', entity: 'user', entityId: u.id, before: { name: cur.name, phone: cur.phone, email: cur.email }, after: { name: b.name?.trim() ?? cur.name, phone: newPhone ? phone : cur.phone, email: newEmail ? email : cur.email } });

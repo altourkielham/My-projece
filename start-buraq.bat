@@ -2,6 +2,8 @@
 chcp 65001 >nul
 title BURAQ
 cd /d "%~dp0"
+rem install-buraq.bat puts its own Node.js beside the project
+if exist "%~dp0..\node\node.exe" set "PATH=%~dp0..\node;%PATH%"
 where node >nul 2>nul
 if errorlevel 1 (
   echo.
@@ -20,5 +22,10 @@ if not exist apps\admin\dist\index.html (
   exit /b 1
 )
 set BURAQ_OPEN=1
-call npm start
+rem the same as "npm start", without npm in between
+node scripts\check-node.mjs
+if errorlevel 1 goto end
+cd apps\server
+node --disable-warning=ExperimentalWarning --import tsx --import ./scripts/env.mjs src/index.ts
+:end
 pause

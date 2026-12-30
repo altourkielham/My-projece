@@ -52,6 +52,27 @@ test('the owner account comes from a private file, once, and can never be replac
   const { parseEnv } = await import('node:util'); const f = join(mkdtempSync(join(tmpdir(), 'own-')), 'buraq-owner.txt'); writeFileSync(f, 'OWNER_EMAIL=a@b.co\r\nOWNER_PASSWORD_HASH=s2:16384:5:ab+/=:cd=\r\n'); assert.equal(parseEnv((await import('node:fs')).readFileSync(f, 'utf8')).OWNER_PASSWORD_HASH, 's2:16384:5:ab+/=:cd=');
 });
 
+test('the owner gets in with a pasted or Arabic-typed password, and is told what is wrong otherwise', async () => {
+  const try_ = (identifier: string, password: string, app = 'admin') => api('POST', '/api/auth/login', { identifier, password, app });
+  for (const [id, pw] of [['owner@test.local', 'Owner-Pass-1 '], ['\u200fOwner@test.local\u200e ', '\u200fOwner-Pass-1\u200e'], ['owner@test.local', 'Owner-Pass-١'], ['owner@test.local', 'Owner-Pass-۱']]) assert.equal((await try_(id, pw)).status, 200, JSON.stringify([id, pw]));
+  assert.equal((await try_('owner@test.local', 'owner-pass-1')).body.code, 'BAD_CREDENTIALS'); assert.equal((await try_('owner@test.local', 'Owner Pass-1')).status, 401);
+  const w = await try_('owner@test.local', 'Owner-Pass-1', 'customer'); assert.equal(w.body.code, 'WRONG_APP'); assert.match(w.body.message, /لتطبيق المدير.*تطبيق الزبون/);
+  assert.equal((await try_('owner@test.local', 'wrong-one', 'customer')).body.code, 'BAD_CREDENTIALS', 'which app it belongs to is told only with the right password');
+  // no owner yet: said clearly, and the private file is read again without a restart
+  D.run("UPDATE users SET is_super = 0 WHERE id = 'adm_super'"); assert.equal((await try_('late@example.com', 'Private-57')).body.code, 'NO_OWNER');
+  process.env.OWNER_EMAIL = 'late@example.com'; process.env.OWNER_PASSWORD = 'Private-57'; const r = await try_('late@example.com', 'Private-57'); assert.equal(r.status, 200); assert.equal(r.body.user.isSuper, true);
+  D.run("DELETE FROM sessions WHERE user_id = (SELECT id FROM users WHERE email = 'late@example.com')"); D.run("DELETE FROM users WHERE email = 'late@example.com'"); D.run("UPDATE users SET is_super = 1 WHERE id = 'adm_super'"); delete process.env.OWNER_EMAIL; delete process.env.OWNER_PASSWORD;
+});
+
+test('fix-login: the owner is set again from the private file only when the start asks for it, once', async () => {
+  const { ensureOwner } = await import('../src/owner.ts'); const before = D.get<any>("SELECT email, password_hash, totp_enabled, totp_secret FROM users WHERE id = 'adm_super'")!; const old = (await api('POST', '/api/auth/login', { identifier: 'owner@test.local', password: 'Owner-Pass-1', app: 'admin' })).body.token;
+  process.env.OWNER_EMAIL = 'fixed@example.com'; process.env.OWNER_PASSWORD = 'Private-58'; assert.equal(await ensureOwner(), 'exists'); process.env.BURAQ_OWNER_RESET = '1'; D.run("UPDATE users SET totp_enabled = 1 WHERE id = 'adm_super'");
+  assert.equal(await ensureOwner(), 'reset'); assert.equal(process.env.BURAQ_OWNER_RESET, undefined); assert.equal(await ensureOwner(), 'exists'); Auth.dropSessionCache();
+  const r = await api('POST', '/api/auth/login', { identifier: 'fixed@example.com', password: 'Private-58', app: 'admin' }); assert.equal(r.status, 200); assert.equal(r.body.user.id, 'adm_super'); assert.equal((await api('GET', '/api/auth/me', undefined, old)).status, 401, 'older sessions end'); assert.equal(D.get<any>('SELECT COUNT(*) n FROM users WHERE is_super = 1')!.n, 1); assert.ok(D.get("SELECT 1 FROM audit_log WHERE action = 'auth.owner_reset'"));
+  delete process.env.OWNER_EMAIL; delete process.env.OWNER_PASSWORD; process.env.BURAQ_OWNER_RESET = '1'; assert.equal(await ensureOwner(), 'missing', 'without the file nothing changes'); assert.equal(D.get<any>("SELECT email FROM users WHERE id = 'adm_super'")!.email, 'fixed@example.com');
+  D.run("UPDATE users SET email = ?, password_hash = ?, totp_enabled = ?, totp_secret = ? WHERE id = 'adm_super'", before.email, before.password_hash, before.totp_enabled, before.totp_secret); A = (await api('POST', '/api/auth/login', { identifier: 'owner@test.local', password: 'Owner-Pass-1', app: 'admin' })).body.token;
+});
+
 test('floods are stopped, one caller at a time', async () => {
   const c = await customer(), other = await customer(); const fire = (n: number, t: string) => Promise.all(Array.from({ length: n }, () => api('PATCH', '/api/auth/profile', { name: 'ا' }, t).then((r) => r.status))); const s = [...await fire(150, c), ...await fire(150, c)]; assert.ok(s.filter((x) => x === 200).length >= 200); assert.ok(s.includes(429)); assert.equal((await fire(1, other))[0], 200, 'other people do not notice');
   const g = await Promise.all(Array.from({ length: 230 }, () => api('POST', '/api/auth/guest', {}, undefined, { 'x-forwarded-for': '10.77.0.1' }).then((r) => r.status))); assert.equal(g.filter((x) => x === 200).length, 200); assert.equal(g.filter((x) => x === 429).length, 30); assert.equal((await api('POST', '/api/auth/guest', {}, undefined, { 'x-forwarded-for': '10.77.0.2' })).status, 200); assert.equal(D.get<any>("SELECT COUNT(*) AS c FROM audit_log WHERE action = 'access.rate_limited'")!.c, 2, 'logged once per flood');

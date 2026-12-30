@@ -58,6 +58,8 @@ del app.zip
 if exist old rmdir /s /q old
 
 echo   [3/4] Your account
+rem fix-login.bat sets BURAQ_OWNER_RESET: then the file is needed even when there is data already
+if defined BURAQ_OWNER_RESET goto owner
 if exist "%USERPROFILE%\BuraqData\buraq.db" goto shortcut
 :owner
 if exist "%OWNER_DIR%\buraq-owner*.txt" goto shortcut

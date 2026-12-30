@@ -6,7 +6,8 @@ import { audit } from '../audit.ts';
 import { APP_ROLE, actorOf, authenticateToken, checkLocked, checkPasswordStrength, clearFails, confirmIdentity, createCustomer, createSession, findUserByIdentifier, hashPassword, isOldHash, listSessions, mergeGuest, messenger, newTotpSecret, passwordLock, publicUser, recordFail, requestOtp, revokeAllSessions, revokeSession, toAuthUser, verifyGoogleIdToken, verifyOtp, useTotp, verifyPassword, verifyTotp, dropSessionCache, voidResets } from '../auth.ts';
 import { config } from '../config.ts';
 import { changes, get, run, tx } from '../db.ts';
-import { bad, conflict, HttpError, isEmail, normalizePhone, now, sha256, uid } from '../util.ts';
+import { ensureOwner } from '../owner.ts';
+import { bad, cleanTyped, conflict, HttpError, isEmail, normalizePhone, now, sha256, uid } from '../util.ts';
 import { randomBytes } from 'node:crypto';
 import { emit } from '../realtime.ts';
 import { addNotice } from '../lib/notices.ts';
@@ -38,7 +39,7 @@ const tickets = new Map<string, { userId: string; challenge: string; until: numb
 function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: string, extra: Record<string, unknown> = {}) {
   const u = toAuthUser(row);
   if (u.status !== 'active') throw new HttpError(403, u.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', u.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
-  if (APP_ROLE[app] && APP_ROLE[app] !== u.role) throw new HttpError(403, 'WRONG_APP', 'هذا الحساب غير مخصص لهذا التطبيق');
+  if (APP_ROLE[app] && APP_ROLE[app] !== u.role) throw new HttpError(403, 'WRONG_APP', `هذا الحساب لتطبيق ${APP_NAME[Object.keys(APP_ROLE).find((k) => APP_ROLE[k] === u.role) ?? ''] ?? 'آخر'}، وأنت الآن في تطبيق ${APP_NAME[app]}. افتح التطبيق الصحيح.`);
   if (guestToken && u.role === 'customer') { const g = authenticateToken(guestToken); if (g?.isGuest) tx(() => { mergeGuest(g.id, u.id); mergeRewards(g.id, u.id); }); } if (u.role === 'customer') settleGifts(u.id);
   if ((u.role === 'admin' || u.role === 'owner') && get('SELECT 1 FROM sessions WHERE user_id = ?', u.id) && !get('SELECT 1 FROM sessions WHERE user_id = ? AND device = ?', u.id, device(req))) warnStaff(u.id, 'دخول إلى حسابك من جهاز جديد', `${phoneName(device(req))}، العنوان ${req.ip}. إن لم تكن أنت فغيّر كلمة المرور فوراً من «حسابي».`);
   const s = createSession(u.id, app, device(req), req.ip);
@@ -68,8 +69,13 @@ export function registerAuth(app: FastifyInstance) {
   // --- e-mail/phone + password for every role/app ---
   app.post('/api/auth/login', async (req) => {
     const b = z.object({ identifier: z.string().min(3), password: z.string().min(1), app: z.string().optional(), totp: z.string().optional(), guestToken: z.string().optional() }).parse(req.body);
-    const appName = appOf(req, b); const row = findUserByIdentifier(b.identifier.trim(), APP_ROLE[appName] ?? 'customer'); const lock = passwordLock(row, b.identifier, req.ip); lock.check();
-    const ok = await verifyPassword(b.password, row?.password_hash ?? null);
+    const appName = appOf(req, b); const typed = cleanTyped(b.identifier); let row = findUserByIdentifier(typed, APP_ROLE[appName] ?? 'customer');
+    if (appName === 'admin' && !get('SELECT 1 FROM users WHERE is_super = 1')) { // a new installation without its owner: the private file may have arrived after the start
+      if ((await ensureOwner().catch(() => 'missing')) === 'missing') throw new HttpError(409, 'NO_OWNER', 'لم يُنشأ حساب المدير بعد. ضع ملف buraq-owner.txt في مجلد التنزيلات على الحاسوب، ثم أعد المحاولة.');
+      row = findUserByIdentifier(typed, 'admin');
+    }
+    const lock = passwordLock(row, typed, req.ip); lock.check();
+    let ok = await verifyPassword(b.password, row?.password_hash ?? null); if (!ok && cleanTyped(b.password) !== b.password) ok = await verifyPassword(cleanTyped(b.password), row?.password_hash ?? null);
     if (!row || !ok) { if (lock.fail() && row && row.role !== 'customer') warnStaff(row.id, 'محاولات دخول فاشلة إلى حسابك', `من العنوان ${req.ip}. أوقفناها عشر دقائق. إن لم تكن أنت فتأكد أن كلمة مرورك قوية.`); audit(actorOf(null, req.ip), { action: 'auth.login_failed', entity: 'user', entityId: row?.id ?? '', result: 'denied', detail: `تطبيق ${APP_NAME[appName] ?? appName}: ${row ? `حساب ${row.name || 'بلا اسم'}` : 'حساب غير موجود'}` }); /* never the typed text: people sometimes type a password there */ throw new HttpError(401, 'BAD_CREDENTIALS', 'بيانات الدخول غير صحيحة'); }
     if (row.status !== 'active') throw new HttpError(403, row.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', row.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
     if (row.totp_enabled) {

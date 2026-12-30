@@ -24,6 +24,8 @@ export function normalizePhone(input: string): string | null {
   if (s.startsWith('+963')) s = s.slice(4); else if (s.startsWith('00963')) s = s.slice(5); else if (s.startsWith('963')) s = s.slice(3); else if (s.startsWith('0')) s = s.slice(1);
   return /^9\d{8}$/.test(s) ? `+963${s}` : null;
 }
+/** What people paste or type without seeing it: direction marks and other invisible characters, spaces at the ends, Arabic digits. */
+export const cleanTyped = (s: string) => latinDigits(s.replace(/[\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff\u061c]/g, '')).trim();
 export const isEmail = (s: string) => /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(s);
 
 /** Keys that must never reach the audit log or API responses. */

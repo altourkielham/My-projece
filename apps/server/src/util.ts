@@ -47,5 +47,7 @@ export function localParts(ts: number, tz: string) {
   if (partsMemo.size > 500) partsMemo.clear(); partsMemo.set(key, r); return r;
 }
 
-/** Arabic counting: 1 نقطة واحدة, 2 نقطتين, 3-10 نقاط, then نقطة again. */
-export const points = (n: number) => { const r = Math.abs(n) % 100; return n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتين' : `${n.toLocaleString('en-US')} ${r >= 3 && r <= 10 ? 'نقاط' : 'نقطة'}`; };
+/** Arabic counting: one, two, 3-10, then the singular again. */
+const counted = (one: string, two: string, few: string, many: string) => (n: number) => { const r = Math.abs(n) % 100; return n === 1 ? one : n === 2 ? two : `${n.toLocaleString('en-US')} ${r >= 3 && r <= 10 ? few : many}`; };
+export const points = counted('نقطة واحدة', 'نقطتين', 'نقاط', 'نقطة');
+export const trips = counted('توصيلة واحدة', 'توصيلتان', 'توصيلات', 'توصيلة');

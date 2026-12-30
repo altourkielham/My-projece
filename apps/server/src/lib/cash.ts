@@ -3,7 +3,7 @@
 import { audit, type Actor } from '../audit.ts';
 import { all, changes, get, run, tx } from '../db.ts';
 import { emit } from '../realtime.ts';
-import { conflict, localParts, now } from '../util.ts';
+import { trips, conflict, localParts, now } from '../util.ts';
 import { config } from '../config.ts';
 import { addNotice } from './notices.ts';
 import { pushUser } from './push.ts';
@@ -47,7 +47,7 @@ export function driverDay(driverId: string) {
 export function syncGoal(driverId: string | null) {
   const { driverGoal: goal, driverBonus: bonus } = getSettings().rewards; if (!driverId || !goal || !bonus) return; const d = driverDay(driverId); const day = today().date;
   if (d.done < goal) { run('DELETE FROM driver_bonus WHERE driver_id = ? AND day = ? AND paid_at IS NULL', driverId, day); return; }
-  if (changes(run('INSERT OR IGNORE INTO driver_bonus (driver_id, day, amount, at) VALUES (?,?,?,?)', driverId, day, bonus, now()))) { const m = { title: 'أنجزت هدف اليوم', body: `${goal} توصيلات، ومكافأتك ${bonus.toLocaleString('en-US')} ${getSettings().currencySymbol}` }; addNotice({ userId: driverId, ...m, url: '/' }); pushUser(driverId, { ...m, tag: 'goal', url: '/' }); }
+  if (changes(run('INSERT OR IGNORE INTO driver_bonus (driver_id, day, amount, at) VALUES (?,?,?,?)', driverId, day, bonus, now()))) { const m = { title: 'أنجزت هدف اليوم', body: `${trips(goal)}، ومكافأتك ${bonus.toLocaleString('en-US')} ${getSettings().currencySymbol}` }; addNotice({ userId: driverId, ...m, url: '/' }); pushUser(driverId, { ...m, tag: 'goal', url: '/' }); }
 }
 export const openBonuses = (driverId: string) => all<any>('SELECT id, day, amount FROM driver_bonus WHERE driver_id = ? AND paid_at IS NULL ORDER BY day', driverId);
 export function payBonuses(actor: Actor, driverId: string, ids: number[]) {

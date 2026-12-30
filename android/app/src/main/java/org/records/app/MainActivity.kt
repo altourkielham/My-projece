@@ -193,7 +193,7 @@ fun Busy(text: String) = androidx.compose.ui.window.Dialog({}) {
 }
 
 @Composable
-private fun Side(store: Store, me: Me, items: List<MenuItem>, current: Screen, go: (Screen) -> Unit, logout: () -> Unit) = LazyColumn(Modifier.fillMaxSize()) {
+private fun Side(store: Store, me: Me, items: List<MenuItem>, current: Screen, go: (Screen) -> Unit, logout: () -> Unit) = LazyColumn(Modifier.fillMaxSize().navigationBarsPadding()) {
     item {
         Column(Modifier.fillMaxWidth().background(Navy).statusBarsPadding().padding(20.dp), Arrangement.spacedBy(3.dp)) {
             Text(store.info.logo_text, color = Color.White, style = MaterialTheme.typography.displaySmall)
@@ -215,7 +215,7 @@ private fun Side(store: Store, me: Me, items: List<MenuItem>, current: Screen, g
         HorizontalDivider(Modifier.padding(vertical = 8.dp), color = Line)
         NavigationDrawerItem({ Text("تسجيل الخروج", color = Bad, style = MaterialTheme.typography.titleSmall) }, false, logout, Modifier.padding(horizontal = 10.dp).height(48.dp), icon = { Icon(Icons.AutoMirrored.Outlined.Logout, null, tint = Bad) },
             colors = NavigationDrawerItemDefaults.colors(unselectedContainerColor = Color.Transparent))
-        Spacer(Modifier.navigationBarsPadding().height(16.dp))
+        Spacer(Modifier.height(16.dp))
     }
 }
 

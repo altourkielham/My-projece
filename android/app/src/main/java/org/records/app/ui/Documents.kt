@@ -171,7 +171,7 @@ fun DocumentScreen(id: String) {
                 if (d.submissions.isNotEmpty()) Panel("معاملات التبادل", Icons.Outlined.SwapHoriz) {
                     d.submissions.forEach { s ->
                         Row(Modifier.fillMaxWidth().clickable { ui.nav.go(Screen.Submission(s.id)) }.padding(vertical = 8.dp), Arrangement.SpaceBetween, Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) { Text(ltr(s.number), fontWeight = FontWeight.Bold); Text("إصدار الوثيقة ${s.source_version}  •  ${time(s.created_at)}", color = Muted, style = MaterialTheme.typography.bodySmall) }
+                            Column(Modifier.weight(1f)) { Text(ltr(s.number), style = MaterialTheme.typography.titleSmall, maxLines = 1); Text("إصدار الوثيقة ${s.source_version}  •  ${time(s.created_at)}", color = Muted, style = MaterialTheme.typography.bodySmall) }
                             Status(s.status, s.status_label)
                         }
                     }

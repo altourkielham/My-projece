@@ -25,7 +25,7 @@ async function file(e, name) {
   return r;
 }
 self.addEventListener('fetch', (e) => {
-  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || u.pathname.startsWith('/api') || u.pathname === '/ws' || e.request.headers.has('range')) return;
+  const u = new URL(e.request.url); if (e.request.method !== 'GET' || u.origin !== location.origin || /^\/(api|apk)/.test(u.pathname) || u.pathname === '/ws' || e.request.headers.has('range')) return;
   if (SCOPE === '/' && /^\/(admin|partner|driver)(\/|$)/.test(u.pathname)) return; // the other apps have their own shell
   if (e.request.mode === 'navigate') return e.respondWith(page(e));
   e.respondWith(file(e, u.pathname.startsWith('/uploads/') || /\.(jpe?g|webp|png)$/.test(u.pathname) ? PICS : V));

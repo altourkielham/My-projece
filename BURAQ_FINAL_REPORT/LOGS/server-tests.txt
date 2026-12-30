@@ -1,26 +1,8 @@
-### admin
-ok 1 - كل صلاحية تفتح مجالها فقط (الخادم يفرضها)
-ok 2 - الحذف يحتاج صلاحية الحذف أيضاً
-ok 3 - لا تصعيد للصلاحيات ولا مساس بالمالك
-ok 4 - عزل الأدوار الأخرى عن لوحة المدير وعن بعضها
-ok 5 - إنشاء متجر كامل ثم تعديله وتعليقه وفروعه
-ok 6 - المنتجات: تعديل وتعارض ونسخ ونقل وسعر جماعي
-ok 7 - رفع الصور يفحص المحتوى
-ok 8 - الواجهة: مسودة ← معاينة ← نشر ← استعادة
-ok 9 - وضع الصيانة يوقف الطلبات
-ok 10 - سجل العمليات: قبل/بعد وبحث وتصدير وحماية
-ok 11 - السلسلة سليمة بعد عملية تراجعت
-ok 12 - الإحصائيات من القاعدة
-ok 13 - الزبائن: بحث وتعليق
-ok 14 - نسخة احتياطية قابلة للفتح
-# tests 14
-# pass 14
-# fail 0
-### auth
+== auth: # pass 12 # fail 0 
 ok 1 - أرقام سورية بكل الصيغ
 ok 2 - تسجيل ودخول وخروج وجلسات
 ok 3 - قفل بعد محاولات متكررة
-ok 4 - OTP: … وخاطئ ومرة واحدة
+ok 4 - OTP: صحيح وخاطئ ومرة واحدة
 ok 5 - استعادة كلمة المرور
 ok 6 - ضيف ثم حساب دون خسارة الطلبات
 ok 7 - التحقق من رمز Google (بمفتاح اختبار محلي)
@@ -29,88 +11,21 @@ ok 9 - الموقوف لا يدخل وجلسته تنتهي
 ok 10 - لا أسرار في السجل
 ok 11 - الدخول عبر Google من تطبيق الهاتف: التذكرة لمرة واحدة، ولمن طلبها فقط
 ok 12 - ضيف عاد على هاتف جديد يطلب برقمه نفسه ويفتح به حساباً، ورقم الحساب الحقيقي محمي
-# tests 12
-# pass 12
-# fail 0
-### bulk
-ok 1 - the Maestro menu: seven pizzas, ten drinks, prices of the cashier app
-ok 2 - three medium pizzas of any kind bring the offer price, exactly as at the till
-ok 3 - a quantity price is checked, edited and follows a general price change
-ok 4 - a menu stored before quantity prices gets them once, and the owner’s own changes stay
-ok 5 - asking for a return: only delivered goods, only in time, once
-ok 6 - moving adverts: GIF accepted by its content, every place and link checked
-ok 7 - a new discount, a hidden product and a suspended store reach the offers page at once
-# tests 7
-# pass 7
-# fail 0
-### gaps
-ok 1 - a notice from the manager is listed for exactly the people it was meant for, and counted until read
-ok 2 - messages, complaints and driver applications reach the managers in charge, and only them
-ok 3 - an order nobody answers is reported to the managers once
-ok 4 - a saved address can be corrected, but not somebody else’s
-ok 5 - the manager corrects the lines of an order: stock, money, history and both sides are told
-ok 6 - payment methods are added and edited by the manager, chosen per store, and settled on the right side
-ok 7 - more than a hundred stores: pages, home rows, favourites and pick lists stay complete
-ok 8 - a section can hold picked stores, and the home rows follow the published layout
-ok 9 - reduced products are listed on the offers page and nothing else is
-ok 10 - reports: the daily, monthly and store figures agree, and the money columns need the permission
-ok 11 - the full copy holds the database and the photos, for the owner only, through a link that works once
-ok 12 - deleting an account removes the person and keeps the store’s books
-# tests 12
-# pass 12
-# fail 0
-### messages
-ok 1 - تيليغرام: يصل الرمز نفسه ويدخل الزبون به
-ok 2 - رقم بلا تيليغرام: يتحول إلى الرسائل القصيرة إن وُجدت، وإلا رسالة واضحة
-ok 3 - تعطل الخدمة لا يدّعي أن الرمز أُرسل
-ok 4 - البوابة العامة بصيغة JSON ما زالت تعمل
-ok 5 - SMSGate: الشكل الرسمي للطلب، ورمز صالح للدخول، وحالة الرسالة
-# tests 5
-# pass 5
-# fail 0
-### orders
-ok 1 - الدورة الكاملة بين التطبيقات الأربعة مع البث اللحظي
-ok 2 - التكرار: 20 ضغطة متزامنة = طلب واحد
-ok 3 - المخزون لا يباع أكثر من مرة
-ok 4 - سائقان على الطلب نفسه: واحد يفوز
-ok 5 - إسناد يدوي وإعادة تعيين
-ok 6 - تغيّر السعر والسلة قديمة
-ok 7 - إغلاق المتجر: يمنع الجديد ولا يوقف الجاري
-ok 8 - الإلغاء: المهلة وأثناء التجهيز وإعادة المخزون
-ok 9 - إضافة أصناف ضمن المهلة
-ok 10 - موافقة المدير قبل الإرسال
-ok 11 - كوبون ومناطق توصيل وحد أدنى
-ok 12 - استئناف الأحداث بعد الانقطاع دون تسريب
-ok 13 - سائق: طلب انضمام ثم موافقة، والموقع أثناء العمل فقط
-# tests 13
-# pass 13
-# fail 0
-### payments
-ok 1 - only cash and Sham Cash exist, and Sham Cash stays off until the owner writes the account number
-ok 2 - the whole way: transfer, check, store, driver, delivered, and the money is counted once
-ok 3 - one transaction number pays one order, also when two people send it at once
-ok 4 - guessing numbers is stopped
-ok 5 - a cancelled order that was paid is marked to be given back; what never arrived is not
-ok 6 - an unpaid order lets its goods go after the time given, a sent transfer never does
-ok 7 - a paid transfer cannot be raised above what arrived, nor flipped by hand
-ok 8 - delivery becomes free from the amount the store chose
-ok 9 - receipts travel with the full backup, and are erased with the account and after three months
-# tests 9
-# pass 9
-# fail 0
-### push
-ok 1 - دورة الطلب والتطبيقات مغلقة: كل طرف يصله ما يخصه وحده
-ok 2 - توقيع الخادم صحيح، ومفتاحه ثابت
-ok 3 - الخروج أو التعليق يوقف التنبيه فوراً، والجهاز يتبع آخر من دخل منه
-ok 4 - الخادم لا يُستدرج إلى عنوان غير خدمات التنبيه
-ok 5 - جهاز حذف التطبيق يُنسى، وخدمة معطلة لا تؤخر الطلب
-ok 6 - متجر لم يردّ يُذكَّر، ومن ردّ لا يُزعج
-ok 7 - إشعار المدير ورسالته يصلان لمن وُجّها إليه فقط
-ok 8 - مدير فرعي بلا صلاحية الطلبات لا يصله شيء منها
-# tests 8
-# pass 8
-# fail 0
-### review
+== shield: # pass 13 # fail 0 
+ok 1 - security headers on pages, the interface and uploaded files
+ok 2 - oversized bodies are refused before they are read
+ok 3 - passwords everyone tries first are refused; staff need letters and digits
+ok 4 - older password records still open the account and are strengthened on the way
+ok 5 - a code from the authenticator works once
+ok 6 - staff are told about a new device and about someone guessing
+ok 7 - a manager who has been away for a week signs in again; customers stay signed in
+ok 8 - the owner account comes from a private file, once, and can never be replaced by it
+ok 9 - the owner gets in with a pasted or Arabic-typed password, and is told what is wrong otherwise
+ok 10 - fix-login: the owner is set again from the private file only when the start asks for it, once
+ok 11 - floods are stopped, one caller at a time
+ok 12 - one account cannot hold connections without end
+ok 13 - path tricks and other methods lead nowhere
+== review: # pass 23 # fail 0 
 ok 1 - 1: كتابة رقم شخص آخر لا تفتح حسابه ولا تكشف طلباته
 ok 2 - 1: الضيف نفسه يؤكد رقمه فيبقى حسابه وطلباته
 ok 3 - 1: تأكيد الرقم من داخل الحساب يحتاج كلمة المرور
@@ -134,25 +49,82 @@ ok 20 - تطبيقات: تعديل اسم المنتج وحده لا يعيد ا
 ok 21 - تطبيقات: رمز التحقق بالأرقام العربية ومع مسافات يُقبل
 ok 22 - تطبيقات: المتجر يرتّب أقسامه فقط
 ok 23 - تطبيقات: مسودة الواجهة تعيد أسماء المنتجات المختارة قبل نشرها
-# tests 23
-# pass 23
-# fail 0
-### shield
-ok 1 - security headers on pages, the interface and uploaded files
-ok 2 - oversized bodies are refused before they are read
-ok 3 - passwords everyone tries first are refused; staff need letters and digits
-ok 4 - older password records still open the account and are strengthened on the way
-ok 5 - a code from the authenticator works once
-ok 6 - staff are told about a new device and about someone guessing
-ok 7 - a manager who has been away for a week signs in again; customers stay signed in
-ok 8 - the owner account comes from a private file, once, and can never be replaced by it
-ok 9 - floods are stopped, one caller at a time
-ok 10 - one account cannot hold connections without end
-ok 11 - path tricks and other methods lead nowhere
-# tests 11
-# pass 11
-# fail 0
-### rewards
+== admin: # pass 14 # fail 0 
+ok 1 - كل صلاحية تفتح مجالها فقط (الخادم يفرضها)
+ok 2 - الحذف يحتاج صلاحية الحذف أيضاً
+ok 3 - لا تصعيد للصلاحيات ولا مساس بالمالك
+ok 4 - عزل الأدوار الأخرى عن لوحة المدير وعن بعضها
+ok 5 - إنشاء متجر كامل ثم تعديله وتعليقه وفروعه
+ok 6 - المنتجات: تعديل وتعارض ونسخ ونقل وسعر جماعي
+ok 7 - رفع الصور يفحص المحتوى
+ok 8 - الواجهة: مسودة ← معاينة ← نشر ← استعادة
+ok 9 - وضع الصيانة يوقف الطلبات
+ok 10 - سجل العمليات: قبل/بعد وبحث وتصدير وحماية
+ok 11 - السلسلة سليمة بعد عملية تراجعت
+ok 12 - الإحصائيات من القاعدة
+ok 13 - الزبائن: بحث وتعليق
+ok 14 - نسخة احتياطية قابلة للفتح
+== gaps: # pass 12 # fail 0 
+ok 1 - a notice from the manager is listed for exactly the people it was meant for, and counted until read
+ok 2 - messages, complaints and driver applications reach the managers in charge, and only them
+ok 3 - an order nobody answers is reported to the managers once
+ok 4 - a saved address can be corrected, but not somebody else’s
+ok 5 - the manager corrects the lines of an order: stock, money, history and both sides are told
+ok 6 - payment methods are added and edited by the manager, chosen per store, and settled on the right side
+ok 7 - more than a hundred stores: pages, home rows, favourites and pick lists stay complete
+ok 8 - a section can hold picked stores, and the home rows follow the published layout
+ok 9 - reduced products are listed on the offers page and nothing else is
+ok 10 - reports: the daily, monthly and store figures agree, and the money columns need the permission
+ok 11 - the full copy holds the database and the photos, for the owner only, through a link that works once
+ok 12 - deleting an account removes the person and keeps the store’s books
+== bulk: # pass 7 # fail 0 
+ok 1 - the Maestro menu: seven pizzas, ten drinks, prices of the cashier app
+ok 2 - three medium pizzas of any kind bring the offer price, exactly as at the till
+ok 3 - a quantity price is checked, edited and follows a general price change
+ok 4 - a menu stored before quantity prices gets them once, and the owner’s own changes stay
+ok 5 - asking for a return: only delivered goods, only in time, once
+ok 6 - moving adverts: GIF accepted by its content, every place and link checked
+ok 7 - a new discount, a hidden product and a suspended store reach the offers page at once
+== orders: # pass 13 # fail 0 
+ok 1 - الدورة الكاملة بين التطبيقات الأربعة مع البث اللحظي
+ok 2 - التكرار: 20 ضغطة متزامنة = طلب واحد
+ok 3 - المخزون لا يباع أكثر من مرة
+ok 4 - سائقان على الطلب نفسه: واحد يفوز
+ok 5 - إسناد يدوي وإعادة تعيين
+ok 6 - تغيّر السعر والسلة قديمة
+ok 7 - إغلاق المتجر: يمنع الجديد ولا يوقف الجاري
+ok 8 - الإلغاء: المهلة وأثناء التجهيز وإعادة المخزون
+ok 9 - إضافة أصناف ضمن المهلة
+ok 10 - موافقة المدير قبل الإرسال
+ok 11 - كوبون ومناطق توصيل وحد أدنى
+ok 12 - استئناف الأحداث بعد الانقطاع دون تسريب
+ok 13 - سائق: طلب انضمام ثم موافقة، والموقع أثناء العمل فقط
+== payments: # pass 9 # fail 0 
+ok 1 - only cash and Sham Cash exist, and Sham Cash stays off until the owner writes the account number
+ok 2 - the whole way: transfer, check, store, driver, delivered, and the money is counted once
+ok 3 - one transaction number pays one order, also when two people send it at once
+ok 4 - guessing numbers is stopped
+ok 5 - a cancelled order that was paid is marked to be given back; what never arrived is not
+ok 6 - an unpaid order lets its goods go after the time given, a sent transfer never does
+ok 7 - a paid transfer cannot be raised above what arrived, nor flipped by hand
+ok 8 - delivery becomes free from the amount the store chose
+ok 9 - receipts travel with the full backup, and are erased with the account and after three months
+== messages: # pass 5 # fail 0 
+ok 1 - تيليغرام: يصل الرمز نفسه ويدخل الزبون به
+ok 2 - رقم بلا تيليغرام: يتحول إلى الرسائل القصيرة إن وُجدت، وإلا رسالة واضحة
+ok 3 - تعطل الخدمة لا يدّعي أن الرمز أُرسل
+ok 4 - البوابة العامة بصيغة JSON ما زالت تعمل
+ok 5 - SMSGate: الشكل الرسمي للطلب، ورمز صالح للدخول، وحالة الرسالة
+== push: # pass 8 # fail 0 
+ok 1 - دورة الطلب والتطبيقات مغلقة: كل طرف يصله ما يخصه وحده
+ok 2 - توقيع الخادم صحيح، ومفتاحه ثابت
+ok 3 - الخروج أو التعليق يوقف التنبيه فوراً، والجهاز يتبع آخر من دخل منه
+ok 4 - الخادم لا يُستدرج إلى عنوان غير خدمات التنبيه
+ok 5 - جهاز حذف التطبيق يُنسى، وخدمة معطلة لا تؤخر الطلب
+ok 6 - متجر لم يردّ يُذكَّر، ومن ردّ لا يُزعج
+ok 7 - إشعار المدير ورسالته يصلان لمن وُجّها إليه فقط
+ok 8 - مدير فرعي بلا صلاحية الطلبات لا يصله شيء منها
+== rewards: # pass 21 # fail 0 
 ok 1 - أول طلب مكتمل: نقاط الشراء وهدية الترحيب وختم على البطاقة، والطلب نفسه لا يعطيها مرتين
 ok 2 - هدية أول طلب تنتظر تأكيد رقم الهاتف، وتصل فور تأكيده
 ok 3 - إعادة فتح طلب مكتمل تسحب كل ما أعطاه، وإكماله من جديد يعيده مرة واحدة
@@ -174,6 +146,10 @@ ok 18 - كوبون المنصة تتحمّله المنصة، وكوبون ال�
 ok 19 - نقود السائق: تبقى عليه حتى يؤكد المتجر استلامها، والحساب لا يتكرر
 ok 20 - هدف السائق اليومي: المكافأة عند بلوغه مرة واحدة، وتسقط إذا نقص العدد، ودفعها يُسجَّل
 ok 21 - مجموع السطور يساوي الرصيد دائماً، ولا سطر مكرر
-# tests 21
-# pass 21
-# fail 0
+== desk: # pass 6 # fail 0 
+ok 1 - no owner yet: the icon opens a form that creates the account, once
+ok 2 - the icon signs the owner in; a ticket works once, within a minute, on this computer only
+ok 3 - the owner can ask for the password at the icon, and two-step sign-in always does
+ok 4 - a phone or any other device cannot open, sign in to, or use the admin app, even with a valid session
+ok 5 - on a rented server any computer may manage, phones may not, and the icon has no power
+ok 6 - accounts of every kind are made from the laptop, and the phones get their apps from it

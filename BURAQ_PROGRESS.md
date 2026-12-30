@@ -50,3 +50,12 @@
 - [x] `scripts/build.mjs` و`start-buraq.bat` يستدعيان Node مباشرة، و«ok» تعني أن الصفحة كُتبت فعلاً
 - [ ] التجربة على جهاز Windows حقيقي (عند المالك)
 - [x] دخول المدير رُفض عند المالك: قبول ما يُكتب بأرقام عربية أو يُنسخ بعلامات مخفية، ورسائل أوضح، و`fix-login.bat`
+
+## المدير من اللابتوب فقط (2026-12-30)
+نقطة الرجوع قبلها: `https://github.com/altourkielham/My-projece/archive/f71703386d396b9b44828456621e5f3b603e4ea1.zip`
+- [x] `apps/server/src/desk.ts` (من أين تُفتح اللوحة، والتذكرة، وعناوين الشبكة) و`window.ts` (نافذة اللابتوب) و`BURAQ_ADMIN_FROM=here|computers`
+- [x] الأيقونة: `install-buraq.bat`، `start-buraq.bat`، `buraq.ico`
+- [x] `apps/admin/src/Desk.tsx`، `pages/Accounts.tsx` (إضافة حساب، تطبيقات الهاتف)
+- [x] إزالة تطبيق المدير من `android/` و`apk/`
+- [x] الاختبارات: `apps/server/test/desk.test.ts`، `e2e/desk.cjs`
+- [ ] تجربة على لابتوب Windows حقيقي وهاتف حقيقي

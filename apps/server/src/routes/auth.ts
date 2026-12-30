@@ -91,12 +91,14 @@ export function registerAuth(app: FastifyInstance) {
 
   // --- the desktop icon on the owner's computer ---
   const setups = new Map<string, number>(); const here = (req: FastifyRequest) => config.adminFrom === 'here' && local(req.raw); const owner = () => get<any>('SELECT * FROM users WHERE is_super = 1');
+  /** An assistant uses the same laptop: signing out and pressing the icon must not make them the owner. */
+  const shared = () => !!get("SELECT 1 FROM users WHERE role = 'admin' AND is_super = 0 AND status = 'active'");
   /** Signs the owner in without a password, unless they asked for one. With no owner yet it opens the form that creates the account. */
   app.post('/api/auth/desk', async (req) => {
     const b = z.object({ ticket: z.string().max(200) }).parse(req.body); if (!here(req)) throw notHere(); if (!takeTicket(b.ticket)) throw new HttpError(401, 'DESK_TICKET', 'افتح لوحة المدير من أيقونة سطح المكتب');
     if (!owner()) await ensureOwner().catch(() => { /* a file with a weak password: the form asks for a better one */ });
     const o = owner(); if (!o) { const setup = randomBytes(24).toString('base64url'); for (const [k, t] of setups) if (t < now()) setups.delete(k); setups.set(setup, now() + 60 * 60_000); return { ok: true, setup }; }
-    if (!o.desk_entry || o.totp_enabled) return { ok: true, ask: true };
+    if (!o.desk_entry || o.totp_enabled || shared()) return { ok: true, ask: true };
     return finishLogin(req, o, 'admin', undefined, {}, true);
   });
   app.post('/api/auth/desk/setup', async (req) => {
@@ -106,7 +108,7 @@ export function registerAuth(app: FastifyInstance) {
   });
   /** Just came in through the icon: may set a new password without the old one, as fix-login.bat allows at the same keyboard anyway. */
   const fresh = (req: FastifyRequest) => !!req.user?.isSuper && here(req) && !!get('SELECT 1 FROM sessions WHERE id = ? AND desk = 1 AND created_at > ?', req.user.sessionId, now() - 15 * 60_000);
-  app.get('/api/auth/desk', { preHandler: needAuth('admin') }, async (req) => ({ ok: true, here: here(req), on: req.user!.isSuper && !!owner()?.desk_entry, fresh: fresh(req) }));
+  app.get('/api/auth/desk', { preHandler: needAuth('admin') }, async (req) => ({ ok: true, here: here(req), on: req.user!.isSuper && !!owner()?.desk_entry, shared: shared(), fresh: fresh(req) }));
   app.put('/api/auth/desk', { preHandler: needAuth('admin') }, async (req) => {
     const b = z.object({ on: z.boolean(), password: z.string().optional() }).parse(req.body); if (!req.user!.isSuper) throw new HttpError(403, 'OWNER_ONLY', 'للمالك الرئيسي فقط'); if (b.on) await confirmIdentity(req.user!, b.password);
     run('UPDATE users SET desk_entry = ? WHERE id = ?', b.on ? 1 : 0, req.user!.id); audit(actorOf(req.user, req.ip), { action: 'auth.desk_entry', entity: 'user', entityId: req.user!.id, detail: b.on ? 'دخول مباشر من الأيقونة' : 'كلمة المرور مطلوبة عند فتح الأيقونة' }); return { ok: true, on: b.on };

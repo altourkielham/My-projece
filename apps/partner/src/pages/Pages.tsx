@@ -10,6 +10,7 @@ import { PushCard } from '@shared/push';
 import { QueryState, Stat, useAction, useMoney } from '@shared/components/ui';
 import { fmtDate } from '@shared/utils';
 import { useMe, useSave } from '../ctx';
+import { DriverCash } from './Orders';
 
 const H = ({ t }: { t: string }) => <h2 style={{ marginBottom: 12 }}>{t}</h2>;
 export function OwnerProducts() { const { me, q } = useMe(); return <ProductsManager partner={me.partner} menu={me} refresh={q.refetch} />; }
@@ -22,7 +23,7 @@ const PUSH = 'فعّلها ليصلك الطلب الجديد والتطبيق �
 export function OwnerSecurity() { const u = useUser(); return <div className="col" style={{ maxWidth: 560 }}><H t="الحساب والأجهزة" /><div className="card"><b>{u?.name}</b><div className="muted small" dir="ltr">{[u?.phone, u?.email].filter(Boolean).join(' • ')}</div></div><PushCard text={PUSH} /><PasswordCard /><SessionsCard /></div>; }
 export function OwnerFinance() {
   const q = useQuery<{ statement: StatementData; payouts: { id: string; amount: number; note: string; at: number }[] }>('/api/partner/statement', { on: ['order.'] }); const money = useMoney();
-  return <><H t="الأرباح والمستحقات" /><QueryState q={q} />{q.data && <><StatementView s={q.data.statement} />{q.data.payouts.length > 0 && <><div className="section-title"><h2>التسويات</h2></div><div className="tbl-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody>{q.data.payouts.map((p) => <tr key={p.id}><td>{fmtDate(p.at)}</td><td>{money(p.amount)}</td><td>{p.note}</td></tr>)}</tbody></table></div></>}</>}</>;
+  return <><H t="الأرباح والمستحقات" /><QueryState q={q} />{q.data && <><StatementView s={q.data.statement} /><DriverCash />{q.data.payouts.length > 0 && <><div className="section-title"><h2>التسويات</h2></div><div className="tbl-wrap"><table><thead><tr><th>التاريخ</th><th>المبلغ</th><th>ملاحظة</th></tr></thead><tbody>{q.data.payouts.map((p) => <tr key={p.id}><td>{fmtDate(p.at)}</td><td>{money(p.amount)}</td><td>{p.note}</td></tr>)}</tbody></table></div></>}</>}</>;
 }
 export function OwnerStats() {
   const { qs, bar } = useRange(); const [by, setBy] = useState<'day' | 'month'>('day'); const { run, busy } = useAction(); const q = useQuery<any>(`/api/partner/stats?${qs}`, { on: ['order.'] }); const rq = useQuery<any>(`/api/partner/report?${qs}&by=${by}`, { on: ['order.'] }); const money = useMoney(); const s = q.data?.stats;

@@ -29,11 +29,11 @@ export const holdsCash = (driverId: string) => !!get(`SELECT 1 ${OPEN} AND d.dri
 /** The money of these orders was received. Only orders still open on this driver count, so a second press or a delivery that came in meanwhile changes nothing. A store may confirm its own money only. */
 export function receiveCash(actor: Actor, driverId: string, orderIds: string[], partnerId?: string) {
   return tx(() => {
-    let amount = 0, count = 0;
-    for (const id of new Set(orderIds)) { const o = get<any>(`SELECT o.id, o.total ${OPEN} AND d.driver_id = ? AND o.id = ?${partnerId ? " AND o.partner_id = ? AND o.cash_to = ''" : ''}`, driverId, id, ...(partnerId ? [partnerId] : [])); if (o && changes(run('UPDATE orders SET cash_in_at = ? WHERE id = ? AND cash_in_at IS NULL', now(), id))) { amount += o.total; count++; } }
+    let amount = 0, count = 0; const stores = new Set<string>();
+    for (const id of new Set(orderIds)) { const o = get<any>(`SELECT o.id, o.total, o.partner_id ${OPEN} AND d.driver_id = ? AND o.id = ?${partnerId ? " AND o.partner_id = ? AND o.cash_to = ''" : ''}`, driverId, id, ...(partnerId ? [partnerId] : [])); if (o && changes(run('UPDATE orders SET cash_in_at = ? WHERE id = ? AND cash_in_at IS NULL', now(), id))) { amount += o.total; count++; stores.add(o.partner_id); } }
     if (!count) throw conflict('NOTHING_OPEN', 'سُجّل استلام هذا المبلغ من قبل');
     const by = partnerId ? get<any>('SELECT name FROM partners WHERE id = ?', partnerId)!.name : 'الإدارة'; const title = 'سُجّل تسليم النقود'; const body = `${by} استلم منك ${amount.toLocaleString('en-US')} ${getSettings().currencySymbol} عن ${count} ${count > 2 && count < 11 ? 'طلبات' : 'طلب'}`;
-    addNotice({ userId: driverId, title, body, url: '/' }); pushUser(driverId, { title, body, tag: 'cash', url: '/' }); audit(actor, { action: 'driver.cash_in', entity: 'driver', entityId: driverId, partnerId: partnerId ?? null, after: { amount, orders: count } }); emit({ type: 'driver.cash', driverId, partnerId: partnerId ?? null, actorId: actor.id, payload: { amount, orders: count } }); return { amount, orders: count };
+    addNotice({ userId: driverId, title, body, url: '/' }); pushUser(driverId, { title, body, tag: 'cash', url: '/' }); audit(actor, { action: 'driver.cash_in', entity: 'driver', entityId: driverId, partnerId: partnerId ?? null, after: { amount, orders: count } }); for (const s of stores) emit({ type: 'driver.cash', driverId, partnerId: s, actorId: actor.id, payload: { amount, orders: count } }); return { amount, orders: count };
   });
 }
 

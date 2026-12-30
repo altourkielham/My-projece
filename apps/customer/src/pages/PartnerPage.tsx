@@ -13,6 +13,7 @@ import { useFavorites } from '../data';
 import { OfferCard } from './Lists';
 
 interface Page { partner: Partner; categories: Category[]; products: Product[]; offers: Offer[]; reviews: { customerName: string; stars: number; text: string; at: number }[]; branches: { id: string; name: string; address: string }[] }
+const OTHER = '-';
 export default function PartnerPage() {
   const { id } = useParams(); const money = useMoney(); const nav = useNavigate(); const cart = useCart(); const { has, toggle } = useFavorites(); const text = useText();
   const [sp, setSp] = useSearchParams(); const [sel, setSel] = useState<Product | null>(null); const [cat, setCat] = useState('');
@@ -27,6 +28,8 @@ export default function PartnerPage() {
     }
     return true;
   };
+  // goods whose section was deleted still have a place; goods of a hidden section stay hidden with it
+  const shown = [...cats, { id: OTHER, name: cats.length ? 'أصناف أخرى' : 'المنتجات' }].filter((c) => products.some((p) => (p.categoryId ?? OTHER) === c.id));
   const goCat = (cid: string) => { setCat(cid); document.getElementById(`cat-${cid}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   return (
@@ -62,9 +65,9 @@ export default function PartnerPage() {
 
         {offers.length > 0 && <><div className="section-title"><h2>العروض الخاصة</h2></div><div className="chips" style={{ gap: 12 }}>{offers.map((o) => <div key={o.id} style={{ width: 260, flex: 'none' }}><OfferCard o={{ ...o, partnerId: null }} /></div>)}</div></>}
 
-        <div className="cat-nav"><div className="chips">{cats.filter((c) => products.some((p) => p.categoryId === c.id)).map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => goCat(c.id)}>{c.name}</button>)}</div></div>
-        {cats.filter((c) => products.some((p) => p.categoryId === c.id)).map((c) => {
-          const list = products.filter((p) => p.categoryId === c.id);
+        <div className="cat-nav"><div className="chips">{shown.map((c) => <button key={c.id} className={`chip ${cat === c.id ? 'on' : ''}`} onClick={() => goCat(c.id)}>{c.name}</button>)}</div></div>
+        {shown.map((c) => {
+          const list = products.filter((p) => (p.categoryId ?? OTHER) === c.id);
           return (
             <section key={c.id} id={`cat-${c.id}`} style={{ scrollMarginTop: 120 }}>
               <div className="section-title"><h2>{c.name}</h2></div>

@@ -9,6 +9,7 @@ import { basePrice } from '@shared/utils';
 import { AdCarousel } from '../components/AdCarousel';
 import { AdPopup } from '../components/AdPopup';
 import { RestCard } from '../components/RestCard';
+import { RewardStrip } from '../components/RewardStrip';
 import { listOf, Services } from '../components/Services';
 import { OfferCard } from './Lists';
 
@@ -23,6 +24,7 @@ export default function Home() {
       {settings.ordersPaused && <div className="card notice" role="status">⏸️ {settings.pauseMessage}</div>}
       <AdCarousel />
       {config.sections.length > 0 && <><div className="section-title"><h2>{text('customer.homeTitle', 'الأقسام')}</h2></div><Services /></>}
+      <RewardStrip />
       {!!fq.data?.partners.length && <><div className="section-title"><h2>{text('customer.featuredTitle', 'متاجر مميزة')}</h2></div><div className="grid list">{fq.data.partners.map((r) => <RestCard key={r.id} r={r} />)}</div></>}
       {!!fq.data?.products.length && <><div className="section-title"><h2>{text('customer.featuredProductsTitle', 'اخترنا لك')}</h2></div><div className="chips" style={{ gap: 12 }}>{fq.data.products.map((p) => <Link key={p.id} to={`/r/${p.partnerId}?p=${p.id}`} className="card flat pick"><ProductImage p={p} /><b className="ellipsis">{p.name}</b><span className="muted small ellipsis">{p.partnerName}</span><span className="price">{money(basePrice(p))}</span></Link>)}</div></>}
       {!!oq.data?.offers.length && <><div className="section-title"><h2>{text('customer.offersTitle', 'العروض والخصومات')}</h2>{more('/offers')}</div><div className="chips" style={{ gap: 12 }}>{oq.data.offers.slice(0, 6).map((o) => <div key={o.id} style={{ width: 280, flex: 'none' }}><OfferCard o={o} /></div>)}</div></>}

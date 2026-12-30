@@ -1,7 +1,7 @@
 import { all, changes, get, nextCounter, run, tx } from '../db.ts';
 import { audit, type Actor } from '../audit.ts';
 import { emit } from '../realtime.ts';
-import { HttpError, bad, conflict, forbidden, json, notFound, now, uid } from '../util.ts';
+import { HttpError, bad, conflict, forbidden, json, notFound, now, uid, points } from '../util.ts';
 import { type AuthUser } from '../auth.ts';
 import { openState } from './hours.ts';
 import { getSettings } from './settings.ts';
@@ -241,7 +241,7 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     const won = to === 'completed' ? rewardOrder(o) : 0;
     if (owed) alertAdmins('orders', { title: `أعد المبلغ إلى الزبون ${o.number}`, body: `${(o.paid_amount || o.total).toLocaleString('en-US')} ${getSettings().currencySymbol} — ${o.customer_name}${o.payment_status === 'review' ? ' — تحقق أولاً من وصوله' : ''}`, url: `/orders/${orderId}`, tag: `pay-${orderId}`, urgent: true, about: o.customer_id });
     touchPartner(o.partner_id);
-    const word = `${o.number}${opts.reason ? ' — ' + opts.reason : ''}${won ? ` — ربحت ${won} نقطة` : ''}`; if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], word, orderId);
+    const word = `${o.number}${opts.reason ? ' — ' + opts.reason : ''}${won ? ` — ربحت ${points(won)}` : ''}`; if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], word, orderId);
     if (TITLES[to] && actor.id !== o.customer_id) pushUser(o.customer_id, { title: TITLES[to], body: word, tag: `order-${orderId}`, url: `/orders/${orderId}` });
     if (to === 'new') { notify(null, o.partner_id, 'owner', `طلب جديد ${o.number}`, ''); pushNewOrder(orderId, o.number, o.partner_id); }
     if (to === 'cancelled' && o.status !== 'pending_admin' && actor.role !== 'owner') pushStore(o.partner_id, { title: `أُلغي الطلب ${o.number}`, body: 'لا تجهّزه', tag: `order-${orderId}`, url: '/orders', urgent: true }); // the store may be preparing it with the app closed

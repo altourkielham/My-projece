@@ -1,4 +1,4 @@
-import { Activity, Bell, Bike, Building2, FileClock, LayoutDashboard, LayoutTemplate, LogOut, Megaphone, Menu, MessageSquare, Moon, Package, Receipt, Settings, Shield, ShieldAlert, Sun, Tag, UserCog, Users, Wallet } from 'lucide-react';
+import { Activity, Bell, Bike, Building2, FileClock, Gift, LayoutDashboard, LayoutTemplate, LogOut, Megaphone, Menu, MessageSquare, Moon, Package, Receipt, Settings, Shield, ShieldAlert, Sun, Tag, UserCog, Users, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { logout, useConfig, useLive, useQuery, useText, useUser } from '@shared/client';
@@ -23,7 +23,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
         <div className="sec">الإدارة</div>
         {L('stores products', '/partners', <Building2 size={18} />, 'المتاجر')}{L('products', '/products', <Package size={18} />, 'كل المنتجات')}{L('drivers', '/drivers', <Bike size={18} />, 'السائقون', dq.data?.total)}{L('customers', '/customers', <Users size={18} />, 'الزبائن')}
         <div className="sec">المحتوى</div>
-        {L('layouts', '/layout', <LayoutTemplate size={18} />, 'واجهة التطبيقات')}{L('offers', '/offers', <Tag size={18} />, 'العروض والكوبونات')}{L('customers stores offers', '/notify', <Megaphone size={18} />, 'إرسال إشعار')}
+        {L('layouts', '/layout', <LayoutTemplate size={18} />, 'واجهة التطبيقات')}{L('offers', '/offers', <Tag size={18} />, 'العروض والكوبونات')}{L('offers', '/rewards', <Gift size={18} />, 'المكافآت والتحفيز')}{L('customers stores offers', '/notify', <Megaphone size={18} />, 'إرسال إشعار')}
         <div className="sec">المتابعة</div>
         {L('stats', '/finance', <Wallet size={18} />, 'المالية والتسويات')}{L('customers', '/complaints', <ShieldAlert size={18} />, 'الشكاوى', open2)}{L('customers stores', '/messages', <MessageSquare size={18} />, 'المحادثات', waiting)}
         <div className="sec">النظام</div>

@@ -131,7 +131,7 @@ export function useQuery<T = any>(path: string | null, o: { on?: string[]; poll?
 }
 
 // ---------- platform config ----------
-const FALLBACK: AppConfig = { settings: { platformName: 'براق', platformLogo: 'brand/logo.jpg', tagline: 'اطلب أي شيء… يصلك كالبرق', brandColor: '#F26A1B', currencyCode: 'SYP', currencySymbol: 'ل.س', supportPhone: '', supportEmail: '', ordersPaused: false, pauseMessage: '', cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, payMinutes: 30, returnHours: 24, auth: { sms: false, email: false, test: false, google: '' } }, config: { sections: [], banners: [], featuredPartnerIds: [], featuredProductIds: [], partnerOrder: {}, hiddenPartnerIds: [], texts: {} }, version: 0, preview: false, paymentMethods: [] };
+const FALLBACK: AppConfig = { settings: { platformName: 'براق', platformLogo: 'brand/logo.jpg', tagline: 'اطلب أي شيء… يصلك كالبرق', brandColor: '#F26A1B', currencyCode: 'SYP', currencySymbol: 'ل.س', supportPhone: '', supportEmail: '', ordersPaused: false, pauseMessage: '', cancelWindowMinutes: 3, editWindowMinutes: 3, cancelAfterAccept: false, payMinutes: 30, returnHours: 24, rewards: null, auth: { sms: false, email: false, test: false, google: '' } }, config: { sections: [], banners: [], featuredPartnerIds: [], featuredProductIds: [], partnerOrder: {}, hiddenPartnerIds: [], texts: {} }, version: 0, preview: false, paymentMethods: [] };
 const cfg = store<AppConfig>(FALLBACK);
 /** Added to layout-dependent requests, so a preview shows the draft everywhere. */
 export const withPreview = (path: string) => (PV ? `${path}${path.includes('?') ? '&' : '?'}preview=${encodeURIComponent(PV)}` : path);

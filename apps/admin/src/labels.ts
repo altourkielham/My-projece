@@ -2,6 +2,7 @@ import { STATUS_LABEL } from '@shared/utils';
 export const ROLE: Record<string, string> = { admin: 'مدير', 'admin:super': 'المالك الرئيسي', owner: 'متجر', driver: 'سائق', customer: 'زبون', system: 'النظام', none: '' };
 export const who = (n?: string) => (!n ? '—' : n === 'anonymous' ? 'شخص غير مسجّل' : n);
 export const ACTION: Record<string, string> = {
+  'rewards.update': 'تعديل المكافآت', 'rewards.gift': 'منح أو خصم نقاط', 'rewards.invited': 'استعمال رمز دعوة', 'driver.cash_in': 'استلام نقود من سائق', 'driver.cash': 'استلام نقود من سائق', 'driver.bonus_paid': 'دفع مكافأة سائق',
   'order.create': 'طلب جديد', 'order.created': 'طلب جديد', 'order.status': 'تغيير حالة طلب', 'order.updated': 'تعديل طلب', 'order.edit': 'تعديل طلب', 'order.append': 'إضافة أصناف لطلب', 'order.assign': 'إسناد سائق', 'order.force_status': 'تغيير حالة بالقوة',
   'delivery.offer': 'طلب جاهز بانتظار سائق', 'delivery.unassigned': 'طلب بلا سائق', 'delivery.assigned': 'أُسند لسائق', 'delivery.offer_taken': 'قبله سائق', 'delivery.cancelled': 'أُلغيت التوصيلة', 'delivery.accept': 'قبول توصيل', 'delivery.pickup': 'استلام من المتجر', 'delivery.deliver': 'تسليم للزبون',
   'public.catalog': 'تحديث منتجات أو متجر', 'public.config': 'تحديث الواجهة أو الإعدادات', 'public.notice': 'إشعار عام', 'driver.applied': 'طلب انضمام سائق', 'driver.apply': 'طلب انضمام سائق', 'driver.online': 'سائق بدأ الدوام', 'driver.offline': 'سائق أنهى الدوام', 'driver.create': 'إضافة سائق', 'driver.update': 'تعديل سائق', 'driver.approved': 'قبول سائق', 'driver.rejected': 'رفض سائق',

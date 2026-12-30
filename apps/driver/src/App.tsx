@@ -1,4 +1,4 @@
-import { Bell, Bike, Check, Clock, LogOut, MapPin, Moon, Navigation, PackageCheck, Phone, Sun, User as UserIcon } from 'lucide-react';
+import { Banknote, Bell, Bike, Check, Clock, LogOut, MapPin, Moon, Navigation, PackageCheck, Phone, Sun, Target, User as UserIcon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Navigate, NavLink, Outlet, Route, Routes, useNavigate } from 'react-router-dom';
 import { api, logout, useConfig, useQuery, useText, useUser } from '@shared/client';
@@ -9,10 +9,11 @@ import { DeleteAccountCard, PasswordCard, SessionsCard } from '@shared/component
 import Login from '@shared/Login';
 import { PushCard, pushOn, usePush } from '@shared/push';
 import { useAppBoot } from '@shared/theme';
-import type { Driver, Order } from '@shared/types';
-import { fmtDate, geo, mapsUrl, notify, playAlert, timeAgo, unlockAudio } from '@shared/utils';
+import type { CashGroup, Driver, Order } from '@shared/types';
+import { counted, fmtDate, geo, mapsUrl, notify, playAlert, timeAgo, unlockAudio } from '@shared/utils';
 
 interface OfferRow { id: string; number: string; partnerName: string; partnerAddress: string; address: string; zone: string; total: number; deliveryFee: number; items: number; readyAt: number }
+interface Day { done: number; goal: number; bonus: number; due: number }
 const ON = ['delivery.', 'order.', 'driver.']; const PUSH = 'فعّلها ليصلك الطلب الجاهز والتطبيق مغلق أو الشاشة مطفأة.';
 const Guard = () => (useUser()?.role === 'driver' ? <Outlet /> : <Navigate to="/login" replace />);
 
@@ -48,8 +49,19 @@ function Delivery({ o, refresh }: { o: Order; refresh: () => void }) {
     {picked ? <button className="btn ok block" style={{ marginTop: 12 }} disabled={busy} onClick={() => window.confirm(cash ? `هل سلّمت الطلب وحصّلت ${money(o.total)}؟` : 'هل سلّمت الطلب؟') && step('deliver', 'تم التسليم')}><Check size={18} />سلّمت الطلب</button> : <button className="btn block" style={{ marginTop: 12 }} disabled={busy} onClick={() => step('pickup', 'استلمت الطلب')}><PackageCheck size={18} />استلمت الطلب من المتجر</button>}</div>;
 }
 
+/** Today's goal and the bonus for reaching it. */
+function DayGoal({ day }: { day: Day }) {
+  const money = useMoney(); if (!day.goal) return day.due > 0 ? <div className="card flat row between" data-due={day.due}><span>مكافآت لك عند الإدارة</span><b className="price">{money(day.due)}</b></div> : null; const left = day.goal - day.done; const ok = left <= 0;
+  return <div className={`card free-bar ${ok ? 'done' : ''}`} data-goal={day.done}><div className="row between"><b className="row" style={{ gap: 8 }}><Target size={20} />هدف اليوم</b><b>{day.done} / {day.goal}</b></div><div className="free-line" style={{ marginTop: 10 }}><i style={{ width: `${Math.min(100, Math.max(4, day.done / day.goal * 100))}%` }} /></div><div className="small" style={{ marginTop: 8 }}>{ok ? <b>بلغت الهدف وربحت {money(day.bonus)}</b> : <>بقي {counted(left, 'توصيلة واحدة', 'توصيلتان', 'توصيلات', 'توصيلة')} لتربح <b>{money(day.bonus)}</b></>}</div>{day.due > 0 && <div className="hint">مكافآت لم تُدفع لك بعد: {money(day.due)}</div>}</div>;
+}
+/** Order cash still in the driver's pocket, and who it belongs to. */
+function MyCash({ cash }: { cash: CashGroup[] }) {
+  const money = useMoney(); const [open, setOpen] = useState(false); if (!cash.length) return null; const sum = cash.reduce((n, g) => n + g.amount, 0);
+  return <div className="card" data-cash={sum}><button className="row between plain" onClick={() => setOpen(!open)} aria-expanded={open}><span className="row"><span className="push-ic"><Banknote size={20} /></span><span><b>نقود معك</b><span className="hint" style={{ display: 'block' }}>{open ? 'تُحذف من هنا بعد أن يؤكد المستلم' : 'اضغط لترى لمن تسلّمها'}</span></span></span><b className="price" style={{ fontSize: '1.15rem' }}>{money(sum)}</b></button>
+    {open && cash.map((g) => <div key={g.to + g.partnerId} style={{ marginTop: 12 }}><div className="row between"><b>{g.to === 'platform' ? 'سلّمها للإدارة' : `سلّمها إلى ${g.name}`}</b><b>{money(g.amount)}</b></div>{g.orders.map((o) => <div key={o.id} className="row between small muted" style={{ padding: '3px 0' }}><span>{o.number} • {timeAgo(o.at)}</span><span>{money(o.total)}</span></div>)}</div>)}</div>;
+}
 function Work() {
-  const money = useMoney(); const { run, busy } = useAction(); const me = useQuery<{ driver: Driver; dispatchMode: string }>('/api/driver/me', { on: ON }); const d = me.data?.driver;
+  const money = useMoney(); const { run, busy } = useAction(); const me = useQuery<{ driver: Driver; dispatchMode: string; cash: CashGroup[]; day: Day }>('/api/driver/me', { on: ON }); const d = me.data?.driver;
   const off = useQuery<{ offers: OfferRow[] }>(d?.online ? '/api/driver/offers' : null, { on: ON, poll: 20_000 }); const act = useQuery<{ deliveries: Order[] }>('/api/driver/deliveries?active=1', { on: ON, poll: 30_000 }); const loc = useLocationSharing(!!d?.online);
   const offers = d?.online ? off.data?.offers ?? [] : []; const active = act.data?.deliveries ?? []; const seen = useRef(new Set<string>());
   useEffect(() => { const fresh = [...offers, ...active].filter((o) => !seen.current.has(o.id)); fresh.forEach((o) => seen.current.add(o.id)); if (!fresh.length) return; playAlert(3); if (!pushOn()) notify('طلب توصيل', fresh.length > 1 ? `${fresh.length} طلبات` : fresh[0].number); }, [offers, active]); // eslint-disable-line
@@ -59,6 +71,7 @@ function Work() {
     <div className={`card row between duty ${d.online ? 'on' : ''}`}><div><b style={{ fontSize: '1.1rem' }}>{d.online ? 'أنت متاح للتوصيل' : 'أنت خارج الدوام'}</b><div className="small muted">{!d.online ? 'لا يُسجَّل موقعك خارج الدوام' : loc === 'ok' ? 'يُشارك موقعك مع الإدارة أثناء الدوام' : loc === 'denied' ? (isSecureContext ? 'اسمح بالوصول إلى الموقع ليراك المدير' : 'لا يُرسَل موقعك في نسخة التجربة، ويعمل على الخادم الحقيقي') : 'ننتظر تحديد الموقع…'}</div></div><Toggle on={d.online} label="متاح" onChange={(v) => run(async () => { await api('POST', '/api/driver/online', { online: v }); all(); })} /></div>
     <PushCard prompt text={PUSH} />
     {active.map((o) => <Delivery key={o.id} o={o} refresh={all} />)}
+    <DayGoal day={me.data!.day} /><MyCash cash={me.data!.cash} />
     {d.online && !active.length && <><h3>طلبات جاهزة للتوصيل</h3>{offers.map((o) => <div key={o.id} className="card" data-offer={o.number}><div className="row between"><b>{o.number}</b><span className="muted small">{timeAgo(o.readyAt)}</span></div><div className="row" style={{ marginTop: 6 }}><MapPin size={16} color="var(--brand)" /><span>{o.partnerName}<span className="muted small"> {o.partnerAddress}</span></span></div><div className="row"><Navigation size={16} color="var(--ok)" /><span>{o.address}{o.zone && ` (${o.zone})`}</span></div><div className="row between" style={{ marginTop: 8 }}><span className="small">{o.items} صنف • أجرة التوصيل {money(o.deliveryFee)}</span><b className="price">{money(o.total)}</b></div><button className="btn ok block" style={{ marginTop: 10 }} disabled={busy} onClick={() => run(async () => { try { await api('POST', `/api/driver/offers/${o.id}/accept`); } finally { all(); } }, 'الطلب لك')}>قبول التوصيل</button></div>)}{off.data && !offers.length && <Empty icon={<Bike size={36} />} text={me.data?.dispatchMode === 'manual' ? 'بانتظار أن يسند إليك المدير طلباً' : 'لا توجد طلبات جاهزة الآن. سيصلك تنبيه.'} />}</>}
   </div>;
 }

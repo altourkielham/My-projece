@@ -46,3 +46,6 @@ export function localParts(ts: number, tz: string) {
   const r = { date: `${p.year}-${p.month}-${p.day}`, minutes: (Number(p.hour) % 24) * 60 + Number(p.minute), dow: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].indexOf(p.weekday) };
   if (partsMemo.size > 500) partsMemo.clear(); partsMemo.set(key, r); return r;
 }
+
+/** Arabic counting: 1 نقطة واحدة, 2 نقطتين, 3-10 نقاط, then نقطة again. */
+export const points = (n: number) => { const r = Math.abs(n) % 100; return n === 1 ? 'نقطة واحدة' : n === 2 ? 'نقطتين' : `${n.toLocaleString('en-US')} ${r >= 3 && r <= 10 ? 'نقاط' : 'نقطة'}`; };

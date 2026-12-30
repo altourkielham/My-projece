@@ -3,10 +3,11 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { img, useConfig, useQuery, useUser, withPreview } from '@shared/client';
 import { ProductImage } from '@shared/components/ProductModal';
-import { Empty, QueryState, Tabs, useMoney } from '@shared/components/ui';
+import { Empty, QueryState, Tabs, useMoney, useToast } from '@shared/components/ui';
 import type { Offer, Partner, Product, VendorKind } from '@shared/types';
-import { KINDS, basePrice, bestDeal } from '@shared/utils';
+import { KINDS, basePrice, bestDeal, copyText, couponText } from '@shared/utils';
 import { AdCarousel } from '../components/AdCarousel';
+import { useCoupons } from '../components/Coupons';
 import { RestCard } from '../components/RestCard';
 import { Services } from '../components/Services';
 
@@ -42,9 +43,14 @@ export function Favorites() {
   const u = useUser(); const q = useQuery<{ partners: Partner[] }>(u ? '/api/me/favorites' : null, { on: ['public.'] }); if (!u) return <Empty icon={<Heart size={36} />} text="سجّل الدخول لعرض مفضلتك"><Link className="btn" to="/login?next=/favorites">دخول</Link></Empty>;
   return <><h2 style={{ marginBottom: 12 }}>المفضلة</h2><QueryState q={q} />{q.data?.partners && (q.data.partners.length ? <Cards list={q.data.partners} /> : <Empty icon={<Heart size={36} />} text="لم تضف أي متجر للمفضلة بعد" />)}</>;
 }
+/** Coupons anybody may use, with the code ready to copy. */
+function CouponList() {
+  const money = useMoney(); const toast = useToast(); const list = useCoupons(); if (!list.length) return null;
+  return <><div className="section-title"><h2>كوبونات</h2></div><div className="grid g2">{list.map((c) => <div key={c.code} className="card flat coupon-card" data-open-coupon={c.code}><div className="grow"><b className="price">{couponText(c, money)}</b><div className="small">{c.partnerId ? <Link to={`/r/${c.partnerId}`} className="more">{c.partnerName}</Link> : 'لكل المتاجر'}{c.newOnly && ' • لأول طلب'}</div><div className="hint">{[c.minOrder ? `للطلبات من ${money(c.minOrder)}` : '', c.endsAt ? `حتى ${c.endsAt}` : ''].filter(Boolean).join(' • ')}</div></div><button type="button" className="cp-code" dir="ltr" onClick={async () => { await copyText(c.code); toast('نُسخ الكوبون. الصقه في السلة', 'ok'); }}>{c.code}</button></div>)}</div></>;
+}
 export function Offers() {
-  const money = useMoney(); const q = useQuery<{ offers: Offer[]; products?: Product[] }>('/api/offers', { on: ['public.catalog'] }); const off = q.data?.products ?? [];
-  return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2><AdCarousel place="lists" /><QueryState q={q} />{q.data && !q.data.offers.length && !off.length && <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />}{!!q.data?.offers.length && <div className="grid g2">{q.data.offers.map((o) => <OfferCard key={o.id} o={o} />)}</div>}
+  const money = useMoney(); const q = useQuery<{ offers: Offer[]; products?: Product[] }>('/api/offers', { on: ['public.catalog'] }); const off = q.data?.products ?? []; const has = useCoupons().length > 0;
+  return <><h2 style={{ marginBottom: 12 }}>العروض والخصومات</h2><AdCarousel place="lists" /><CouponList /><QueryState q={q} />{q.data && !q.data.offers.length && !off.length && !has && <Empty icon={<Tag size={36} />} text="لا توجد عروض حالياً" />}{!!q.data?.offers.length && <div className="grid g2">{q.data.offers.map((o) => <OfferCard key={o.id} o={o} />)}</div>}
     {!!off.length && <><div className="section-title"><h2>منتجات مخفّضة</h2></div><div className="grid g2">{off.map((p) => { const d = bestDeal(p); return <Link key={p.id} to={`/r/${p.partnerId}?p=${p.id}`} className="prod" data-deal={p.id}><ProductImage p={p} /><div className="grow"><div className="row between" style={{ gap: 6 }}><b>{p.name}</b>{d.percent > 0 && <span className="badge ok">خصم {d.percent}%</span>}</div><div className="muted small">{[p.partnerName, d.size].filter(Boolean).join(' • ')}</div><div><span className="price">{money(d.now)}</span> {d.percent > 0 && <s className="muted small nowrap">{money(d.was)}</s>}</div></div></Link>; })}</div></>}</>;
 }
 export function SearchPage() {

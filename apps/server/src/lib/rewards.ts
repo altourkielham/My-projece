@@ -6,7 +6,7 @@ import { audit, type Actor } from '../audit.ts';
 import { messenger, type AuthUser } from '../auth.ts';
 import { all, changes, get, run, tx } from '../db.ts';
 import { emit } from '../realtime.ts';
-import { bad, conflict, latinDigits, notFound, now } from '../util.ts';
+import { bad, conflict, latinDigits, notFound, now, points as pts } from '../util.ts';
 import { addNotice } from './notices.ts';
 import { pushUser } from './push.ts';
 import { getSettings, type Rewards } from './settings.ts';
@@ -82,14 +82,14 @@ export function firstOrderGift(userId: string): number {
     const host = u.invited_by ? get<any>("SELECT id FROM users WHERE id = ? AND role = 'customer' AND status = 'active' AND is_guest = 0 AND deleted_at IS NULL", u.invited_by) : null;
     if (host) {
       if (add(userId, r.inviteFriend, 'friend', `friend:${o.id}`, { orderId: o.id })) got += r.inviteFriend;
-      if (get<any>("SELECT COUNT(*) AS c FROM points WHERE user_id = ? AND kind = 'invite' AND undone = 0 AND at > ?", host.id, now() - 30 * DAY)!.c < r.inviteMax && add(host.id, r.invite, 'invite', `invite:${o.id}`, { orderId: o.id })) { tell(host.id, `ربحت ${r.invite} نقطة`, 'صديق دعوته استلم أول طلب له'); changed(host.id); }
+      if (get<any>("SELECT COUNT(*) AS c FROM points WHERE user_id = ? AND kind = 'invite' AND undone = 0 AND at > ?", host.id, now() - 30 * DAY)!.c < r.inviteMax && add(host.id, r.invite, 'invite', `invite:${o.id}`, { orderId: o.id })) { tell(host.id, `ربحت ${pts(r.invite)}`, 'صديق دعوته استلم أول طلب له'); changed(host.id); }
     }
     return got;
   });
 }
 const tell = (userId: string, title: string, body: string) => { addNotice({ userId, title, body, url: '/rewards' }); pushUser(userId, { title, body, tag: 'rewards', url: '/rewards' }); };
 /** After a sign-in, a registration or a confirmed number: hand over whatever was waiting for it. */
-export function settleGifts(userId: string) { const n = firstOrderGift(userId); if (n) { tell(userId, `ربحت ${n} نقطة`, 'هدية أول طلب لك'); changed(userId); } }
+export function settleGifts(userId: string) { const n = firstOrderGift(userId); if (n) { tell(userId, `ربحت ${pts(n)}`, 'هدية أول طلب لك'); changed(userId); } }
 
 /** The order is no longer completed: everything it gave, to anybody, is taken back and can be earned again. */
 export function undoRewards(o: any) {
@@ -133,8 +133,8 @@ export const publicRewards = () => { const { on, driverGoal, driverBonus, invite
 // ======================= the manager =======================
 export function giftPoints(actor: Actor, userId: string, amount: number, reason: string) {
   return tx(() => {
-    const u = get<any>("SELECT id, name, is_guest FROM users WHERE id = ? AND role = 'customer' AND deleted_at IS NULL", userId); if (!u) throw notFound('CUSTOMER_NOT_FOUND'); const have = balanceOf(userId); if (amount < 0 && have + amount < 0) throw bad('NOT_ENOUGH', `رصيد الزبون ${Math.max(0, have)} نقطة فقط`);
-    add(userId, amount, 'gift', `gift:${once()}`, { note: reason, by: actor.id }); changed(userId); if (amount > 0) tell(userId, `ربحت ${amount} نقطة`, reason); audit(actor, { action: 'rewards.gift', entity: 'user', entityId: userId, before: { points: have }, after: { points: have + amount, reason } }); return balanceOf(userId);
+    const u = get<any>("SELECT id, name, is_guest FROM users WHERE id = ? AND role = 'customer' AND deleted_at IS NULL", userId); if (!u) throw notFound('CUSTOMER_NOT_FOUND'); const have = balanceOf(userId); if (amount < 0 && have + amount < 0) throw bad('NOT_ENOUGH', `رصيد الزبون ${pts(Math.max(0, have))} فقط`);
+    add(userId, amount, 'gift', `gift:${once()}`, { note: reason, by: actor.id }); changed(userId); if (amount > 0) tell(userId, `ربحت ${pts(amount)}`, reason); audit(actor, { action: 'rewards.gift', entity: 'user', entityId: userId, before: { points: have }, after: { points: have + amount, reason } }); return balanceOf(userId);
   });
 }
 export const customerPoints = (userId: string) => ({ balance: balanceOf(userId), history: lines(userId, 30) });
@@ -154,7 +154,7 @@ export function expirePoints() {
   const r = rewards(); if (!r.on || !r.expireDays) return; const t = now(); const warnAt = Math.max(r.expireDays - 14, Math.floor(r.expireDays / 2)) * DAY;
   for (const p of all<any>("SELECT user_id AS id, SUM(amount) AS b, MAX(CASE WHEN kind != 'warn' THEN at END) AS last FROM points GROUP BY user_id HAVING b > 0 AND last < ?", t - warnAt)) tx(() => {
     if (p.last < t - r.expireDays * DAY) { add(p.id, -p.b, 'expire', `expire:${p.id}:${p.last}`); changed(p.id); }
-    else if (add(p.id, 0, 'warn', `warn:${p.id}:${p.last}`)) tell(p.id, `لديك ${p.b} نقطة تنتهي قريباً`, `قيمتها ${(p.b * r.pointValue).toLocaleString('en-US')} ${getSettings().currencySymbol}. اطلب لتستعملها`);
+    else if (add(p.id, 0, 'warn', `warn:${p.id}:${p.last}`)) tell(p.id, `لديك ${pts(p.b)} تنتهي قريباً`, `قيمتها ${(p.b * r.pointValue).toLocaleString('en-US')} ${getSettings().currencySymbol}. اطلب لتستعملها`);
   });
 }
 /** A guest's points and stamps follow them into their account. */

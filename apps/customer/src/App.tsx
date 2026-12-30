@@ -13,17 +13,19 @@ import CartPage from './pages/CartPage';
 import { OrderDetail, OrdersPage } from './pages/Orders';
 import { NotificationsPage, ProfilePage, SupportPage } from './pages/Account';
 import { OutboxRunner } from './components/Outbox';
+import RewardsPage from './pages/Rewards';
+import { InviteRunner } from './invite';
 
 /** Customer app: browse, order and track. */
 export default function App() {
   const t = useAppBoot(); usePush();
   return (
     <ErrorBoundary><ToastProvider>
-      <ConnectionBar /><Splash tagline="اطلب أي شيء" /><OutboxRunner />
+      <ConnectionBar /><Splash tagline="اطلب أي شيء" /><OutboxRunner /><InviteRunner />
       <Routes>
         <Route path="login" element={<Login app="customer" subtitle="سجّل دخولك لإتمام الطلبات ومتابعتها" />} />
         <Route element={<CustomerLayout theme={t} />}>
-          <Route index element={<Home />} /><Route path="restaurants" element={<PartnersPage />} /><Route path="section/:id" element={<SectionPage />} /><Route path="search" element={<SearchPage />} /><Route path="favorites" element={<Favorites />} /><Route path="offers" element={<Offers />} />
+          <Route index element={<Home />} /><Route path="restaurants" element={<PartnersPage />} /><Route path="section/:id" element={<SectionPage />} /><Route path="search" element={<SearchPage />} /><Route path="favorites" element={<Favorites />} /><Route path="offers" element={<Offers />} /><Route path="rewards" element={<RewardsPage />} />
           <Route path="r/:id" element={<PartnerPage />} /><Route path="cart" element={<CartPage />} /><Route path="orders" element={<OrdersPage />} /><Route path="orders/:id" element={<OrderDetail />} />
           <Route path="notifications" element={<NotificationsPage />} /><Route path="profile" element={<ProfilePage theme={t} />} /><Route path="support" element={<SupportPage />} /><Route path="privacy" element={<PrivacyPage />} />
         </Route>

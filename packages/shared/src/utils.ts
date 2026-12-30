@@ -180,3 +180,9 @@ export async function notify(title: string, body: string) {
     new Notification(title, { body, dir: 'rtl', lang: 'ar' });
   } catch { /* the sound and the on-screen banner still work */ }
 }
+
+/** Arabic counting: 1, 2, 3-10, and everything else. */
+export const counted = (n: number, one: string, two: string, few: string, many: string) => { const r = Math.abs(n) % 100; return n === 1 ? one : n === 2 ? two : `${n.toLocaleString('en-US')} ${r >= 3 && r <= 10 ? few : many}`; };
+export const pts = (n: number) => counted(n, 'نقطة واحدة', 'نقطتان', 'نقاط', 'نقطة');
+export const ordersN = (n: number) => counted(n, 'طلب واحد', 'طلبان', 'طلبات', 'طلباً');
+export const couponText = (c: { type: 'percent' | 'fixed'; value: number }, money: (n: number) => string) => (c.type === 'percent' ? `خصم ${c.value}%` : `خصم ${money(c.value)}`);

@@ -4,7 +4,7 @@ import type { CartLine, Order } from '@shared/types';
 
 /** The cart lives on the device, so it survives losing the connection, closing the app and signing in.
  *  `appendTo`: adding goods to an order that was already sent; `parked` is the normal cart, put back when that ends. */
-export interface Cart { partnerId: string | null; lines: CartLine[]; coupon: string; appendTo?: string; parked?: Cart }
+export interface Cart { partnerId: string | null; lines: CartLine[]; coupon: string; /** Pay part of it with points. */ points?: boolean; appendTo?: string; parked?: Cart }
 const EMPTY: Cart = { partnerId: null, lines: [], coupon: '' };
 let cart: Cart | null = null; const subs = new Set<() => void>(); const get = () => (cart ??= storage.get<Cart>('cart', EMPTY));
 const set = (c: Cart) => { cart = c; storage.set('cart', c); subs.forEach((s) => s()); };
@@ -21,6 +21,10 @@ export const C = {
     set({ ...c, partnerId, lines: ex ? lines.map((x) => (x.key === key ? { ...l, key, qty: Math.min(cap, x.qty + l.qty) } : x)) : [...lines, { ...l, key }] }); return 'ok';
   },
   qty(key: string, q: number) { const c = get(); const lines = q <= 0 ? c.lines.filter((l) => l.key !== key) : c.lines.map((l) => (l.key === key ? { ...l, qty: Math.min(99, q) } : l)); set({ ...c, lines, partnerId: lines.length || c.appendTo ? c.partnerId : null }); },
+  points(on: boolean) { set({ ...get(), points: on }); },
+  /** The normal cart that a repeated order would replace. */
+  busy: () => normal(get()).lines.length > 0 || get().lines.length > 0,
+  replace(partnerId: string, lines: Omit<CartLine, 'key'>[]) { set(EMPTY); lines.forEach((l) => C.add(partnerId, l)); },
   coupon(code: string) { set({ ...get(), coupon: code }); },
   /** Empties the cart; while adding to an order it only ends that and brings the normal cart back. */
   clear() { const c = get(); set(c.appendTo ? normal(c) : EMPTY); },
@@ -32,7 +36,7 @@ export const C = {
   settle(sent: Sent[] | undefined, appended: boolean) {
     const c = get(); if (!sent) return C.clear(); if (!!c.appendTo !== appended) return; const n = new Map(sent.map((x) => [x.key, x.qty]));
     const lines = c.lines.map((l) => ({ ...l, qty: l.qty - (n.get(l.key) ?? 0) })).filter((l) => l.qty > 0);
-    if (appended) return set(lines.length ? { ...c, lines } : normal(c)); set(lines.length ? { ...c, lines, coupon: '' } : EMPTY);
+    if (appended) return set(lines.length ? { ...c, lines } : normal(c)); set(lines.length ? { ...c, lines, coupon: '', points: false } : EMPTY);
   },
 };
 export const toLines = (c: Cart) => c.lines.map((l) => ({ productId: l.productId, sizeId: l.sizeId, optionIds: l.optionIds, qty: l.qty, note: l.note || undefined }));

@@ -19,6 +19,7 @@ kick.user = (id) => { for (const c of clients) if (c.user.id === id) { try { c.w
 /** Who may see an event: admins (with a relevant permission), the owning partner, the customer, the driver. */
 export function canSee(u: AuthUser, e: { type: string; partnerId: string | null; userId: string | null; driverId: string | null; payload?: any }): boolean {
   if (e.type === 'public.notice') { const { to, partnerId } = e.payload ?? {}; return u.role === 'admin' ? u.isSuper || u.permissions.audit || u.permissions.offers : to === 'all' || (to === u.role && (!partnerId || partnerId === u.partnerId)); }
+  if (e.type === 'rewards.points') return u.role === 'customer' && e.userId === u.id; // the managers read the points themselves
   if (e.type.startsWith('public.')) return true; // catalogue / layout changes: everybody refreshes
   switch (u.role) {
     case 'admin': return u.isSuper || u.permissions.audit || neededPerms(e.type, e.partnerId).some((k) => u.permissions[k]);

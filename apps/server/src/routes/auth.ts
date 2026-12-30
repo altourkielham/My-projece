@@ -10,6 +10,8 @@ import { bad, conflict, HttpError, isEmail, normalizePhone, now, sha256, uid } f
 import { randomBytes } from 'node:crypto';
 import { emit } from '../realtime.ts';
 import { addNotice } from '../lib/notices.ts';
+import { holdsCash } from '../lib/cash.ts';
+import { forgetRewards, mergeRewards, settleGifts } from '../lib/rewards.ts';
 import { pushUser } from '../lib/push.ts';
 
 const APP_NAME: Record<string, string> = { customer: 'الزبون', partner: 'المتجر', driver: 'السائق', admin: 'المدير' };
@@ -33,7 +35,7 @@ function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: st
   const u = toAuthUser(row);
   if (u.status !== 'active') throw new HttpError(403, u.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', u.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
   if (APP_ROLE[app] && APP_ROLE[app] !== u.role) throw new HttpError(403, 'WRONG_APP', 'هذا الحساب غير مخصص لهذا التطبيق');
-  if (guestToken && u.role === 'customer') { const g = authenticateToken(guestToken); if (g?.isGuest) mergeGuest(g.id, u.id); }
+  if (guestToken && u.role === 'customer') { const g = authenticateToken(guestToken); if (g?.isGuest) tx(() => { mergeGuest(g.id, u.id); mergeRewards(g.id, u.id); }); } if (u.role === 'customer') settleGifts(u.id);
   if ((u.role === 'admin' || u.role === 'owner') && get('SELECT 1 FROM sessions WHERE user_id = ?', u.id) && !get('SELECT 1 FROM sessions WHERE user_id = ? AND device = ?', u.id, device(req))) warnStaff(u.id, 'دخول إلى حسابك من جهاز جديد', `${phoneName(device(req))}، العنوان ${req.ip}. إن لم تكن أنت فغيّر كلمة المرور فوراً من «حسابي».`);
   const s = createSession(u.id, app, device(req), req.ip);
   run('UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?', now(), now(), u.id);
@@ -98,7 +100,7 @@ export function registerAuth(app: FastifyInstance) {
     const u = req.user!; const b = z.object({ phone: z.string(), code: z.string(), password: z.string().optional() }).parse(req.body); const want = normalizePhone(b.phone);
     if (u.phone && u.phone !== want) throw bad('SAVE_PHONE_FIRST', 'احفظ الرقم الجديد أولاً ثم أكّده');
     await confirmIdentity(u, b.password); const phone = verifyOtp(b.phone, b.code, req.ip);
-    tx(() => { const h = phoneHolder(phone); if (h && h.id !== u.id) { if (h.phone_verified) throw conflict('PHONE_EXISTS', 'الرقم مؤكد في حساب آخر، ادخل إليه برمز الهاتف'); run('UPDATE users SET phone = NULL WHERE id = ?', h.id); } run('UPDATE users SET phone = ?, phone_verified = 1 WHERE id = ?', phone, u.id); audit(actorOf(u, req.ip), { action: 'auth.phone_verified', entity: 'user', entityId: u.id }); });
+    tx(() => { const h = phoneHolder(phone); if (h && h.id !== u.id) { if (h.phone_verified) throw conflict('PHONE_EXISTS', 'الرقم مؤكد في حساب آخر، ادخل إليه برمز الهاتف'); run('UPDATE users SET phone = NULL WHERE id = ?', h.id); } run('UPDATE users SET phone = ?, phone_verified = 1 WHERE id = ?', phone, u.id); audit(actorOf(u, req.ip), { action: 'auth.phone_verified', entity: 'user', entityId: u.id }); settleGifts(u.id); });
     dropSessionCache(); return { ok: true, user: publicUser(toAuthUser(get('SELECT * FROM users WHERE id = ?', u.id))) };
   });
 
@@ -137,7 +139,7 @@ export function registerAuth(app: FastifyInstance) {
       if (emailHolder(email)) throw conflict('EMAIL_EXISTS', 'البريد مسجل مسبقاً');
       if (phone && (phoneHolder(phone)?.id ?? u.id) !== u.id) throw conflict('PHONE_EXISTS', 'الرقم مسجل مسبقاً');
       run('UPDATE users SET email = ?, phone = COALESCE(?, phone), name = ?, password_hash = ?, is_guest = 0 WHERE id = ?', email, phone, b.name.trim(), hash, u.id);
-      audit(actorOf(u, req.ip), { action: 'auth.guest_upgraded', entity: 'user', entityId: u.id });
+      audit(actorOf(u, req.ip), { action: 'auth.guest_upgraded', entity: 'user', entityId: u.id }); settleGifts(u.id);
     });
     dropSessionCache();
     return { ok: true, user: publicUser(toAuthUser(get('SELECT * FROM users WHERE id = ?', u.id))) };
@@ -186,7 +188,7 @@ export function registerAuth(app: FastifyInstance) {
     if (newEmail || (newPhone && (cur.phone_verified || staff))) await confirmIdentity(u, b.password); // these are ways into the account; an unproved contact number is not
     tx(() => {
       run('UPDATE users SET name = COALESCE(?, name), phone = ?, phone_verified = ?, email = ?, email_verified = ? WHERE id = ?', b.name?.trim() ?? null, newPhone ? phone : cur.phone, newPhone ? (staff && phone ? 1 : 0) : cur.phone_verified, newEmail ? email : cur.email, newEmail ? 0 : cur.email_verified, u.id);
-      if (newEmail) voidResets(u.id);
+      if (newEmail) voidResets(u.id); if (newPhone && phone) settleGifts(u.id);
       if (newEmail || newPhone || (b.name && b.name.trim() !== cur.name)) audit(actorOf(u, req.ip), { action: 'auth.profile_changed', entity: 'user', entityId: u.id, before: { name: cur.name, phone: cur.phone, email: cur.email }, after: { name: b.name?.trim() ?? cur.name, phone: newPhone ? phone : cur.phone, email: newEmail ? email : cur.email } });
     });
     dropSessionCache();
@@ -207,8 +209,9 @@ export function registerAuth(app: FastifyInstance) {
     const u = req.user!; const b = z.object({ password: z.string().optional() }).parse(req.body ?? {}); await confirmIdentity(u, b.password);
     tx(() => {
       if (get("SELECT 1 FROM orders WHERE customer_id = ? AND status NOT IN ('completed','rejected','cancelled')", u.id) || get("SELECT 1 FROM deliveries WHERE driver_id = ? AND status IN ('assigned','picked_up')", u.id)) throw conflict('HAS_ACTIVE', 'لديك طلب لم ينتهِ بعد. احذف الحساب بعد اكتماله أو إلغائه');
+      if (holdsCash(u.id)) throw conflict('CASH_OPEN', 'معك نقود طلبات لم يُسجَّل تسليمها بعد. سلّمها أولاً');
       if (get("SELECT 1 FROM orders WHERE customer_id = ? AND payment_status = 'refund'", u.id)) throw conflict('REFUND_DUE', 'لك مبلغ بانتظار الإعادة. احذف الحساب بعد أن تستلمه');
-      const gone = 'حساب محذوف'; revokeAllSessions(u.id); purge(u.id); forgetReceipts(u.id);
+      const gone = 'حساب محذوف'; revokeAllSessions(u.id); purge(u.id); forgetReceipts(u.id); forgetRewards(u.id);
       run("UPDATE orders SET customer_name = ?, customer_phone = '', address = '—', address_lat = NULL, address_lng = NULL, note = '' WHERE customer_id = ?", gone, u.id); run('UPDATE order_events SET by_name = ? WHERE by_id = ?', gone, u.id); run('UPDATE reviews SET customer_name = ? WHERE order_id IN (SELECT id FROM orders WHERE customer_id = ?)', gone, u.id);
       run("UPDATE complaints SET subject = 'شكوى من حساب محذوف', body = '', reply = '' WHERE customer_id = ?", u.id); run("UPDATE drivers SET online = 0, busy = 0, lat = NULL, lng = NULL, last_location_at = NULL, vehicle = '', approval = 'rejected' WHERE user_id = ?", u.id);
       run("UPDATE users SET name = ?, phone = NULL, email = NULL, phone_verified = 0, email_verified = 0, google_sub = NULL, password_hash = NULL, status = 'suspended', deleted_at = ? WHERE id = ?", gone, now(), u.id);

@@ -11,6 +11,7 @@ import { backupIfDue } from './lib/backup.ts';
 import { closePush, openPush, purgePush, remindWaiting } from './lib/push.ts';
 import { dropUnpaid, purgeReceipts } from './lib/payments.ts';
 import { endForgottenShifts, watchOrders } from './lib/watch.ts';
+import { expirePoints } from './lib/rewards.ts';
 import { seedInitial } from './seed.ts';
 import { ensureOwner } from './owner.ts';
 import { now } from './util.ts';
@@ -26,7 +27,7 @@ export async function start(port = config.port) {
     onDisconnect: (u) => { if ((u.role !== 'owner' && u.role !== 'driver') || isConnected(u.id)) return; const t = setTimeout(() => { away.delete(u.id); if (!isConnected(u.id)) emit({ type: 'presence.offline', partnerId: u.partnerId, actorId: u.id, payload: { role: u.role, name: u.name } }); }, 10_000); t.unref(); away.set(u.id, t); },
   });
   const copy = () => { try { backupIfDue(); } catch (e) { console.error('backup failed', e); } }; const firstCopy = setTimeout(copy, 60_000); firstCopy.unref(); const daily = setInterval(copy, 3_600_000); daily.unref();
-  const purge = setInterval(() => { const old = now() - 30 * 86_400_000; run('DELETE FROM events WHERE at < ?', old); run('DELETE FROM request_keys WHERE at < ?', old); run('DELETE FROM otp_codes WHERE created_at < ?', old); run('DELETE FROM sessions WHERE expires_at < ?', old); run('DELETE FROM notifications WHERE at < ?', now() - 90 * 86_400_000); purgePush(); purgeReceipts(); }, 6 * 3_600_000); purge.unref();
+  const purge = setInterval(() => { const old = now() - 30 * 86_400_000; run('DELETE FROM events WHERE at < ?', old); run('DELETE FROM request_keys WHERE at < ?', old); run('DELETE FROM otp_codes WHERE created_at < ?', old); run('DELETE FROM sessions WHERE expires_at < ?', old); run('DELETE FROM notifications WHERE at < ?', now() - 90 * 86_400_000); purgePush(); purgeReceipts(); expirePoints(); }, 6 * 3_600_000); purge.unref();
   const mark = setInterval(() => anchorAudit(), 5 * 60_000); mark.unref();
   const remind = setInterval(() => { for (const job of [remindWaiting, watchOrders, endForgottenShifts, dropUnpaid]) try { job(); } catch (e) { console.error(job.name, e); } }, 60_000); remind.unref();
   const stop = async () => { clearInterval(remind); clearTimeout(firstCopy); closePush(); clearInterval(daily); clearInterval(purge); clearInterval(mark); closeRealtime(); await app.close(); anchorAudit(); closeDb(); };

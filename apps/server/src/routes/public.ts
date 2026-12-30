@@ -4,13 +4,14 @@ import { all, get } from '../db.ts';
 import { messenger } from '../auth.ts';
 import { openState } from '../lib/hours.ts';
 import { getSettings, PRIVACY } from '../lib/settings.ts';
+import { publicRewards } from '../lib/rewards.ts';
 import { discounted, homeGroups, listPartners, sectionFilter } from '../lib/listing.ts';
 import { draftConfig, previewTokenValid, publishedConfig, publishedMeta } from '../lib/homeConfig.ts';
 import { partnerMenu, serializePartner, serializeProduct, basePrice, KINDS } from '../lib/catalog.ts';
 import { json, notFound, now } from '../util.ts';
 import { onlineCounts } from '../realtime.ts';
 
-export const publicSettings = () => { const s = getSettings(); return { platformName: s.platformName, platformLogo: s.platformLogo, tagline: s.tagline, brandColor: s.brandColor, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, supportPhone: s.supportPhone, supportEmail: s.supportEmail, ordersPaused: s.ordersPaused, pauseMessage: s.pauseMessage, cancelWindowMinutes: s.cancelWindowMinutes, editWindowMinutes: s.editWindowMinutes, cancelAfterAccept: s.cancelAfterAccept, payMinutes: s.payMinutes, returnHours: s.returnHours, auth: messenger.available() }; };
+export const publicSettings = () => { const s = getSettings(); return { platformName: s.platformName, platformLogo: s.platformLogo, tagline: s.tagline, brandColor: s.brandColor, currencyCode: s.currencyCode, currencySymbol: s.currencySymbol, supportPhone: s.supportPhone, supportEmail: s.supportEmail, ordersPaused: s.ordersPaused, pauseMessage: s.pauseMessage, cancelWindowMinutes: s.cancelWindowMinutes, editWindowMinutes: s.editWindowMinutes, cancelAfterAccept: s.cancelAfterAccept, payMinutes: s.payMinutes, returnHours: s.returnHours, rewards: publicRewards(), auth: messenger.available() }; };
 
 export function registerPublic(app: FastifyInstance) {
   app.get('/api/health', async () => ({ ok: true, time: now() }));

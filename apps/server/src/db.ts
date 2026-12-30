@@ -33,13 +33,18 @@ function migrate() {
   add('users', 'totp_step', 'INTEGER NOT NULL DEFAULT 0');
   for (const c of ['account', 'holder', 'qr']) add('payment_methods', c, "TEXT NOT NULL DEFAULT ''"); add('partners', 'free_from', 'INTEGER NOT NULL DEFAULT 0');
   add('orders', 'payment_ref', 'TEXT'); add('orders', 'payment_proof', "TEXT NOT NULL DEFAULT ''"); add('orders', 'payment_note', "TEXT NOT NULL DEFAULT ''"); add('orders', 'payment_at', 'INTEGER'); add('orders', 'paid_amount', 'INTEGER NOT NULL DEFAULT 0');
-  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_payref ON orders(payment_ref) WHERE payment_ref IS NOT NULL; CREATE INDEX IF NOT EXISTS idx_orders_pay ON orders(payment_status, status)');
+  add('users', 'invite_code', 'TEXT'); add('users', 'invited_by', 'TEXT');
+  add('orders', 'discount_platform', 'INTEGER NOT NULL DEFAULT 0'); add('orders', 'points_used', 'INTEGER NOT NULL DEFAULT 0'); add('orders', 'points_value', 'INTEGER NOT NULL DEFAULT 0'); add('orders', 'cash_to', "TEXT NOT NULL DEFAULT ''");
+  add('orders', 'cash_in_at', 'INTEGER', "UPDATE orders SET cash_in_at = COALESCE(delivered_at, updated_at) WHERE status = 'completed'"); // money of the past was settled by hand: no driver starts with a debt
+  for (const c of ['max_uses', 'per_user', 'new_only', 'shown']) add('coupons', c, 'INTEGER NOT NULL DEFAULT 0'); add('coupons', 'ends_at', "TEXT NOT NULL DEFAULT ''");
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_payref ON orders(payment_ref) WHERE payment_ref IS NOT NULL; CREATE INDEX IF NOT EXISTS idx_orders_pay ON orders(payment_status, status); CREATE INDEX IF NOT EXISTS idx_orders_coupon ON orders(coupon_code, customer_id) WHERE coupon_code != \'\'; CREATE INDEX IF NOT EXISTS idx_orders_cash ON orders(status, payment_method_id) WHERE cash_in_at IS NULL');
   if (oldUnique) { // SQLite cannot drop a UNIQUE from a column, so the table is rebuilt (the documented procedure), all rows kept
     const cols = (db.prepare('PRAGMA table_info(users)').all() as any[]).map((c) => c.name).join(', ');
     db.exec('PRAGMA foreign_keys = OFF; BEGIN IMMEDIATE');
     try { db.exec(`${/CREATE TABLE IF NOT EXISTS users \([\s\S]*?\n\);/.exec(SCHEMA)![0].replace('IF NOT EXISTS users', 'users_new')} INSERT INTO users_new (${cols}) SELECT ${cols} FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users;`); if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('foreign keys'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } finally { db.exec('PRAGMA foreign_keys = ON'); }
     db.exec(SCHEMA);
   }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_invite ON users(invite_code) WHERE invite_code IS NOT NULL');
 }
 export function closeDb() { try { db?.close(); } catch { /* */ } }
 

@@ -9,6 +9,9 @@ import { unitPrice, type Size } from './catalog.ts';
 import { addNotice, alertAdmins } from './notices.ts';
 import { pushAdmins, pushFreeDrivers, pushStore, pushUser } from './push.ts';
 import { CASH } from './report.ts';
+import { applyCoupon } from './coupons.ts';
+import { syncGoal } from './cash.ts';
+import { fitPoints, giveBackPoints, rewardOrder, spend, takePointsAgain, undoRewards, usable } from './rewards.ts';
 
 export type OrderStatus = 'pending_admin' | 'new' | 'accepted' | 'preparing' | 'ready' | 'out_for_delivery' | 'completed' | 'rejected' | 'cancelled';
 export const ACTIVE: OrderStatus[] = ['pending_admin', 'new', 'accepted', 'preparing', 'ready', 'out_for_delivery'];
@@ -29,14 +32,14 @@ export interface CartLineIn { productId: string; sizeId?: string | null; optionI
 export function serializeOrder(r: any, opts: { timeline?: boolean; finance?: boolean; pay?: boolean } = {}) {
   const o: any = {
     id: r.id, number: r.number, customerId: r.customer_id, customerName: r.customer_name, customerPhone: r.customer_phone, partnerId: r.partner_id, status: r.status, items: json(r.items, []),
-    subtotal: r.subtotal, discount: r.discount, couponCode: r.coupon_code, deliveryFee: r.delivery_fee, total: r.total,
+    subtotal: r.subtotal, discount: r.discount, couponCode: r.coupon_code, pointsUsed: r.points_used, pointsValue: r.points_value, deliveryFee: r.delivery_fee, total: r.total,
     paymentMethodId: r.payment_method_id, paymentStatus: r.payment_status, address: r.address, addressLat: r.address_lat, addressLng: r.address_lng, zone: r.zone, note: r.note, prepMinutes: r.prep_minutes,
     rejectReason: r.reject_reason, cancelReason: r.cancel_reason, rated: !!r.rated, createdAt: r.created_at, updatedAt: r.updated_at, acceptedAt: r.accepted_at, readyAt: r.ready_at, pickedAt: r.picked_at, deliveredAt: r.delivered_at,
   };
   if (r.pm_kind !== undefined) { o.paymentKind = r.pm_kind ?? 'cash'; o.paymentName = r.pm_name ?? ''; }
   // transfer details: for the paying customer and the managers only
   if (opts.pay && r.pm_kind && r.pm_kind !== 'cash') Object.assign(o, { payTo: { account: r.pm_account, holder: r.pm_holder, qr: r.pm_qr, details: r.pm_details }, paymentRef: r.payment_ref ?? '', paymentNote: r.payment_note, hasReceipt: !!r.payment_proof, paidAmount: r.paid_amount, payBefore: r.status === 'pending_admin' && r.payment_status === 'unpaid' && getSettings().payMinutes ? Math.max(r.created_at, r.payment_at ?? 0) + getSettings().payMinutes * 60_000 : null });
-  if (opts.finance) Object.assign(o, { commissionRate: r.commission_rate, commissionAmount: r.commission_amount, partnerNet: r.partner_net });
+  if (opts.finance) Object.assign(o, { commissionRate: r.commission_rate, commissionAmount: r.commission_amount, partnerNet: r.partner_net, discountPlatform: r.discount_platform, cashTo: r.cash_to, cashWithDriver: r.status === 'completed' && r.cash_in_at == null && !!r.driver_id && (r.pm_kind ?? 'cash') === 'cash' });
   if (r.partner_name !== undefined) o.partnerName = r.partner_name;
   if (r.driver_id !== undefined) { o.driverId = r.driver_id; o.driverName = r.driver_name ?? null; o.driverPhone = r.driver_phone ?? null; o.deliveryStatus = r.delivery_status ?? null; }
   if (opts.timeline) o.timeline = all<any>('SELECT status, by_name AS byName, note, at FROM order_events WHERE order_id = ? ORDER BY id', r.id);
@@ -61,7 +64,7 @@ function notify(userId: string | null, partnerId: string | null, role: string | 
 const touchPartner = (id: string) => run('UPDATE partners SET last_activity_at = ? WHERE id = ?', now(), id);
 
 // ======================= placing an order =======================
-export interface PlaceInput { partnerId: string; lines: CartLineIn[]; address: string; addressLat?: number | null; addressLng?: number | null; zone?: string; paymentMethodId: string; note?: string; couponCode?: string; expectedTotal?: number; idempotencyKey?: string }
+export interface PlaceInput { partnerId: string; lines: CartLineIn[]; address: string; addressLat?: number | null; addressLng?: number | null; zone?: string; paymentMethodId: string; note?: string; couponCode?: string; usePoints?: boolean; expectedTotal?: number; idempotencyKey?: string }
 
 export function priceLines(partnerId: string, lines: CartLineIn[], already: OrderItem[] = []) {
   if (!lines.length) throw bad('EMPTY_CART', 'السلة فارغة');
@@ -83,14 +86,8 @@ export function priceLines(partnerId: string, lines: CartLineIn[], already: Orde
   return { items, qtyBy, subtotal: items.reduce((s, i) => s + i.unitPrice * i.qty, 0) };
 }
 
-function applyCoupon(code: string, partnerId: string, subtotal: number) {
-  if (!code.trim()) return { discount: 0, code: '' };
-  const c = get<any>('SELECT * FROM coupons WHERE code = ? AND active = 1', code.trim());
-  if (!c || (c.partner_id && c.partner_id !== partnerId)) throw bad('COUPON_INVALID', 'كوبون غير صالح');
-  if (subtotal < c.min_order) throw bad('COUPON_MIN', `الحد الأدنى لاستخدام الكوبون ${c.min_order}`);
-  const d = Math.min(subtotal, c.type === 'percent' ? Math.round(subtotal * c.value / 100) : c.value);
-  return { discount: d, code: c.code };
-}
+/** The store's side of an order. What the platform gives away (its own coupons, points) never lowers the store's share. */
+export function shares(subtotal: number, discount: number, platform: number, rate: number) { const goods = subtotal - discount + platform; const commission = Math.round(goods * rate / 100); return { commission, net: goods - commission }; }
 
 /** `goods`: the price of the products after discount; from the store's own threshold upwards delivery is free. */
 export function deliveryFeeFor(partner: any, zone: string | undefined, goods = 0) {
@@ -125,21 +122,23 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     if (!pm || !json<string[]>(partner.payment_method_ids, []).includes(pm.id)) throw bad('PAYMENT_UNAVAILABLE', 'طريقة الدفع غير متاحة');
     const { items, qtyBy, subtotal } = priceLines(partner.id, input.lines);
     if (subtotal < partner.min_order) throw bad('MIN_ORDER', `الحد الأدنى للطلب ${partner.min_order}`, { minOrder: partner.min_order });
-    const { discount, code } = applyCoupon(input.couponCode ?? '', partner.id, subtotal);
+    const { discount, platform, code } = applyCoupon(input.couponCode ?? '', partner.id, subtotal, customer.id);
     const fee = deliveryFeeFor(partner, input.zone, subtotal - discount);
-    const total = subtotal - discount + fee;
-    if (input.expectedTotal != null && Math.round(input.expectedTotal) !== total) throw conflict('PRICE_CHANGED', 'تغيّرت الأسعار منذ إضافة المنتجات للسلة', { total, subtotal, discount, deliveryFee: fee });
+    const pts = input.usePoints ? usable(customer, subtotal - discount) : null; const pUsed = pts?.points ?? 0, pValue = pts?.value ?? 0; // the store's share is counted before the points: the platform pays for them
+    const total = subtotal - discount - pValue + fee;
+    if (input.expectedTotal != null && Math.round(input.expectedTotal) !== total) throw conflict('PRICE_CHANGED', 'تغيّرت الأسعار منذ إضافة المنتجات للسلة', { total, subtotal, discount, points: pValue, deliveryFee: fee });
     // atomic stock reservation
     takeStock(qtyBy, (pid) => items.find((i) => i.productId === pid)!.name);
     if (code) run('UPDATE coupons SET uses = uses + 1 WHERE code = ?', code);
     const rate = partner.commission_rate ?? st.defaultCommission;
-    const commission = Math.round((subtotal - discount) * rate / 100);
+    const { commission, net } = shares(subtotal, discount, platform, rate);
     const seq = nextCounter('order'); const id = uid('ord'); const t = now();
     const transfer = pm.kind !== 'cash'; const status: OrderStatus = st.autoSendOrders && !transfer ? 'new' : 'pending_admin';
-    run(`INSERT INTO orders (id, number, customer_id, partner_id, status, items, subtotal, discount, coupon_code, delivery_fee, total, commission_rate, commission_amount, partner_net, payment_method_id,
-         customer_name, customer_phone, address, address_lat, address_lng, zone, note, idempotency_key, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
-      id, `ORD-${100000 + seq}`, customer.id, partner.id, status, JSON.stringify(items), subtotal, discount, code, fee, total, rate, commission, subtotal - discount - commission, pm.id,
+    run(`INSERT INTO orders (id, number, customer_id, partner_id, status, items, subtotal, discount, discount_platform, coupon_code, points_used, points_value, delivery_fee, total, commission_rate, commission_amount, partner_net, payment_method_id,
+         customer_name, customer_phone, address, address_lat, address_lng, zone, note, idempotency_key, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+      id, `ORD-${100000 + seq}`, customer.id, partner.id, status, JSON.stringify(items), subtotal, discount, platform, code, pUsed, pValue, fee, total, rate, commission, net, pm.id,
       customer.name, customer.phone, input.address.trim(), input.addressLat ?? null, input.addressLng ?? null, input.zone ?? '', (input.note ?? '').slice(0, 300), input.idempotencyKey ?? null, t, t);
+    spend(customer.id, id, pUsed, `ORD-${100000 + seq}`);
     const sys: Actor = { id: customer.id, name: customer.name || customer.phone || 'زبون', role: 'customer' };
     event(id, 'pending_admin', sys, 'سُجّل الطلب في النظام المركزي');
     if (status === 'new') event(id, 'new', { id: null, name: 'النظام', role: 'system' }, 'أُرسل تلقائياً إلى المتجر');
@@ -151,7 +150,7 @@ export function placeOrder(customer: AuthUser, input: PlaceInput) {
     const order = serializeOrder(get<any>(`${ORDER_SELECT} WHERE o.id = ?`, id), { timeline: true, pay: true });
     emit({ type: 'order.created', partnerId: status === 'new' ? partner.id : null, orderId: id, userId: customer.id, payload: { number: order.number, status, total, partnerName: partner.name } });
     if (status === 'pending_admin' && !transfer) emit({ type: 'admin.order_pending', orderId: id, userId: customer.id, payload: { number: order.number, partnerName: partner.name } });
-    audit(sys, { action: 'order.create', entity: 'order', entityId: id, partnerId: partner.id, after: { number: order.number, total, items: items.length, status } });
+    audit(sys, { action: 'order.create', entity: 'order', entityId: id, partnerId: partner.id, after: { number: order.number, total, items: items.length, status, ...(pUsed ? { pointsUsed: pUsed } : {}) } });
     return { order, replayed: false };
   });
 }
@@ -171,8 +170,8 @@ export function appendItems(customer: AuthUser, orderId: string, lines: CartLine
     if (json<OrderItem[]>(o.items, []).length + items.length > st.maxOrderItems) throw bad('TOO_MANY_ITEMS', 'عدد الأصناف كبير جداً');
     takeStock(qtyBy, (pid) => items.find((i) => i.productId === pid)!.name);
     const merged = [...json<OrderItem[]>(o.items, []), ...items]; const sub = o.subtotal + subtotal;
-    const comm = Math.round((sub - o.discount) * o.commission_rate / 100); const store = get<any>('SELECT free_from FROM partners WHERE id = ?', o.partner_id)!; const fee = store.free_from > 0 && sub - o.discount >= store.free_from ? 0 : o.delivery_fee;
-    run('UPDATE orders SET items = ?, subtotal = ?, delivery_fee = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(merged), sub, fee, sub - o.discount + fee, comm, sub - o.discount - comm, now(), orderId);
+    const { commission: comm, net } = shares(sub, o.discount, o.discount_platform, o.commission_rate); const store = get<any>('SELECT free_from FROM partners WHERE id = ?', o.partner_id)!; const fee = store.free_from > 0 && sub - o.discount >= store.free_from ? 0 : o.delivery_fee;
+    run('UPDATE orders SET items = ?, subtotal = ?, delivery_fee = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(merged), sub, fee, sub - o.discount - o.points_value + fee, comm, net, now(), orderId);
     event(orderId, o.status, { id: customer.id, name: customer.name, role: 'customer' }, `أضاف العميل ${items.length} صنف`);
     emit({ type: 'order.updated', partnerId: o.status === 'new' ? o.partner_id : null, orderId, userId: customer.id, payload: { number: o.number, change: 'items_added' } });
     audit({ id: customer.id, name: customer.name, role: 'customer' }, { action: 'order.append', entity: 'order', entityId: orderId, partnerId: o.partner_id, after: { added: items.length, subtotal: sub } });
@@ -188,13 +187,13 @@ export function adminEditItems(actor: Actor, orderId: string, changesIn: { index
     for (const c of changesIn) { const it = items[c.index]; if (!it) throw bad('BAD_ITEM'); const d = c.qty - it.qty; it.qty = c.qty; const m = d > 0 ? more : less; if (d) m.set(it.productId, (m.get(it.productId) ?? 0) + Math.abs(d)); }
     const left = items.filter((i) => i.qty > 0); if (!left.length) throw bad('EMPTY_ORDER', 'لا يمكن إفراغ الطلب. ألغِه بدلاً من ذلك'); if (!more.size && !less.size) return;
     if (o.stock_held) { giveBack(less); takeStock(more, (pid) => items.find((i) => i.productId === pid)!.name); }
-    const sub = left.reduce((n, i) => n + i.unitPrice * i.qty, 0); const disc = Math.min(o.discount, sub); const comm = Math.round((sub - disc) * o.commission_rate / 100); covered(o, sub - disc + o.delivery_fee);
-    run('UPDATE orders SET items = ?, subtotal = ?, discount = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(left), sub, disc, sub - disc + o.delivery_fee, comm, sub - disc - comm, o.status === 'new' ? o.updated_at : now(), orderId);
+    const sub = left.reduce((n, i) => n + i.unitPrice * i.qty, 0); const disc = Math.min(o.discount, sub); const plat = Math.min(o.discount_platform, disc); const { commission: comm, net } = shares(sub, disc, plat, o.commission_rate); const pts = fitPoints(o, sub - disc); const total = sub - disc - pts.value + o.delivery_fee; covered(o, total);
+    run('UPDATE orders SET items = ?, subtotal = ?, discount = ?, discount_platform = ?, points_used = ?, points_value = ?, total = ?, commission_amount = ?, partner_net = ?, updated_at = ? WHERE id = ?', JSON.stringify(left), sub, disc, plat, pts.used, pts.value, total, comm, net, o.status === 'new' ? o.updated_at : now(), orderId); giveBackPoints(o, pts.used);
     const say = (l: OrderItem[]) => l.map((i) => `${i.qty}× ${i.name}${i.sizeName ? ` (${i.sizeName})` : ''}`); event(orderId, 'edited', actor, reason);
     notify(o.customer_id, null, null, 'عدّلت الإدارة طلبك', `${o.number} — ${reason}`, orderId); pushUser(o.customer_id, { title: 'عدّلت الإدارة طلبك', body: `${o.number} — ${reason}`, tag: `order-${orderId}`, url: `/orders/${orderId}` });
     if (o.status !== 'pending_admin') { notify(null, o.partner_id, 'owner', `عُدّل الطلب ${o.number}`, reason); pushStore(o.partner_id, { title: `عُدّل الطلب ${o.number}`, body: reason, tag: `order-${orderId}`, url: '/orders', urgent: true }); }
     emit({ type: 'order.updated', partnerId: o.status === 'pending_admin' ? null : o.partner_id, orderId, userId: o.customer_id, driverId: driverOf(orderId), payload: { number: o.number, change: 'items_edited' } });
-    audit(actor, { action: 'order.edit_items', entity: 'order', entityId: orderId, partnerId: o.partner_id, before: { items: say(before), total: o.total }, after: { items: say(left), total: sub - disc + o.delivery_fee, reason } });
+    audit(actor, { action: 'order.edit_items', entity: 'order', entityId: orderId, partnerId: o.partner_id, before: { items: say(before), total: o.total }, after: { items: say(left), total, reason } });
   });
 }
 
@@ -226,23 +225,24 @@ export function transition(orderId: string, to: OrderStatus, actor: Actor, opts:
     if (to === 'accepted') { sets.push('accepted_at = ?', 'prep_minutes = ?'); vals.push(t, opts.prepMinutes ?? get<any>('SELECT prep_minutes FROM partners WHERE id = ?', o.partner_id)?.prep_minutes ?? 30); }
     if (to === 'ready') { sets.push('ready_at = ?'); vals.push(t); }
     if (to === 'out_for_delivery') { sets.push('picked_at = ?'); vals.push(t); }
-    if (to === 'completed') { sets.push('delivered_at = ?', `payment_status = CASE WHEN ${CASH} THEN 'paid' ELSE payment_status END`); vals.push(t); }
+    if (to === 'completed') { sets.push('delivered_at = ?', `payment_status = CASE WHEN ${CASH} THEN 'paid' ELSE payment_status END`); vals.push(t); if (!transfer) { const brought = !!driverOf(orderId); sets.push('cash_to = ?', 'cash_in_at = ?'); vals.push(brought && getSettings().driverCash === 'platform' ? 'platform' : '', brought ? null : t); } }
     if (to === 'rejected') { sets.push('reject_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
     if (to === 'cancelled') { sets.push('cancel_reason = ?'); vals.push(opts.reason ?? opts.note ?? ''); }
     // money already sent for an order that will not happen has to go back to the customer
     const ends = to === 'cancelled' || to === 'rejected'; const owed = transfer && ends && ['paid', 'review'].includes(o.payment_status); if (owed) sets.push("payment_status = 'refund'"); if (transfer && !ends && ['refund', 'refunded'].includes(o.payment_status)) sets.push(`payment_status = '${o.payment_status === 'refunded' ? 'unpaid' : o.paid_amount ? 'paid' : 'review'}'`);
-    if (o.status === 'completed') { sets.push('delivered_at = NULL', `payment_status = CASE WHEN ${CASH} THEN 'unpaid' ELSE payment_status END`); }
+    if (o.status === 'completed') { undoRewards(o); sets.push('delivered_at = NULL', "cash_to = ''", 'cash_in_at = NULL', `payment_status = CASE WHEN ${CASH} THEN 'unpaid' ELSE payment_status END`); }
     run(`UPDATE orders SET ${sets.join(', ')} WHERE id = ?`, ...vals, orderId);
     event(orderId, to, actor, opts.note ?? opts.reason ?? '');
-    if (to === 'rejected' || to === 'cancelled') { restoreStock(o); closeDelivery(orderId); } else holdStockAgain(o);
+    if (to === 'rejected' || to === 'cancelled') { restoreStock(o); giveBackPoints(o); closeDelivery(orderId); } else { holdStockAgain(o); takePointsAgain(o); }
     if (['pending_admin', 'new', 'accepted', 'preparing'].includes(to)) dropDelivery(orderId); // moved back by a manager: it will be offered again once ready
     if (to === 'ready') startDispatch(orderId, o);
     if (to === 'out_for_delivery') { run("UPDATE deliveries SET status = 'picked_up', picked_at = COALESCE(picked_at, ?), delivered_at = NULL WHERE order_id = ? AND driver_id IS NOT NULL AND status != 'picked_up'", t, orderId); syncDriver(driverOf(orderId)); }
-    if (to === 'completed') { run("UPDATE deliveries SET status = 'delivered', delivered_at = ? WHERE order_id = ? AND status != 'delivered'", t, orderId); syncDriver(driverOf(orderId)); }
+    if (to === 'completed') { run("UPDATE deliveries SET status = 'delivered', delivered_at = ? WHERE order_id = ? AND status != 'delivered'", t, orderId); syncDriver(driverOf(orderId)); syncGoal(driverOf(orderId)); }
+    const won = to === 'completed' ? rewardOrder(o) : 0;
     if (owed) alertAdmins('orders', { title: `أعد المبلغ إلى الزبون ${o.number}`, body: `${(o.paid_amount || o.total).toLocaleString('en-US')} ${getSettings().currencySymbol} — ${o.customer_name}${o.payment_status === 'review' ? ' — تحقق أولاً من وصوله' : ''}`, url: `/orders/${orderId}`, tag: `pay-${orderId}`, urgent: true, about: o.customer_id });
     touchPartner(o.partner_id);
-    if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`, orderId);
-    if (TITLES[to] && actor.id !== o.customer_id) pushUser(o.customer_id, { title: TITLES[to], body: `${o.number}${opts.reason ? ' — ' + opts.reason : ''}`, tag: `order-${orderId}`, url: `/orders/${orderId}` });
+    const word = `${o.number}${opts.reason ? ' — ' + opts.reason : ''}${won ? ` — ربحت ${won} نقطة` : ''}`; if (TITLES[to]) notify(o.customer_id, null, null, TITLES[to], word, orderId);
+    if (TITLES[to] && actor.id !== o.customer_id) pushUser(o.customer_id, { title: TITLES[to], body: word, tag: `order-${orderId}`, url: `/orders/${orderId}` });
     if (to === 'new') { notify(null, o.partner_id, 'owner', `طلب جديد ${o.number}`, ''); pushNewOrder(orderId, o.number, o.partner_id); }
     if (to === 'cancelled' && o.status !== 'pending_admin' && actor.role !== 'owner') pushStore(o.partner_id, { title: `أُلغي الطلب ${o.number}`, body: 'لا تجهّزه', tag: `order-${orderId}`, url: '/orders', urgent: true }); // the store may be preparing it with the app closed
     emit({ type: 'order.status', partnerId: o.partner_id, orderId, userId: o.customer_id, driverId: driverOf(orderId), actorId: actor.id, payload: { number: o.number, from: o.status, to, reason: opts.reason ?? opts.note ?? '' } });
@@ -273,12 +273,12 @@ export function syncDriver(id: string | null) {
 }
 function closeDelivery(orderId: string) {
   const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId); if (!d || d.status === 'failed') return;
-  run("UPDATE deliveries SET status = 'failed' WHERE order_id = ?", orderId); syncDriver(d.driver_id);
+  run("UPDATE deliveries SET status = 'failed' WHERE order_id = ?", orderId); syncDriver(d.driver_id); syncGoal(d.driver_id);
   if (d.driver_id) { emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: {} }); if (d.status !== 'delivered') pushLost(orderId, d.driver_id, 'أُلغي الطلب الذي معك'); } else emit({ type: 'delivery.offer_taken', orderId, payload: { reason: 'cancelled' } });
 }
 function dropDelivery(orderId: string) {
   const d = get<any>('SELECT * FROM deliveries WHERE order_id = ?', orderId); if (!d) return;
-  run('DELETE FROM deliveries WHERE order_id = ?', orderId); syncDriver(d.driver_id);
+  run('DELETE FROM deliveries WHERE order_id = ?', orderId); syncDriver(d.driver_id); syncGoal(d.driver_id);
   if (d.driver_id && ['assigned', 'picked_up'].includes(d.status)) { emit({ type: 'delivery.cancelled', orderId, driverId: d.driver_id, payload: { reopened: true } }); pushLost(orderId, d.driver_id, 'سُحب منك هذا الطلب'); }
 }
 

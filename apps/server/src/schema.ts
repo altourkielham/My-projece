@@ -23,7 +23,9 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_at INTEGER,
   last_seen_at INTEGER,
   notices_seen_at INTEGER,
-  deleted_at INTEGER
+  deleted_at INTEGER,
+  invite_code TEXT,
+  invited_by TEXT
 );
 -- one person may be a customer, a store owner and a driver with the same number: unique inside each app, not across them
 CREATE UNIQUE INDEX IF NOT EXISTS idx_users_phone ON users(phone, role);
@@ -119,7 +121,7 @@ CREATE INDEX IF NOT EXISTS idx_prod_name ON products(name);
 
 CREATE TABLE IF NOT EXISTS payment_methods (id TEXT PRIMARY KEY, name TEXT NOT NULL, kind TEXT NOT NULL DEFAULT 'cash', active INTEGER NOT NULL DEFAULT 1, details TEXT NOT NULL DEFAULT '', account TEXT NOT NULL DEFAULT '', holder TEXT NOT NULL DEFAULT '', qr TEXT NOT NULL DEFAULT '');
 CREATE TABLE IF NOT EXISTS offers (id TEXT PRIMARY KEY, partner_id TEXT, title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', image TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1, starts_at TEXT, ends_at TEXT, sort_order INTEGER NOT NULL DEFAULT 0);
-CREATE TABLE IF NOT EXISTS coupons (id TEXT PRIMARY KEY, code TEXT NOT NULL COLLATE NOCASE UNIQUE, partner_id TEXT, type TEXT NOT NULL CHECK (type IN ('percent','fixed')), value INTEGER NOT NULL, min_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE IF NOT EXISTS coupons (id TEXT PRIMARY KEY, code TEXT NOT NULL COLLATE NOCASE UNIQUE, partner_id TEXT, type TEXT NOT NULL CHECK (type IN ('percent','fixed')), value INTEGER NOT NULL, min_order INTEGER NOT NULL DEFAULT 0, active INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0, max_uses INTEGER NOT NULL DEFAULT 0, per_user INTEGER NOT NULL DEFAULT 0, ends_at TEXT NOT NULL DEFAULT '', new_only INTEGER NOT NULL DEFAULT 0, shown INTEGER NOT NULL DEFAULT 0);
 
 CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL);
 
@@ -133,6 +135,8 @@ CREATE TABLE IF NOT EXISTS orders (
   subtotal INTEGER NOT NULL,
   discount INTEGER NOT NULL DEFAULT 0,
   coupon_code TEXT NOT NULL DEFAULT '',
+  discount_platform INTEGER NOT NULL DEFAULT 0, -- the part of the discount borne by the platform (its own coupons)
+  points_used INTEGER NOT NULL DEFAULT 0, points_value INTEGER NOT NULL DEFAULT 0, -- paid with points: the platform bears it, never the store
   delivery_fee INTEGER NOT NULL DEFAULT 0,
   total INTEGER NOT NULL,
   commission_rate REAL NOT NULL DEFAULT 0,
@@ -152,6 +156,7 @@ CREATE TABLE IF NOT EXISTS orders (
   cancel_reason TEXT NOT NULL DEFAULT '',
   idempotency_key TEXT,
   stock_held INTEGER NOT NULL DEFAULT 1,
+  cash_to TEXT NOT NULL DEFAULT '', cash_in_at INTEGER, -- cash at the door: '' belongs to the store, 'platform' to the platform; cash_in_at NULL on a completed order = still with the driver
   rated INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL,
   updated_at INTEGER NOT NULL,
@@ -162,6 +167,16 @@ CREATE INDEX IF NOT EXISTS idx_orders_partner ON orders(partner_id, status, crea
 CREATE INDEX IF NOT EXISTS idx_orders_customer ON orders(customer_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status, created_at);
 CREATE INDEX IF NOT EXISTS idx_orders_created ON orders(created_at);
+
+-- every point a customer gains or loses is one line here; the balance is their sum
+CREATE TABLE IF NOT EXISTS points (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, amount INTEGER NOT NULL, kind TEXT NOT NULL, order_id TEXT, key TEXT NOT NULL UNIQUE, note TEXT NOT NULL DEFAULT '', undone INTEGER NOT NULL DEFAULT 0, by_id TEXT, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_points_user ON points(user_id, at);
+CREATE INDEX IF NOT EXISTS idx_points_order ON points(order_id);
+CREATE INDEX IF NOT EXISTS idx_points_at ON points(at);
+CREATE TABLE IF NOT EXISTS stamps (order_id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, gift INTEGER, at INTEGER NOT NULL);
+CREATE INDEX IF NOT EXISTS idx_stamps_user ON stamps(user_id, gift);
+CREATE TABLE IF NOT EXISTS gift_phones (print TEXT PRIMARY KEY, order_id TEXT NOT NULL, at INTEGER NOT NULL); -- one first-order gift per phone number, kept as a keyed fingerprint
+CREATE TABLE IF NOT EXISTS driver_bonus (id INTEGER PRIMARY KEY AUTOINCREMENT, driver_id TEXT NOT NULL, day TEXT NOT NULL, amount INTEGER NOT NULL, at INTEGER NOT NULL, paid_at INTEGER, UNIQUE (driver_id, day));
 
 CREATE TABLE IF NOT EXISTS request_keys (key TEXT PRIMARY KEY, at INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS order_events (id INTEGER PRIMARY KEY AUTOINCREMENT, order_id TEXT NOT NULL REFERENCES orders(id) ON DELETE CASCADE, status TEXT NOT NULL, by_id TEXT, by_name TEXT NOT NULL DEFAULT '', note TEXT NOT NULL DEFAULT '', at INTEGER NOT NULL);

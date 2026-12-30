@@ -8,6 +8,7 @@ import { emit } from '../realtime.ts';
 import { partnerMenu, serializePartner } from '../lib/catalog.ts';
 import * as M from '../lib/manage.ts';
 import { ORDER_SELECT, orderView, serializeOrder, transition, type OrderStatus } from '../lib/orders.ts';
+import { receiveCash, storeCash } from '../lib/cash.ts';
 import { alertAdmins, startsRun } from '../lib/notices.ts';
 import { ordersSheet, periodSheet, periods, settlementsSheet, statement, totals } from '../lib/report.ts';
 import { breakdowns, orderStats } from '../lib/stats.ts';
@@ -15,10 +16,10 @@ import { xlsx } from '../lib/xlsx.ts';
 import { HttpError, bad, conflict, forbidden, notFound, now, uid } from '../util.ts';
 
 const offerFields = z.object({ title: z.string().min(1).max(80), description: z.string().max(300).default(''), image: z.string().max(2000).default(''), active: z.boolean().default(true), endsAt: z.string().max(10).default('') });
-const couponFields = z.object({ code: z.string().min(2).max(30).regex(/^\S+$/), type: z.enum(['percent', 'fixed']), value: z.number().int().min(1), minOrder: z.number().int().min(0).default(0), active: z.boolean().default(true) });
+const couponFields = z.object({ code: z.string().min(2).max(30).regex(/^\S+$/), type: z.enum(['percent', 'fixed']), value: z.number().int().min(1), minOrder: z.number().int().min(0).default(0), active: z.boolean().default(true), maxUses: z.number().int().min(0).max(1e9).default(0), perUser: z.number().int().min(0).max(1000).default(0), endsAt: z.string().regex(/^(\d{4}-\d{2}-\d{2})?$/).default(''), newOnly: z.boolean().default(false), shown: z.boolean().default(false) });
 const okPercent = (d: { type: string; value: number }) => { if (d.type === 'percent' && d.value > 100) throw bad('BAD_PERCENT', 'النسبة لا تتجاوز 100%'); };
 const offerRow = (r: any) => ({ id: r.id, partnerId: r.partner_id, title: r.title, description: r.description, image: r.image, active: !!r.active, endsAt: r.ends_at ?? '' });
-const couponRow = (r: any) => ({ id: r.id, partnerId: r.partner_id, code: r.code, type: r.type, value: r.value, minOrder: r.min_order, active: !!r.active, uses: r.uses });
+const couponRow = (r: any) => ({ id: r.id, partnerId: r.partner_id, code: r.code, type: r.type, value: r.value, minOrder: r.min_order, active: !!r.active, uses: r.uses, maxUses: r.max_uses, perUser: r.per_user, endsAt: r.ends_at, newOnly: !!r.new_only, shown: !!r.shown });
 
 /** Offer & coupon endpoints, mounted for partners (own scope) and admins (any scope, null = platform-wide). */
 export function mountOffers(app: FastifyInstance, base: string, guard: any, scope: (req: FastifyRequest) => string | null) {
@@ -28,8 +29,8 @@ export function mountOffers(app: FastifyInstance, base: string, guard: any, scop
   app.post(`${base}/offers`, guard, async (req) => { const d = offerFields.parse(req.body); const id = uid('off'); const p = scope(req); run('INSERT INTO offers (id, partner_id, title, description, image, active, ends_at) VALUES (?,?,?,?,?,?,?)', id, p, d.title, d.description, d.image, d.active ? 1 : 0, d.endsAt); done(req, 'offer.create', 'offer', id, p, undefined, d); return { ok: true, id }; });
   app.put(`${base}/offers/:id`, guard, async (req) => { const r = own('offers', req); const d = offerFields.parse(req.body); run('UPDATE offers SET title=?, description=?, image=?, active=?, ends_at=? WHERE id=?', d.title, d.description, d.image, d.active ? 1 : 0, d.endsAt, r.id); done(req, 'offer.update', 'offer', r.id, r.partner_id, offerRow(r), d); return { ok: true }; });
   app.delete(`${base}/offers/:id`, guard, async (req) => { const r = own('offers', req); run('DELETE FROM offers WHERE id = ?', r.id); done(req, 'offer.delete', 'offer', r.id, r.partner_id, offerRow(r), undefined); return { ok: true }; });
-  app.post(`${base}/coupons`, guard, async (req) => { const d = couponFields.parse(req.body); okPercent(d); if (get('SELECT 1 FROM coupons WHERE code = ?', d.code)) throw conflict('COUPON_EXISTS', 'الرمز مستخدم'); const id = uid('cpn'); const p = scope(req); run('INSERT INTO coupons (id, code, partner_id, type, value, min_order, active) VALUES (?,?,?,?,?,?,?)', id, d.code, p, d.type, d.value, d.minOrder, d.active ? 1 : 0); done(req, 'coupon.create', 'coupon', id, p, undefined, { type: d.type, value: d.value }); return { ok: true, id }; });
-  app.put(`${base}/coupons/:id`, guard, async (req) => { const r = own('coupons', req); const d = couponFields.parse(req.body); okPercent(d); if (get('SELECT 1 FROM coupons WHERE code = ? AND id != ?', d.code, r.id)) throw conflict('COUPON_EXISTS'); run('UPDATE coupons SET code=?, type=?, value=?, min_order=?, active=? WHERE id=?', d.code, d.type, d.value, d.minOrder, d.active ? 1 : 0, r.id); done(req, 'coupon.update', 'coupon', r.id, r.partner_id, { type: r.type, value: r.value }, { type: d.type, value: d.value }); return { ok: true }; });
+  app.post(`${base}/coupons`, guard, async (req) => { const d = couponFields.parse(req.body); okPercent(d); if (get('SELECT 1 FROM coupons WHERE code = ?', d.code)) throw conflict('COUPON_EXISTS', 'الرمز مستخدم'); const id = uid('cpn'); const p = scope(req); run('INSERT INTO coupons (id, code, partner_id, type, value, min_order, active, max_uses, per_user, ends_at, new_only, shown) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)', id, d.code, p, d.type, d.value, d.minOrder, d.active ? 1 : 0, d.maxUses, d.perUser, d.endsAt, d.newOnly ? 1 : 0, d.shown ? 1 : 0); done(req, 'coupon.create', 'coupon', id, p, undefined, { type: d.type, value: d.value }); return { ok: true, id }; });
+  app.put(`${base}/coupons/:id`, guard, async (req) => { const r = own('coupons', req); const d = couponFields.parse({ ...couponRow(r), ...(req.body as object) }); okPercent(d); if (get('SELECT 1 FROM coupons WHERE code = ? AND id != ?', d.code, r.id)) throw conflict('COUPON_EXISTS'); run('UPDATE coupons SET code=?, type=?, value=?, min_order=?, active=?, max_uses=?, per_user=?, ends_at=?, new_only=?, shown=? WHERE id=?', d.code, d.type, d.value, d.minOrder, d.active ? 1 : 0, d.maxUses, d.perUser, d.endsAt, d.newOnly ? 1 : 0, d.shown ? 1 : 0, r.id); done(req, 'coupon.update', 'coupon', r.id, r.partner_id, { type: r.type, value: r.value }, { type: d.type, value: d.value }); return { ok: true }; });
   app.delete(`${base}/coupons/:id`, guard, async (req) => { const r = own('coupons', req); run('DELETE FROM coupons WHERE id = ?', r.id); done(req, 'coupon.delete', 'coupon', r.id, r.partner_id, { type: r.type, value: r.value }, undefined); return { ok: true }; });
 }
 
@@ -57,6 +58,9 @@ export function registerPartner(app: FastifyInstance) {
   app.post(`${base}/products/bulk-price`, guard('products'), async (req) => ({ ok: true, ...M.bulkPrice(act(req), req.body, pid(req)) }));
   app.post(`${base}/products/reorder`, guard('products'), async (req) => { const b = z.object({ ids: z.array(z.string()).max(5000) }).parse(req.body); const p = pid(req); tx(() => b.ids.forEach((x, i) => run('UPDATE products SET sort_order = ? WHERE id = ? AND partner_id = ?', i, x, p))); audit(act(req), { action: 'product.reorder', entity: 'product', partnerId: p, after: { count: b.ids.length } }); M.catalogChanged(p, 'order'); return { ok: true }; });
   mountOffers(app, base, guard('offers'), (req) => pid(req));
+  // cash of this store's orders that drivers still carry
+  app.get(`${base}/driver-cash`, guard(), async (req) => ({ ok: true, drivers: storeCash(pid(req)) }));
+  app.post(`${base}/driver-cash/:id`, guard(), async (req) => { const b = z.object({ orders: z.array(z.string()).min(1).max(5000) }).parse(req.body); return { ok: true, ...receiveCash(act(req), (req.params as any).id, b.orders, pid(req)) }; });
 
   // ----- orders -----
   app.get(`${base}/orders`, guard(), async (req) => {

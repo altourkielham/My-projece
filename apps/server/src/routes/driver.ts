@@ -8,6 +8,7 @@ import { emit } from '../realtime.ts';
 import { ORDER_SELECT, driverAccept, driverStep, serializeOrder } from '../lib/orders.ts';
 import { getSettings } from '../lib/settings.ts';
 import { alertAdmins } from '../lib/notices.ts';
+import { driverCash, driverDay } from '../lib/cash.ts';
 import { bad, conflict, forbidden, normalizePhone, now, uid } from '../util.ts';
 
 export const driverRow = (id: string) => get<any>('SELECT d.*, u.name, u.phone, u.email, u.status, u.created_at, u.last_seen_at FROM drivers d JOIN users u ON u.id = d.user_id WHERE d.user_id = ?', id);
@@ -29,7 +30,7 @@ export function registerDriver(app: FastifyInstance) {
     return { ok: true };
   });
 
-  app.get('/api/driver/me', guard, async (req) => ({ ok: true, driver: serializeDriver(driverRow(req.user!.id)), dispatchMode: getSettings().dispatchMode }));
+  app.get('/api/driver/me', guard, async (req) => ({ ok: true, driver: serializeDriver(driverRow(req.user!.id)), dispatchMode: getSettings().dispatchMode, cash: driverCash(req.user!.id), day: driverDay(req.user!.id) }));
   app.post('/api/driver/online', guard, async (req) => {
     const b = z.object({ online: z.boolean() }).parse(req.body); const id = req.user!.id;
     if (!b.online && get("SELECT 1 FROM deliveries WHERE driver_id = ? AND status IN ('assigned','picked_up')", id)) throw conflict('HAS_ACTIVE', 'أكمل التوصيلة الحالية أولاً');

@@ -1,4 +1,5 @@
 import { mkdtempSync } from 'node:fs';
+import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const dir = mkdtempSync(join(tmpdir(), 'buraq-test-'));
@@ -7,7 +8,8 @@ export const DIR = dir;
 const { start } = await import('../src/index.ts');
 export const D = await import('../src/db.ts');
 export const Auth = await import('../src/auth.ts');
-export const PORT = 4600 + Math.floor(Math.random() * 900); export const URL_ = `http://127.0.0.1:${PORT}`;
+/** A port the system says is free: test files run side by side. */
+export const PORT = await new Promise<number>((done) => { const s = createServer().listen(0, () => { const p = (s.address() as AddressInfo).port; s.close(() => done(p)); }); }); export const URL_ = `http://127.0.0.1:${PORT}`;
 let srv: Awaited<ReturnType<typeof start>>;
 export const boot = async () => { srv = await start(PORT); }; export const shutdown = async () => { await srv.stop(); };
 export async function api(method: string, path: string, body?: unknown, token?: string, headers: Record<string, string> = {}) {

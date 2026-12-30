@@ -6,7 +6,7 @@ import { audit } from './audit.ts';
 import { actorOf, checkPasswordStrength, hashPassword } from './auth.ts';
 import { DATA, ROOT } from './config.ts';
 import { get, run, tx } from './db.ts';
-import { isEmail, now, uid } from './util.ts';
+import { conflict, isEmail, now, uid } from './util.ts';
 
 /** The owner's private file is never part of the project: it is looked for beside it, in the data folder and in Downloads. */
 function privateFile(): Record<string, string | undefined> {
@@ -23,5 +23,11 @@ export async function ensureOwner(): Promise<'exists' | 'created' | 'missing' | 
     tx(() => { run("UPDATE users SET email = NULL WHERE email = ? AND id != ? AND role = 'admin'", email, old.id); run("UPDATE users SET email = ?, password_hash = ?, status = 'active', totp_enabled = 0, totp_secret = NULL WHERE id = ?", email, hash, old.id); run('UPDATE sessions SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL', now(), old.id); run('DELETE FROM login_attempts WHERE key LIKE ?', `pw:${old.id}%`); });
     audit(actorOf(null), { action: 'auth.owner_reset', entity: 'user', entityId: old.id, detail: 'أُعيد ضبط دخول المالك من الملف الخاص عند تشغيل الخادم' }); return 'reset';
   }
-  run("INSERT INTO users (id, role, email, password_hash, name, is_super, created_at) VALUES (?, 'admin', ?, ?, ?, 1, ?)", uid('adm'), email, hash, (e.OWNER_NAME ?? '').trim() || 'المالك', now()); return 'created';
+  createOwner(email, hash, (e.OWNER_NAME ?? '').trim() || 'المالك'); return 'created';
 }
+/** There is one owner; a second is refused inside the same step. */
+export const createOwner = (email: string, hash: string, name: string) => tx(() => {
+  if (get('SELECT 1 FROM users WHERE is_super = 1')) throw conflict('OWNER_EXISTS', 'حساب المدير موجود بالفعل');
+  if (get("SELECT 1 FROM users WHERE email = ? AND role = 'admin'", email)) throw conflict('EMAIL_EXISTS', 'البريد مستخدم مسبقاً');
+  run("INSERT INTO users (id, role, email, password_hash, name, is_super, created_at) VALUES (?, 'admin', ?, ?, ?, 1, ?)", uid('adm'), email, hash, name, now());
+});

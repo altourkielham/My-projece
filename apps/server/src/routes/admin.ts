@@ -30,7 +30,7 @@ export const needAll = (...keys: string[]) => ({ preHandler: keys.map((k) => nee
 const ownerPerms = (p: any) => Object.fromEntries(OWNER_PERMS.map((k) => [k, p?.[k] !== false]));
 
 /** Login identity shared by the account-creating screens: e-mail and/or Syrian mobile + password. */
-export function identity(role: 'owner' | 'driver' | 'admin', b: { email?: string; phone?: string }, exceptId = '') {
+export function identity(role: 'owner' | 'driver' | 'admin' | 'customer', b: { email?: string; phone?: string }, exceptId = '') {
   const email = b.email?.trim() ? b.email.trim().toLowerCase() : null; const phone = b.phone?.trim() ? normalizePhone(b.phone) : null;
   if (email && !isEmail(email)) throw bad('BAD_EMAIL', 'بريد إلكتروني غير صالح'); if (b.phone?.trim() && !phone) throw bad('BAD_PHONE', 'رقم الهاتف غير صالح');
   if (email && get('SELECT 1 FROM users WHERE email = ? AND role = ? AND id != ?', email, role, exceptId)) throw conflict('EMAIL_EXISTS', 'البريد مستخدم مسبقاً');

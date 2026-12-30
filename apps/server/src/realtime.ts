@@ -4,6 +4,7 @@ import { afterCommit, all, get, run } from './db.ts';
 import { json, now } from './util.ts';
 import { spend } from './shield.ts';
 import { authenticateToken, kick, type AuthUser } from './auth.ts';
+import { atDesk } from './desk.ts';
 
 export interface EventInput { type: string; partnerId?: string | null; orderId?: string | null; userId?: string | null; driverId?: string | null; actorId?: string | null; payload?: Record<string, unknown> }
 export interface EventRow { id: number; type: string; partnerId: string | null; orderId: string | null; userId: string | null; driverId: string | null; actorId: string | null; payload: any; at: number }
@@ -62,7 +63,7 @@ export function attachRealtime(server: Server, hooks: { onConnect?: (u: AuthUser
   wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024 });
   wss.on('connection', (ws, req) => {
     const token = new URL(req.url || '', 'http://x').searchParams.get('token') || '';
-    const user = authenticateToken(token);
+    const known = authenticateToken(token); const user = known?.role === 'admin' && !atDesk(req) ? null : known;
     if (!user) { if (spend(`ws:${req.socket.remoteAddress}`, 600, 60_000).wait) { ws.terminate(); return; } ws.send(JSON.stringify({ kind: 'error', code: 'UNAUTHORIZED' })); ws.close(4401); return; }
     const c: Client = { ws, user, alive: true };
     clients.add(c); const mine = [...clients].filter((x) => x.user.id === user.id); if (mine.length > 12) { clients.delete(mine[0]); mine[0].ws.close(4409); } // forgotten tabs, or something opening connections without end

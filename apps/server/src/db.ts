@@ -44,6 +44,7 @@ function migrate() {
     try { db.exec(`${/CREATE TABLE IF NOT EXISTS users \([\s\S]*?\n\);/.exec(SCHEMA)![0].replace('IF NOT EXISTS users', 'users_new')} INSERT INTO users_new (${cols}) SELECT ${cols} FROM users; DROP TABLE users; ALTER TABLE users_new RENAME TO users;`); if (db.prepare('PRAGMA foreign_key_check').all().length) throw new Error('foreign keys'); db.exec('COMMIT'); } catch (e) { db.exec('ROLLBACK'); throw e; } finally { db.exec('PRAGMA foreign_keys = ON'); }
     db.exec(SCHEMA);
   }
+  add('users', 'desk_entry', 'INTEGER NOT NULL DEFAULT 1'); add('sessions', 'desk', 'INTEGER NOT NULL DEFAULT 0'); // after the table above was rebuilt
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_invite ON users(invite_code) WHERE invite_code IS NOT NULL');
 }
 export function closeDb() { try { db?.close(); } catch { /* */ } }

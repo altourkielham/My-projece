@@ -6,7 +6,8 @@ import { audit } from '../audit.ts';
 import { APP_ROLE, actorOf, authenticateToken, checkLocked, checkPasswordStrength, clearFails, confirmIdentity, createCustomer, createSession, findUserByIdentifier, hashPassword, isOldHash, listSessions, mergeGuest, messenger, newTotpSecret, passwordLock, publicUser, recordFail, requestOtp, revokeAllSessions, revokeSession, toAuthUser, verifyGoogleIdToken, verifyOtp, useTotp, verifyPassword, verifyTotp, dropSessionCache, voidResets } from '../auth.ts';
 import { config } from '../config.ts';
 import { changes, get, run, tx } from '../db.ts';
-import { ensureOwner } from '../owner.ts';
+import { atDesk, local, notHere, takeTicket } from '../desk.ts';
+import { createOwner, ensureOwner } from '../owner.ts';
 import { bad, cleanTyped, conflict, HttpError, isEmail, normalizePhone, now, sha256, uid } from '../util.ts';
 import { randomBytes } from 'node:crypto';
 import { emit } from '../realtime.ts';
@@ -36,13 +37,13 @@ function claimByEmail(userId: string) {
 function warnStaff(id: string, title: string, body: string) { addNotice({ userId: id, title, body, url: '' }); pushUser(id, { title, body, tag: 'security', url: '/', urgent: true }); }
 const phoneName = (ua: string) => /Android/i.test(ua) ? 'هاتف أندرويد' : /iPhone|iPad/i.test(ua) ? 'آيفون' : /Windows/i.test(ua) ? 'حاسوب ويندوز' : /Mac OS/i.test(ua) ? 'حاسوب ماك' : 'جهاز غير معروف';
 const tickets = new Map<string, { userId: string; challenge: string; until: number; extra: Record<string, unknown> }>();
-function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: string, extra: Record<string, unknown> = {}) {
+function finishLogin(req: FastifyRequest, row: any, app: string, guestToken?: string, extra: Record<string, unknown> = {}, desk = false) {
   const u = toAuthUser(row);
   if (u.status !== 'active') throw new HttpError(403, u.status === 'pending' ? 'ACCOUNT_PENDING' : 'ACCOUNT_SUSPENDED', u.status === 'pending' ? 'حسابك بانتظار موافقة الإدارة' : 'هذا الحساب موقوف');
-  if (APP_ROLE[app] && APP_ROLE[app] !== u.role) throw new HttpError(403, 'WRONG_APP', `هذا الحساب لتطبيق ${APP_NAME[Object.keys(APP_ROLE).find((k) => APP_ROLE[k] === u.role) ?? ''] ?? 'آخر'}، وأنت الآن في تطبيق ${APP_NAME[app]}. افتح التطبيق الصحيح.`);
+  if (APP_ROLE[app] && APP_ROLE[app] !== u.role) throw new HttpError(403, 'WRONG_APP', `هذا الحساب لتطبيق ${APP_NAME[Object.keys(APP_ROLE).find((k) => APP_ROLE[k] === u.role) ?? ''] ?? 'آخر'}، وأنت الآن في تطبيق ${APP_NAME[app]}. ${u.role === 'admin' ? 'افتح لوحة المدير من اللابتوب.' : 'افتح التطبيق الصحيح.'}`);
   if (guestToken && u.role === 'customer') { const g = authenticateToken(guestToken); if (g?.isGuest) tx(() => { mergeGuest(g.id, u.id); mergeRewards(g.id, u.id); }); } if (u.role === 'customer') settleGifts(u.id);
   if ((u.role === 'admin' || u.role === 'owner') && get('SELECT 1 FROM sessions WHERE user_id = ?', u.id) && !get('SELECT 1 FROM sessions WHERE user_id = ? AND device = ?', u.id, device(req))) warnStaff(u.id, 'دخول إلى حسابك من جهاز جديد', `${phoneName(device(req))}، العنوان ${req.ip}. إن لم تكن أنت فغيّر كلمة المرور فوراً من «حسابي».`);
-  const s = createSession(u.id, app, device(req), req.ip);
+  const s = createSession(u.id, app, device(req), req.ip); if (desk) run('UPDATE sessions SET desk = 1 WHERE id = ?', s.id);
   run('UPDATE users SET last_login_at = ?, last_seen_at = ? WHERE id = ?', now(), now(), u.id);
   audit(actorOf(u, req.ip), { action: 'auth.login', entity: 'user', entityId: u.id, detail: `تطبيق ${APP_NAME[app] ?? app}` });
   emit({ type: 'auth.login', userId: u.id, partnerId: u.partnerId, payload: { role: u.role, name: u.name, app } });
@@ -69,9 +70,9 @@ export function registerAuth(app: FastifyInstance) {
   // --- e-mail/phone + password for every role/app ---
   app.post('/api/auth/login', async (req) => {
     const b = z.object({ identifier: z.string().min(3), password: z.string().min(1), app: z.string().optional(), totp: z.string().optional(), guestToken: z.string().optional() }).parse(req.body);
-    const appName = appOf(req, b); const typed = cleanTyped(b.identifier); let row = findUserByIdentifier(typed, APP_ROLE[appName] ?? 'customer');
+    const appName = appOf(req, b); if (appName === 'admin' && !atDesk(req.raw)) throw notHere(); const typed = cleanTyped(b.identifier); let row = findUserByIdentifier(typed, APP_ROLE[appName] ?? 'customer');
     if (appName === 'admin' && !get('SELECT 1 FROM users WHERE is_super = 1')) { // a new installation without its owner: the private file may have arrived after the start
-      if ((await ensureOwner().catch(() => 'missing')) === 'missing') throw new HttpError(409, 'NO_OWNER', 'لم يُنشأ حساب المدير بعد. ضع ملف buraq-owner.txt في مجلد التنزيلات على الحاسوب، ثم أعد المحاولة.');
+      if ((await ensureOwner().catch(() => 'missing')) === 'missing') throw new HttpError(409, 'NO_OWNER', 'لم يُنشأ حساب المدير بعد. أغلق هذه النافذة وافتح أيقونة «مدير براق» على سطح المكتب لتنشئه.');
       row = findUserByIdentifier(typed, 'admin');
     }
     const lock = passwordLock(row, typed, req.ip); lock.check();
@@ -86,6 +87,29 @@ export function registerAuth(app: FastifyInstance) {
     }
     lock.clear(); if (isOldHash(row.password_hash)) run('UPDATE users SET password_hash = ? WHERE id = ? AND password_hash = ?', await hashPassword(b.password), row.id, row.password_hash);
     return finishLogin(req, row, appName, b.guestToken);
+  });
+
+  // --- the desktop icon on the owner's computer ---
+  const setups = new Map<string, number>(); const here = (req: FastifyRequest) => config.adminFrom === 'here' && local(req.raw); const owner = () => get<any>('SELECT * FROM users WHERE is_super = 1');
+  /** Signs the owner in without a password, unless they asked for one. With no owner yet it opens the form that creates the account. */
+  app.post('/api/auth/desk', async (req) => {
+    const b = z.object({ ticket: z.string().max(200) }).parse(req.body); if (!here(req)) throw notHere(); if (!takeTicket(b.ticket)) throw new HttpError(401, 'DESK_TICKET', 'افتح لوحة المدير من أيقونة سطح المكتب');
+    if (!owner()) await ensureOwner().catch(() => { /* a file with a weak password: the form asks for a better one */ });
+    const o = owner(); if (!o) { const setup = randomBytes(24).toString('base64url'); for (const [k, t] of setups) if (t < now()) setups.delete(k); setups.set(setup, now() + 60 * 60_000); return { ok: true, setup }; }
+    if (!o.desk_entry || o.totp_enabled) return { ok: true, ask: true };
+    return finishLogin(req, o, 'admin', undefined, {}, true);
+  });
+  app.post('/api/auth/desk/setup', async (req) => {
+    const b = z.object({ setup: z.string(), name: z.string().trim().min(2).max(80), email: z.string(), password: z.string() }).parse(req.body); if (!here(req)) throw notHere(); if (!((setups.get(b.setup) ?? 0) > now())) throw new HttpError(401, 'DESK_TICKET', 'انتهت المهلة. افتح الأيقونة من جديد');
+    const email = b.email.trim().toLowerCase(); if (!isEmail(email)) throw bad('BAD_EMAIL', 'بريد إلكتروني غير صالح'); checkPasswordStrength(b.password, { staff: true, not: [email] }); createOwner(email, await hashPassword(b.password), b.name); setups.clear();
+    return finishLogin(req, owner(), 'admin', undefined, {}, true);
+  });
+  /** Just came in through the icon: may set a new password without the old one, as fix-login.bat allows at the same keyboard anyway. */
+  const fresh = (req: FastifyRequest) => !!req.user?.isSuper && here(req) && !!get('SELECT 1 FROM sessions WHERE id = ? AND desk = 1 AND created_at > ?', req.user.sessionId, now() - 15 * 60_000);
+  app.get('/api/auth/desk', { preHandler: needAuth('admin') }, async (req) => ({ ok: true, here: here(req), on: req.user!.isSuper && !!owner()?.desk_entry, fresh: fresh(req) }));
+  app.put('/api/auth/desk', { preHandler: needAuth('admin') }, async (req) => {
+    const b = z.object({ on: z.boolean(), password: z.string().optional() }).parse(req.body); if (!req.user!.isSuper) throw new HttpError(403, 'OWNER_ONLY', 'للمالك الرئيسي فقط'); if (b.on) await confirmIdentity(req.user!, b.password);
+    run('UPDATE users SET desk_entry = ? WHERE id = ?', b.on ? 1 : 0, req.user!.id); audit(actorOf(req.user, req.ip), { action: 'auth.desk_entry', entity: 'user', entityId: req.user!.id, detail: b.on ? 'دخول مباشر من الأيقونة' : 'كلمة المرور مطلوبة عند فتح الأيقونة' }); return { ok: true, on: b.on };
   });
 
   // --- phone + OTP ---
@@ -157,7 +181,7 @@ export function registerAuth(app: FastifyInstance) {
 
   // --- password reset ---
   app.post('/api/auth/forgot', async (req) => {
-    const b = z.object({ email: z.string(), app: z.string().optional() }).parse(req.body); const role = APP_ROLE[appOf(req, b)] ?? 'customer'; const email = b.email.trim().toLowerCase();
+    const b = z.object({ email: z.string(), app: z.string().optional() }).parse(req.body); const role = APP_ROLE[appOf(req, b)] ?? 'customer'; if (role === 'admin' && !atDesk(req.raw)) throw notHere(); const email = b.email.trim().toLowerCase();
     if (!messenger.available().email) throw new HttpError(501, 'EMAIL_NOT_CONFIGURED', 'خدمة البريد غير مفعّلة بعد'); // same answer for everybody
     checkLockedSoft(`forgot:${email}|${req.ip}`); const flooded = tooMany(`forgot:${email}`, 20); // a stranger cannot use up the owner's requests
     const row = isEmail(email) ? emailHolder(email, role) : undefined;
@@ -208,7 +232,7 @@ export function registerAuth(app: FastifyInstance) {
   app.post('/api/auth/change-password', { preHandler: needAuth() }, async (req) => {
     const b = z.object({ current: z.string().default(''), password: z.string() }).parse(req.body);
     const row = get<any>('SELECT * FROM users WHERE id = ?', req.user!.id); if (row.is_guest) throw bad('USE_UPGRADE', 'أنشئ حساباً دائماً أولاً'); checkPasswordStrength(b.password, { staff: row.role !== 'customer', not: [row.email, row.phone] });
-    await confirmIdentity(req.user!, b.current);
+    if (!fresh(req)) await confirmIdentity(req.user!, b.current);
     run('UPDATE users SET password_hash = ? WHERE id = ?', await hashPassword(b.password), row.id);
     revokeAllSessions(row.id, req.user!.sessionId);
     audit(actorOf(req.user, req.ip), { action: 'auth.password_changed', entity: 'user', entityId: row.id });

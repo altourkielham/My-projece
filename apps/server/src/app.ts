@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import compress from '@fastify/compress';
 import cors from '@fastify/cors';
@@ -8,8 +8,9 @@ import { ZodError } from 'zod';
 import { config } from './config.ts';
 import { audit } from './audit.ts';
 import { actorOf, authenticateToken, type AuthUser } from './auth.ts';
+import { APKS, atDesk, notHere, notHerePage } from './desk.ts';
 import { HttpError, forbidden } from './util.ts';
-import { shield } from './shield.ts';
+import { shield, spend } from './shield.ts';
 import { registerAuth } from './routes/auth.ts';
 import { registerPublic } from './routes/public.ts';
 import { registerCustomer } from './routes/customer.ts';
@@ -33,6 +34,12 @@ export async function buildApp() {
     req.user = h?.startsWith('Bearer ') ? authenticateToken(h.slice(7)) : null;
   });
   shield(app);
+  app.addHook('onRequest', async (req, reply) => { // everything of the admin app, with or without a valid session
+    let path = req.url.split('?')[0]; try { path = decodeURIComponent(path); } catch { /* not a real address: no route matches it either */ } const page = /^\/+admin(\/|$)/i.test(path);
+    if ((!page && req.user?.role !== 'admin' && !/^\/+api\/+admin(\/|$)/i.test(path)) || atDesk(req.raw)) return;
+    if (page) return reply.status(403).header('cache-control', 'no-store').type('text/html; charset=utf-8').send(notHerePage());
+    const who = req.user; req.user = null; if (spend(`desk:${req.ip}`, 1, 10 * 60_000).first) audit(actorOf(who, req.ip), { action: 'access.denied', entity: 'route', entityId: `${req.method} ${path}`, result: 'denied', detail: 'لوحة المدير من جهاز آخر' }); throw notHere();
+  });
 
   app.setErrorHandler((err: any, req: FastifyRequest, reply: FastifyReply) => {
     if (err instanceof HttpError) {
@@ -51,6 +58,10 @@ export async function buildApp() {
     return reply.status(500).send({ ok: false, code: 'INTERNAL', message: 'حدث خطأ في الخادم' });
   });
   await hostApps(app);
+  app.get('/apk/:file', async (req, reply) => { // a phone scans the code in the admin app and gets its app from this computer
+    const f = String((req.params as any).file); if (!APKS.some((a) => f === `buraq-${a}.apk`) || !existsSync(join(config.apkDir, f))) throw new HttpError(404, 'NOT_FOUND', 'غير موجود');
+    return reply.header('content-type', 'application/vnd.android.package-archive').header('content-disposition', `attachment; filename="${f}"`).header('content-length', statSync(join(config.apkDir, f)).size).send(createReadStream(join(config.apkDir, f)));
+  });
 
   registerAuth(app); registerPublic(app); registerCustomer(app); registerPartner(app); registerAdmin(app); registerAdminOps(app); registerDriver(app); registerPush(app);
   return app;

@@ -1,5 +1,5 @@
 @echo off
-rem One double click on Windows 10 or 11: downloads Node.js and the project, prepares them and starts Buraq.
+rem One double click on Windows 10 or 11: downloads Node.js and the project, prepares them, puts an icon on the desktop and opens the admin app.
 rem No administrator rights. Everything goes to the folder "Buraq" of this user; the orders stay in "BuraqData" and are never touched.
 rem Opening this file again installs the newest version.
 chcp 65001 >nul
@@ -47,20 +47,30 @@ for /d %%D in (new\*) do set "NEW=%%D"
 if not exist "%NEW%\start-buraq.bat" goto fail
 if exist "app\.env" copy /y "app\.env" "%NEW%\.env" >nul
 if not exist app goto place
-if exist old rmdir /s /q old
-move app old >nul
+rem a folder that could not be deleted last time (a virus scanner was reading it) must not stop this update
+set "OLD=old"
+if exist old set "OLD=old-%RANDOM%"
+move app "%OLD%" >nul
 if exist app goto busy
 :place
 move "%NEW%" app >nul
 if not exist "app\start-buraq.bat" goto fail
 rmdir /s /q new
 del app.zip
-if exist old rmdir /s /q old
+rem npm made links in there that lead back to "app": take the links away first, so that deleting can never reach the new files
+for /d %%O in (old*) do (
+  for /d %%D in (%%O\node_modules\@mrp\*) do rmdir "%%D" 2>nul
+  rmdir /s /q "%%O" 2>nul
+)
 
-echo   [3/4] Your account
-rem fix-login.bat sets BURAQ_OWNER_RESET: then the file is needed even when there is data already
-if defined BURAQ_OWNER_RESET goto owner
-if exist "%USERPROFILE%\BuraqData\buraq.db" goto shortcut
+echo   [3/4] Preparing. The first time takes a few minutes.
+echo.
+call "app\start-buraq.bat" setup
+if errorlevel 1 exit /b 1
+cd /d "%BASE%"
+
+rem fix-login.bat sets BURAQ_OWNER_RESET: only then the private file is needed. Without it the first start asks for the account in the window.
+if not defined BURAQ_OWNER_RESET goto shortcut
 :owner
 if exist "%OWNER_DIR%\buraq-owner*.txt" goto shortcut
 if not exist "%OWNER_DIR%" mkdir "%OWNER_DIR%"
@@ -74,12 +84,17 @@ pause
 goto owner
 
 :shortcut
-powershell -NoProfile -Command "$s=(New-Object -ComObject WScript.Shell).CreateShortcut([Environment]::GetFolderPath('Desktop')+'\Buraq.lnk'); $s.TargetPath=$env:BASE+'\app\start-buraq.bat'; $s.WorkingDirectory=$env:BASE+'\app'; $s.Save()" >nul 2>nul
+rem the Arabic name is written as character codes, and given by renaming: the shortcut maker itself only knows the old Windows alphabet
+powershell -NoProfile -Command "$d=[Environment]::GetFolderPath('Desktop'); $f=$d+'\Buraq.lnk'; $s=(New-Object -ComObject WScript.Shell).CreateShortcut($f); $s.TargetPath=$env:BASE+'\app\start-buraq.bat'; $s.WorkingDirectory=$env:BASE+'\app'; $s.IconLocation=$env:BASE+'\app\buraq.ico,0'; $s.WindowStyle=7; $s.Save(); $n=-join[char[]](0x645,0x62F,0x64A,0x631,0x20,0x628,0x631,0x627,0x642); Move-Item -LiteralPath $f -Destination ($d+'\'+$n+'.lnk') -Force" >nul 2>nul
 
-echo   [4/4] Preparing and starting. The first time takes a few minutes.
 echo.
-call "app\start-buraq.bat"
-exit /b
+echo   [4/4] Done. The admin window opens in a few seconds.
+echo   From now on open it with the lightning icon on the desktop.
+echo   The window named BURAQ in the taskbar keeps the phones connected. Leave it open.
+echo.
+start "BURAQ" /min /d "%BASE%\app" cmd /c .\start-buraq.bat
+timeout /t 12 >nul
+exit /b 0
 
 :net
 echo.
@@ -87,7 +102,7 @@ echo   The download did not finish. Check the internet connection and open this 
 goto end
 :busy
 echo.
-echo   Buraq is still open in another window. Close that black window and open this file again.
+echo   Buraq is still open. Close the window named BURAQ in the taskbar, then open this file again.
 goto end
 :oldwindows
 echo.

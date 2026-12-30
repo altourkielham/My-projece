@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { Auth, D, PORT, URL_, api, boot, customer, partner, shutdown, superAdmin } from './helper.ts';
-let A = ''; before(async () => { await boot(); A = await superAdmin(); }); after(shutdown);
+let A = ''; const { config } = await import('../src/config.ts'); config.adminFrom = 'computers'; /* these calls come from many pretended addresses; desk.test.ts covers the laptop rule */ before(async () => { await boot(); A = await superAdmin(); }); after(shutdown);
 const ua = (agent: string, ip = '10.9.0.1') => ({ 'user-agent': agent, 'x-forwarded-for': ip }); const notices = async (t: string) => (await api('GET', '/api/me/notifications', undefined, t)).body.notifications as any[];
 
 test('security headers on pages, the interface and uploaded files', async () => {

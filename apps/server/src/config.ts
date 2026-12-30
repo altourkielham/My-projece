@@ -19,6 +19,10 @@ export const config = {
   backupsDir: process.env.BURAQ_BACKUPS || resolve(DATA, 'backups'),
   appsDir: process.env.BURAQ_APPS || resolve(ROOT, '..'),
   env: process.env.NODE_ENV || 'development',
+  /** 'here': the admin app opens only on the computer Buraq runs on. 'computers': on any computer, never on a phone (a rented server has nobody sitting at it). */
+  adminFrom: (process.env.BURAQ_ADMIN_FROM || (process.env.NODE_ENV === 'production' ? 'computers' : 'here')) as 'here' | 'computers',
+  /** The phone apps, handed out by the server itself. */
+  apkDir: process.env.BURAQ_APK || resolve(ROOT, '../../apk'),
   timezone: process.env.BURAQ_TZ || 'Asia/Damascus',
   /** Dev-only helpers (OTP/e-mail outbox readable over HTTP). NEVER enable in production. */
   devOutbox: process.env.BURAQ_DEV_OUTBOX === '1',

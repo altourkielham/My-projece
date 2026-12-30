@@ -1,4 +1,6 @@
 @echo off
+rem The desktop icon opens this file: it starts Buraq and opens the admin app in a window of its own.
+rem "start-buraq.bat setup" only prepares it.
 chcp 65001 >nul
 title BURAQ
 cd /d "%~dp0"
@@ -21,11 +23,17 @@ if not exist apps\admin\dist\index.html (
   pause
   exit /b 1
 )
+if "%~1"=="setup" exit /b 0
 set BURAQ_OPEN=1
 rem the same as "npm start", without npm in between
 node scripts\check-node.mjs
-if errorlevel 1 goto end
+if errorlevel 1 goto failed
 cd apps\server
 node --disable-warning=ExperimentalWarning --import tsx --import ./scripts/env.mjs src/index.ts
-:end
+if errorlevel 1 goto failed
+exit /b 0
+:failed
+rem this window is minimized when it was opened from the icon, so a second one says where to look
+start "BURAQ - problem" cmd /c "echo.& echo   Buraq did not start.& echo   Open the window named BURAQ in the taskbar, take a photo of it and send it.& echo.& pause"
 pause
+exit /b 1

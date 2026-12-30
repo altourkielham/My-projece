@@ -1,10 +1,10 @@
-import { Activity, Bell, Bike, Building2, FileClock, Gift, LayoutDashboard, LayoutTemplate, LogOut, Megaphone, Menu, MessageSquare, Moon, Package, Receipt, Settings, Shield, ShieldAlert, Sun, Tag, UserCog, Users, Wallet } from 'lucide-react';
+import { Activity, Bell, Bike, Building2, FileClock, Gift, LayoutDashboard, LayoutTemplate, LogOut, Megaphone, Menu, MessageSquare, Moon, Package, Receipt, Settings, Shield, ShieldAlert, Smartphone, Sun, Tag, UserCog, UserPlus, Users, Wallet } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { logout, useConfig, useLive, useQuery, useText, useUser } from '@shared/client';
 import { useNotices } from '@shared/components/Notices';
 import { Logo } from '@shared/components/ui';
-import { notify, phoneApp, playAlert, unlockAudio } from '@shared/utils';
+import { playAlert, unlockAudio } from '@shared/utils';
 import { useCan } from '../perms';
 
 export default function AdminLayout({ theme }: { theme: { theme: string; toggle: () => void } }) {
@@ -13,7 +13,7 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
   const mq = useQuery<{ threads: { waiting: boolean }[] }>(can('customers', 'stores') ? '/api/admin/support' : null, { on: ['support.'] }); const waiting = mq.data?.threads.filter((t) => t.waiting).length ?? 0; const unread = useNotices({ loud: (n) => !n.title.startsWith('طلب جديد') });
   const pending = oq.data?.waiting ?? 0; const open2 = cq.data?.complaints.filter((c) => c.status === 'open').length ?? 0;
   useEffect(() => { const h = () => unlockAudio(); window.addEventListener('pointerdown', h, { once: true }); return () => window.removeEventListener('pointerdown', h); }, []);
-  useLive((e) => { if (e.type === 'order.created' || e.type === 'admin.order_pending') { playAlert(1); if (phoneApp) notify('طلب جديد', e.type === 'order.created' ? 'وصل طلب جديد إلى المنصة' : 'طلب بانتظار موافقتك'); } });
+  useLive((e) => { if (e.type === 'order.created' || e.type === 'admin.order_pending') { playAlert(1); } });
   const L = (k: string, to: string, icon: React.ReactNode, label: string, badge = 0) => ((!k || can(...k.split(' '))) ? <NavLink to={to} end={to === '/'} onClick={() => setOpen(false)} className={({ isActive }) => (isActive ? 'active' : '')}>{icon}<span>{label}</span>{badge > 0 && <span className="badge">{badge}</span>}</NavLink> : null);
   return (
     <div className="panel">
@@ -21,13 +21,13 @@ export default function AdminLayout({ theme }: { theme: { theme: string; toggle:
         <div className="brand"><Logo src={s.platformLogo} name={s.platformName} /><div><div>{s.platformName}</div><div className="small" style={{ opacity: .6, fontWeight: 500 }}>{u?.isSuper ? 'المالك الرئيسي' : u?.name}</div></div></div>
         {L('', '/', <LayoutDashboard size={18} />, 'لوحة الإحصائيات')}{L('orders stats audit', '/monitor', <Activity size={18} />, 'المراقبة المباشرة')}{L('orders', '/orders', <Receipt size={18} />, 'الطلبات', pending)}
         <div className="sec">الإدارة</div>
-        {L('stores products', '/partners', <Building2 size={18} />, 'المتاجر')}{L('products', '/products', <Package size={18} />, 'كل المنتجات')}{L('drivers', '/drivers', <Bike size={18} />, 'السائقون', dq.data?.total)}{L('customers', '/customers', <Users size={18} />, 'الزبائن')}
+        {L('stores drivers customers add_admins', '/accounts', <UserPlus size={18} />, 'إضافة حساب')}{L('stores products', '/partners', <Building2 size={18} />, 'المتاجر')}{L('products', '/products', <Package size={18} />, 'كل المنتجات')}{L('drivers', '/drivers', <Bike size={18} />, 'السائقون', dq.data?.total)}{L('customers', '/customers', <Users size={18} />, 'الزبائن')}
         <div className="sec">المحتوى</div>
         {L('layouts', '/layout', <LayoutTemplate size={18} />, 'واجهة التطبيقات')}{L('offers', '/offers', <Tag size={18} />, 'العروض والكوبونات')}{L('offers', '/rewards', <Gift size={18} />, 'المكافآت والتحفيز')}{L('customers stores offers', '/notify', <Megaphone size={18} />, 'إرسال إشعار')}
         <div className="sec">المتابعة</div>
         {L('stats', '/finance', <Wallet size={18} />, 'المالية والتسويات')}{L('customers', '/complaints', <ShieldAlert size={18} />, 'الشكاوى', open2)}{L('customers stores', '/messages', <MessageSquare size={18} />, 'المحادثات', waiting)}
         <div className="sec">النظام</div>
-        {L('add_admins', '/admins', <UserCog size={18} />, 'المديرون والصلاحيات')}{L('audit', '/audit', <FileClock size={18} />, 'سجل العمليات')}{L('settings', '/settings', <Settings size={18} />, 'إعدادات المنصة')}{L('', '/security', <Shield size={18} />, 'حسابي والأجهزة')}
+        {L('', '/phones', <Smartphone size={18} />, 'تطبيقات الهاتف')}{L('add_admins', '/admins', <UserCog size={18} />, 'المديرون والصلاحيات')}{L('audit', '/audit', <FileClock size={18} />, 'سجل العمليات')}{L('settings', '/settings', <Settings size={18} />, 'إعدادات المنصة')}{L('', '/security', <Shield size={18} />, 'حسابي والأجهزة')}
         <div className="grow" /><button className="side-btn" onClick={() => logout().then(() => nav('/login'))}><LogOut size={18} />خروج</button>
       </aside>
       <div className={`scrim ${open ? 'show' : ''}`} onClick={() => setOpen(false)} />

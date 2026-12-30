@@ -1,11 +1,11 @@
-import { exec } from 'node:child_process';
-import { networkInterfaces } from 'node:os';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { buildApp } from './app.ts';
 import { anchorAudit } from './audit.ts';
 import { config } from './config.ts';
 import { closeDb, openDb, run } from './db.ts';
+import { lanUrls, openDesk } from './desk.ts';
+import { claimStart, openWindow, running, startDone, waitRunning } from './window.ts';
 import { attachRealtime, closeRealtime, emit, isConnected } from './realtime.ts';
 import { backupIfDue } from './lib/backup.ts';
 import { closePush, openPush, purgePush, remindWaiting } from './lib/push.ts';
@@ -19,7 +19,7 @@ import { now } from './util.ts';
 export async function start(port = config.port) {
   openDb(); seedInitial(); const owner = await ensureOwner(); anchorAudit(); openPush();
   const app = await buildApp();
-  await app.listen({ port, host: config.host });
+  await app.listen({ port, host: config.host }); openDesk();
   // partner/driver presence for the monitoring screen; short grace period so a flaky link doesn't spam the feed
   const away = new Map<string, NodeJS.Timeout>();
   attachRealtime(app.server, {
@@ -33,12 +33,14 @@ export async function start(port = config.port) {
   const stop = async () => { clearInterval(remind); clearTimeout(firstCopy); closePush(); clearInterval(daily); clearInterval(purge); clearInterval(mark); closeRealtime(); await app.close(); anchorAudit(); closeDb(); };
   return { app, stop, owner };
 }
-/** Addresses other devices on the same Wi-Fi can use. */
-export const lanUrls = (port = config.port) => Object.entries(networkInterfaces()).filter(([n]) => !/docker|veth|br-|vEthernet|VirtualBox|VMware|utun/i.test(n)).flatMap(([, a]) => a ?? []).filter((a) => a.family === 'IPv4' && !a.internal && !a.address.startsWith('169.254.')).map((a) => `http://${a.address}:${port}`);
+export { lanUrls };
 if (process.argv[1] && fileURLToPath(import.meta.url) === resolve(process.argv[1])) {
   process.umask(0o077); // the database, photos of transfers and backups are readable by this account only
-  const s = await start().catch((e) => { if (e?.code === 'EADDRINUSE') { console.error(`\n  المنفذ ${config.port} مشغول: براق يعمل في نافذة أخرى. أغلقها ثم أعد المحاولة.\n`); process.exit(1); } throw e; }); const u = `http://localhost:${config.port}`; const lan = config.env === 'production' ? [] : lanUrls();
-  console.log(`\n  براق يعمل${config.devOutbox ? ' — DEV OUTBOX ON (test only)' : ''}\n  المدير   ${u}/admin/\n  الزبون   ${u}/\n  المتجر   ${u}/partner/\n  السائق   ${u}/driver/\n${lan.length ? `\n  من الهاتف (على شبكة Wi-Fi نفسها): ${lan.join('  أو  ')}\n` : ''}\n  البيانات محفوظة في: ${config.dbPath}\n${{ exists: '', reset: '  أُعيد ضبط دخول المالك من ملفك الخاص. ادخل الآن ثم احذف الملف.\n', created: '  أُنشئ حساب المالك من ملفك الخاص. احذف الملف الآن، فلم تعد هناك حاجة إليه.\n', missing: '  لا يوجد حساب مالك بعد. ضع ملفك الخاص buraq-owner في هذا المجلد أو في مجلد التنزيلات ثم أعد التشغيل.\n' }[s.owner]}  للإيقاف: Ctrl+C\n`);
-  if (process.env.BURAQ_OPEN === '1' && process.platform === 'win32') exec(`start "" ${u}/admin/`);
+  const icon = process.env.BURAQ_OPEN === '1'; const u = `http://localhost:${config.port}`;
+  if (icon && await running(config.port)) { await openWindow(u); process.exit(0); } // the icon again: the server is already there, only the window is wanted
+  if (icon && !claimStart()) process.exit(await waitRunning(config.port) ? 0 : 1); // pressed twice: the first press opens the window
+  const s = await start().catch(async (e) => { if (icon) startDone(); if (e?.code === 'EADDRINUSE') { if (icon && await waitRunning(config.port, 5000)) { await openWindow(u); process.exit(0); } console.error(`\n  المنفذ ${config.port} مشغول: ${icon ? 'يستعمله برنامج آخر على هذا الحاسوب. أغلقه' : 'براق يعمل في نافذة أخرى. أغلقها'} ثم أعد المحاولة.\n`); process.exit(1); } throw e; }); const lan = config.env === 'production' ? [] : lanUrls();
+  console.log(`\n  براق يعمل${config.devOutbox ? ' — DEV OUTBOX ON (test only)' : ''}\n${config.adminFrom === 'here' ? `\n  المدير (من هذا اللابتوب فقط): ${u}/admin/\n` : `\n  المدير   ${u}/admin/\n`}\n  تطبيقات الهاتف: الزبون / — المتجر /partner/ — السائق /driver/\n${lan.length ? `  عنوان الخادم للهاتف (شبكة Wi-Fi نفسها): ${lan.join('  أو  ')}\n` : ''}\n  البيانات محفوظة في: ${config.dbPath}\n${{ exists: '', reset: '  أُعيد ضبط دخول المالك من ملفك الخاص. ادخل الآن ثم احذف الملف.\n', created: '  أُنشئ حساب المالك من ملفك الخاص. احذف الملف الآن، فلم تعد هناك حاجة إليه.\n', missing: icon ? '  أنشئ حساب المدير من النافذة التي فُتحت.\n' : '  لا يوجد حساب مالك بعد. ضع ملفك الخاص buraq-owner في هذا المجلد أو في مجلد التنزيلات ثم أعد التشغيل.\n' }[s.owner]}  إغلاق هذه النافذة يوقف كل التطبيقات.\n`);
+  if (icon) { startDone(); await openWindow(u); }
   for (const sig of ['SIGINT', 'SIGTERM'] as const) process.on(sig, () => { s.stop().then(() => process.exit(0)); });
 }

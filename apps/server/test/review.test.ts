@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'; import { copyFileSync, readFileSync } from 'node:fs'; import { join } from 'node:path'; import { DatabaseSync } from 'node:sqlite'; import { after, before, test } from 'node:test'; import { WebSocket } from 'ws'; import ExcelJS from 'exceljs';
 import { Auth, D, DIR, PORT, api, boot, customer, driver, order, partner, product, shutdown, superAdmin } from './helper.ts';
 let admin = ''; before(async () => { await boot(); admin = await superAdmin(); }); after(shutdown);
-const from = (ip: string) => ({ 'x-forwarded-for': ip }); const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
+(await import('../src/config.ts')).config.adminFrom = 'computers'; /* pretended addresses below; desk.test.ts covers the laptop rule */ const from = (ip: string) => ({ 'x-forwarded-for': ip }); const wait = (ms = 80) => new Promise((r) => setTimeout(r, ms));
 const sms = async (phone: string, re = /(\d{6})/) => re.exec((await api('GET', `/api/dev/outbox?to=${encodeURIComponent(phone)}`)).body.items[0].body)![1];
 const otp = async (phone: string, extra: any = {}, ip = '10.0.0.1') => { assert.equal((await api('POST', '/api/auth/otp/request', { phone: `0${phone.slice(4)}` }, undefined, from(ip))).status, 200); return api('POST', '/api/auth/otp/verify', { phone, code: await sms(phone), ...extra }, undefined, from(ip)); };
 const sub = async (name: string, permissions: any) => { const email = `${name}@x.com`; await api('POST', '/api/admin/admins', { name: `مدير ${name}`, email, password: 'Admin-1234', permissions }, admin); return (await api('POST', '/api/auth/login', { identifier: email, password: 'Admin-1234', app: 'admin' })).body.token as string; };

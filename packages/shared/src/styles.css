@@ -405,3 +405,5 @@ hr { border: 0; border-top: 1px solid var(--border); margin: 12px 0; }
 .cp-code { flex: none; font-weight: 800; font-size: .82rem; letter-spacing: .5px; padding: 5px 10px; border-radius: 10px; border: 0; background: var(--dark); color: #fff; } .coupon-card { display: flex; align-items: center; gap: 12px; border-style: dashed; } .again { margin-top: 10px; }
 .plain { width: 100%; border: 0; background: none; padding: 0; color: inherit; font: inherit; text-align: start; } .free-bar .row > b svg { color: inherit; }
 .save-bar { position: sticky; bottom: 0; z-index: 14; padding: 12px 0; background: linear-gradient(to top, var(--bg) 70%, transparent); }
+.acc-kind { transition: transform .15s, border-color .15s; } .acc-kind:hover { transform: translateY(-2px); border-color: var(--brand); }
+.steps { margin: 0; padding-inline-start: 20px; line-height: 2; } .qr { width: 100%; max-width: 220px; display: block; margin: 14px auto 8px; border-radius: 12px; } .qr-card { text-align: center; } .qr-card > .row { text-align: start; }

@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Eye, EyeOff } from 'lucide-react';
 import { api, currentUser, markMerged, setSession, token, useConfig } from './client';
 import type { User } from './types';
+import { PassInput } from './components/PassInput';
 import { Field, Logo, useAction, useToast } from './components/ui';
 import { phoneApp } from './utils';
 
@@ -15,7 +15,7 @@ export async function testCode(to: string, re: RegExp) { try { const r = await a
 
 export default function Login({ app, subtitle }: LoginProps) {
   const nav = useNavigate(); const [sp] = useSearchParams(); const toast = useToast(); const { settings: s } = useConfig(); const { run, busy } = useAction(); const customer = app === 'customer';
-  const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ id: '', pass: '', name: '', email: '', phone: '', code: '', totp: '', vehicle: '', token: '' }); const [sent, setSent] = useState(false); const [need2fa, setNeed2fa] = useState(false); const [test, setTest] = useState(''); const [via, setVia] = useState(''); const [show, setShow] = useState(false);
+  const [mode, setMode] = useState<Mode>('login'); const [f, setF] = useState({ id: '', pass: '', name: '', email: '', phone: '', code: '', totp: '', vehicle: '', token: '' }); const [sent, setSent] = useState(false); const [need2fa, setNeed2fa] = useState(false); const [test, setTest] = useState(''); const [via, setVia] = useState('');
   const on = (k: keyof typeof f) => (e: React.ChangeEvent<HTMLInputElement>) => setF({ ...f, [k]: e.target.value });
   const guestToken = () => (currentUser()?.isGuest ? token() : undefined);
   const enter = (r: Session, to?: string) => { const g = currentUser(); if (g?.isGuest && g.id !== r.user.id) markMerged(g.id, r.user.id); setSession(r.token, r.user); if (r.notice) toast(r.notice); try { if (customer && !r.user.isGuest) sessionStorage.setItem('mrp.welcome', r.user.name || 'أهلاً'); } catch { /* */ } const next = to || sp.get('next') || '/'; nav(/^\/(?![/\\])/.test(next) ? next : '/', { replace: true }); };
@@ -42,7 +42,7 @@ export default function Login({ app, subtitle }: LoginProps) {
   if (forApp) return <div className="login-wrap"><div className="card login-card page" data-for-app><div className="col" style={{ alignItems: 'center', marginBottom: 16 }}><Logo src={s.platformLogo} name={s.platformName} size="lg" /><h2>{s.platformName}</h2><span className="muted small">اختر حسابك في Google، ثم تعود إلى التطبيق</span></div>
     {back ? <a className="btn block" data-back href={back}>العودة إلى التطبيق</a> : s.auth.google ? <GoogleButton clientId={s.auth.google} onToken={(idToken) => run(async () => { const r = await api('POST', '/api/auth/google', { idToken, phoneApp: forApp }); const url = `app.buraq.customer://google?ticket=${r.ticket}`; setBack(url); location.href = url; })} /> : <p className="muted">الدخول عبر Google غير مفعّل</p>}</div></div>;
   const phone = <Field label="رقم الهاتف" hint="سوري: 09xxxxxxxx أو ‎+9639xxxxxxxx"><input id="phone" className="input" type="tel" autoComplete="tel" dir="ltr" value={f.phone} onChange={on('phone')} placeholder="09xxxxxxxx" required={mode !== 'register'} /></Field>;
-  const pass = (label = 'كلمة المرور', auto = 'new-password') => <Field label={label}><span className="pass-box"><input id="password" className="input" type={show ? 'text' : 'password'} dir="ltr" autoCapitalize="none" autoCorrect="off" spellCheck={false} autoComplete={auto} value={f.pass} onChange={on('pass')} minLength={mode === 'login' ? 1 : 8} required /><button type="button" className="pass-eye" aria-label={show ? 'إخفاء كلمة المرور' : 'إظهار كلمة المرور'} aria-pressed={show} onClick={() => setShow(!show)}>{show ? <EyeOff size={20} /> : <Eye size={20} />}</button></span></Field>;
+  const pass = (label = 'كلمة المرور', auto = 'new-password') => <Field label={label}><PassInput auto={auto} min={mode === 'login' ? 1 : 8} value={f.pass} onChange={(v) => setF({ ...f, pass: v })} /></Field>;
   const email = <Field label="البريد الإلكتروني"><input id="email" className="input" type="email" autoComplete="email" dir="ltr" value={f.email} onChange={on('email')} required /></Field>;
   return (
     <div className="login-wrap">

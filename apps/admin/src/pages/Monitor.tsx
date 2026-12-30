@@ -15,7 +15,7 @@ const HealthCard = ({ h }: { h: Health }) => <div className="card"><b className=
 
 /** Shown to the owner until both are done: they protect the account and let customers pay by transfer. */
 function OwnerTodo() {
-  const u = useUser(); const cfg = useConfig(); if (!u?.isSuper) return null; const l = [!u.totpEnabled && { to: '/security', t: 'فعّل المصادقة الثنائية', s: 'رمز من هاتفك مع كلمة المرور، فلا يدخل أحد لوحتك حتى لو عرفها' }, !!cfg.paymentMethods.length && !cfg.paymentMethods.some((m) => m.kind !== 'cash') && { to: '/settings', t: 'اكتب رقم حساب شام كاش', s: 'حتى يستطيع الزبائن الدفع به' }].filter(Boolean) as { to: string; t: string; s: string }[]; if (!l.length) return null;
+  const u = useUser(); const cfg = useConfig(); const dq = useQuery<{ here: boolean }>(u?.isSuper ? '/api/auth/desk' : null); if (!u?.isSuper) return null; const l = [dq.data?.here === false && !u.totpEnabled && { to: '/security', t: 'فعّل المصادقة الثنائية', s: 'رمز من هاتفك مع كلمة المرور، فلا يدخل أحد لوحتك حتى لو عرفها' }, !!cfg.paymentMethods.length && !cfg.paymentMethods.some((m) => m.kind !== 'cash') && { to: '/settings', t: 'اكتب رقم حساب شام كاش', s: 'حتى يستطيع الزبائن الدفع به' }].filter(Boolean) as { to: string; t: string; s: string }[]; if (!l.length) return null;
   return <div className="card" data-owner-todo style={{ marginBottom: 14, borderColor: 'var(--warn)' }}><b>بقي عليك</b>{l.map((x) => <Link key={x.to} to={x.to} className="row" style={{ marginTop: 10 }}><ShieldCheck size={20} style={{ color: 'var(--warn)', flex: 'none' }} /><span className="grow"><b>{x.t}</b><span className="small muted" style={{ display: 'block' }}>{x.s}</span></span><ChevronLeft size={18} /></Link>)}</div>;
 }
 export function StatsPage() {

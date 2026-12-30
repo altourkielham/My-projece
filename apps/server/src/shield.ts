@@ -43,7 +43,7 @@ export function shield(app: FastifyInstance) {
   });
   app.addHook('onSend', async (req, reply, body) => {
     const h = (k: string, v: string) => { if (!reply.hasHeader(k)) reply.header(k, v); };
-    h('x-content-type-options', 'nosniff'); h('x-frame-options', 'SAMEORIGIN'); h('referrer-policy', 'strict-origin-when-cross-origin'); h('cross-origin-opener-policy', 'same-origin-allow-popups'); h('permissions-policy', 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=()'); h('x-permitted-cross-domain-policies', 'none');
+    h('x-content-type-options', 'nosniff'); h('x-frame-options', 'SAMEORIGIN'); h('referrer-policy', 'strict-origin-when-cross-origin'); if (req.protocol === 'https' || /^(localhost|127\.0\.0\.1)(:|$)/.test(req.host)) h('cross-origin-opener-policy', 'same-origin-allow-popups'); /* browsers refuse it on a plain Wi-Fi address */ h('permissions-policy', 'camera=(self), geolocation=(self), microphone=(), payment=(), usb=(), serial=(), bluetooth=()'); h('x-permitted-cross-domain-policies', 'none');
     if (!config.corsOrigins.length) h('cross-origin-resource-policy', 'same-origin'); if (req.protocol === 'https') h('strict-transport-security', 'max-age=31536000; includeSubDomains');
     if (req.url.startsWith('/api/')) h('cache-control', 'no-store');
     if (!reply.hasHeader('content-security-policy')) reply.header('content-security-policy', req.url.startsWith('/api/') ? CLOSED : req.url.startsWith('/uploads/') ? `${CLOSED}; sandbox` : csp(typeof body === 'string' && String(reply.getHeader('content-type')).startsWith('text/html') ? body : '', req.host)); // the service worker obeys the policy it arrives with

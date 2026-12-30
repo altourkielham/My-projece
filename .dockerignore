@@ -1,0 +1,6 @@
+*
+!server
+!deploy/nginx.conf
+server/var
+server/tests
+**/__pycache__

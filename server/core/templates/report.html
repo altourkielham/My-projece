@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8"><title>{{ r.title }}</title><style>
+@font-face { font-family: Cairo; src: url("{{ font }}"); font-weight: 200 1000; }
+@page { size: A4{% if r.landscape %} landscape{% endif %}; margin: 18mm 14mm 16mm;
+  @bottom-left { content: "صفحة " counter(page) " من " counter(pages); font: 8pt Cairo; color: #5a6b78; }
+  @bottom-right { content: "{{ system|escapejs }}"; font: 8pt Cairo; color: #5a6b78; } }
+body { font: 10pt/1.6 Cairo; color: #1d2b36; }
+header { text-align: center; border-bottom: 2pt solid #1b5e7b; padding-bottom: 6pt; margin-bottom: 10pt; }
+header .org { color: #5a6b78; } h1 { font-size: 17pt; margin: 0; color: #12405a; }
+h2 { font-size: 12.5pt; color: #1b5e7b; margin: 14pt 0 5pt; break-after: avoid; }
+table { width: 100%; border-collapse: collapse; } thead { display: table-header-group; } tr { break-inside: avoid; }
+th { background: #1b5e7b; color: #fff; font-weight: 600; } th, td { border: .6pt solid #b8c4ce; padding: 3.5pt 6pt; text-align: right; overflow-wrap: anywhere; }
+tbody tr:nth-child(even) { background: #f3f7f9; } .meta td:first-child { width: 26%; font-weight: 600; background: #eaf1f5; }
+td { white-space: pre-line; } .none { color: #5a6b78; }
+</style></head><body>
+<header><div class="org">{{ org }}</div><h1>{{ r.title }}</h1></header>
+{% if r.meta %}<table class="meta">{% for k, v in r.meta %}<tr><td>{{ k }}</td><td>{{ v }}</td></tr>{% endfor %}</table>{% endif %}
+{% for t in r.tables %}<h2>{{ t.title }}</h2>
+{% if t.rows %}<table><thead><tr>{% for h in t.headers %}<th>{{ h }}</th>{% endfor %}</tr></thead><tbody>
+{% for row in t.rows %}<tr>{% for v in row %}<td>{{ v }}</td>{% endfor %}</tr>{% endfor %}</tbody></table>
+{% else %}<p class="none">لا توجد بيانات</p>{% endif %}{% endfor %}
+</body></html>
